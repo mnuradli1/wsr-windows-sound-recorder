@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WSR Windows Sound Recorder"
         Width="1240"
-        Height="840"
-        MinWidth="1080"
+        Height="800"
+        MinWidth="1100"
         MinHeight="720"
         Background="{StaticResource WindowBrush}">
     <Window.InputBindings>
@@ -15,7 +15,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="76" />
-            <RowDefinition Height="196" />
+            <RowDefinition Height="252" />
             <RowDefinition Height="*" />
             <RowDefinition Height="34" />
         </Grid.RowDefinitions>
@@ -35,7 +35,7 @@
                                FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock Text="Record mic, system audio, or both. Review locally, then send to AI only when needed."
+                    <TextBlock Text="Record locally, review audio, then queue transcription only when needed."
                                Margin="0,4,0,0"
                                FontSize="12"
                                Foreground="{StaticResource TextMutedBrush}" />
@@ -65,20 +65,20 @@
                     Padding="16">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="270" />
-                            <ColumnDefinition Width="380" />
+                            <ColumnDefinition Width="310" />
+                            <ColumnDefinition Width="370" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="188" />
+                            <ColumnDefinition Width="180" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Capture Source"
+                            <TextBlock Text="Capture"
                                        Foreground="{StaticResource TextMutedBrush}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
@@ -86,14 +86,36 @@
                             <ComboBox ItemsSource="{Binding Sources}"
                                       SelectedItem="{Binding SelectedSource}"
                                       IsEnabled="{Binding CanSelectRecordings}"
-                                      Height="36"
+                                      Height="34"
                                       AutomationProperties.Name="Recording source">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Converter={StaticResource AudioSourceDisplayConverter}}" />
+                                        <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
+
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox ItemsSource="{Binding MicrophoneDevices}"
+                                          SelectedItem="{Binding SelectedMicrophoneDevice}"
+                                          DisplayMemberPath="DisplayName"
+                                          IsEnabled="{Binding CanSelectRecordings}"
+                                          Height="32"
+                                          AutomationProperties.Name="Microphone device" />
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding SystemDevices}"
+                                          SelectedItem="{Binding SelectedSystemDevice}"
+                                          DisplayMemberPath="DisplayName"
+                                          IsEnabled="{Binding CanSelectRecordings}"
+                                          Height="32"
+                                          Margin="8,0,0,0"
+                                          AutomationProperties.Name="System output device" />
+                            </Grid>
+
                             <TextBlock Text="{Binding SourceHintText}"
                                        FontSize="12"
                                        Foreground="{StaticResource TextMutedBrush}"
@@ -161,18 +183,35 @@
                                        FontFamily="Cascadia Mono, Consolas"
                                        Foreground="{StaticResource TextPrimaryBrush}"
                                        AutomationProperties.Name="Recording timer" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                <CheckBox Content="Silence"
+                                          IsChecked="{Binding EnableSilenceDetection}"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SilenceStatusText}"
+                                           FontSize="12"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
                         </StackPanel>
 
-                        <Button Grid.Column="3"
-                                Command="{Binding ToggleRecordingCommand}"
-                                Content="{Binding RecordingButtonText}"
-                                Height="58"
-                                Margin="22,0,0,0"
-                                VerticalAlignment="Center"
-                                Background="{Binding RecordingButtonBrush}"
-                                BorderBrush="{Binding RecordingButtonBrush}"
-                                Foreground="White"
-                                AutomationProperties.Name="Record or stop recording" />
+                        <StackPanel Grid.Column="3"
+                                    VerticalAlignment="Center"
+                                    Margin="22,0,0,0">
+                            <Button Command="{Binding ToggleRecordingCommand}"
+                                    Content="{Binding RecordingButtonText}"
+                                    Height="50"
+                                    Background="{Binding RecordingButtonBrush}"
+                                    BorderBrush="{Binding RecordingButtonBrush}"
+                                    Foreground="White"
+                                    AutomationProperties.Name="Record or stop recording" />
+                            <Button Command="{Binding PauseResumeRecordingCommand}"
+                                    Content="{Binding PauseButtonText}"
+                                    IsEnabled="{Binding CanPauseRecording}"
+                                    Height="34"
+                                    Margin="0,8,0,0"
+                                    AutomationProperties.Name="Pause or resume recording" />
+                        </StackPanel>
                     </Grid>
 
                     <Grid Grid.Row="1"
@@ -218,6 +257,16 @@
                                     BorderBrush="#E2E8F0"
                                     BorderThickness="1"
                                     CornerRadius="8">
+                                <TextBlock Text="{Binding DeviceStatusText}"
+                                           FontSize="12"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+                            <Border Padding="10,5"
+                                    Margin="0,0,8,0"
+                                    Background="#F8FAFC"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
                                 <TextBlock Text="{Binding PrivacyBoundaryText}"
                                            FontSize="12"
                                            Foreground="{StaticResource TextSecondaryBrush}" />
@@ -227,18 +276,36 @@
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ElevenLabsStatus}"
+                            <ComboBox ItemsSource="{Binding Providers}"
+                                      SelectedItem="{Binding SelectedProvider}"
+                                      Width="112"
+                                      Height="34"
+                                      AutomationProperties.Name="AI provider">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="{Binding ApiKeyStatus}"
                                        VerticalAlignment="Center"
                                        FontSize="12"
                                        Foreground="{StaticResource TextMutedBrush}"
-                                       Margin="0,0,10,0" />
-                            <TextBox Width="260"
+                                       Margin="10,0,10,0" />
+                            <TextBox Width="210"
                                      Height="34"
-                                     Text="{Binding ElevenLabsKeyDraft, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="ElevenLabs session key. Stored only in this app process."
-                                     AutomationProperties.Name="ElevenLabs session key" />
+                                     Text="{Binding ApiKeyDraft, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="API key. Stored in Windows Credential Manager only when Remember is checked."
+                                     AutomationProperties.Name="Provider session key" />
+                            <CheckBox Content="Remember"
+                                      IsChecked="{Binding RememberApiKeys}"
+                                      Margin="8,0,0,0" />
                             <Button Content="Use Key"
                                     Command="{Binding ApplySessionKeyCommand}"
+                                    Height="34"
+                                    Margin="8,0,0,0" />
+                            <Button Content="Forget"
+                                    Command="{Binding ForgetSelectedProviderKeyCommand}"
                                     Height="34"
                                     Margin="8,0,0,0" />
                         </StackPanel>
@@ -249,7 +316,7 @@
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="348" />
+                <ColumnDefinition Width="362" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -258,7 +325,7 @@
                     BorderThickness="0,0,1,0">
                 <DockPanel Margin="22,24">
                     <Grid DockPanel.Dock="Top"
-                          Margin="0,0,0,16">
+                          Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -292,12 +359,41 @@
                             BorderThickness="1"
                             CornerRadius="8"
                             Padding="10"
-                            Margin="0,0,0,14">
-                        <TextBlock Text="{Binding FolderPath}"
-                                   TextWrapping="Wrap"
-                                   FontSize="12"
-                                   Foreground="{StaticResource TextMutedBrush}" />
+                            Margin="0,0,0,10">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Change"
+                                    Command="{Binding ChooseRecordingsFolderCommand}"
+                                    Height="30"
+                                    Margin="8,0,0,0" />
+                            <TextBlock Text="{Binding FolderPath}"
+                                       TextWrapping="Wrap"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                        </DockPanel>
                     </Border>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="122" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="34"
+                                 AutomationProperties.Name="Search recordings" />
+                        <ComboBox Grid.Column="1"
+                                  ItemsSource="{Binding SortOptions}"
+                                  SelectedItem="{Binding SelectedSort}"
+                                  Height="34"
+                                  Margin="8,0,0,0"
+                                  AutomationProperties.Name="Sort recordings">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
 
                     <ListBox ItemsSource="{Binding Recordings}"
                              SelectedItem="{Binding SelectedRecording}"
@@ -345,9 +441,19 @@
                                             <MenuItem Header="Open in Explorer"
                                                       Command="{Binding PlacementTarget.Tag.OpenRecordingInExplorerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                            <MenuItem Header="Play"
+                                                      Command="{Binding PlacementTarget.Tag.TogglePlaybackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                            <MenuItem Header="Copy Path"
+                                                      Command="{Binding PlacementTarget.Tag.CopyRecordingPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                            <Separator />
+                                            <MenuItem Header="Delete"
+                                                      Command="{Binding PlacementTarget.Tag.DeleteRecordingCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         </ContextMenu>
                                     </Grid.ContextMenu>
                                     <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -364,7 +470,7 @@
                                     <StackPanel Grid.Row="2"
                                                 Orientation="Horizontal"
                                                 Margin="0,7,0,0">
-                                        <TextBlock Text="{Binding Source, Converter={StaticResource AudioSourceDisplayConverter}}"
+                                        <TextBlock Text="{Binding Source, Converter={StaticResource DisplayNameConverter}}"
                                                    FontSize="12"
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                         <TextBlock Text="  |  "
@@ -374,6 +480,27 @@
                                                    FontSize="12"
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
+                                    <StackPanel Grid.Row="3"
+                                                Orientation="Horizontal"
+                                                Margin="0,8,0,0">
+                                        <Border Padding="8,3"
+                                                Margin="0,0,6,0"
+                                                Background="#EEF2FF"
+                                                BorderBrush="#C7D2FE"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Visibility="{Binding TranscriptPath, Converter={StaticResource FileExistsToVisibilityConverter}}">
+                                            <TextBlock Text="Transcript" FontSize="11" Foreground="#3730A3" />
+                                        </Border>
+                                        <Border Padding="8,3"
+                                                Background="#ECFDF5"
+                                                BorderBrush="#BBF7D0"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Visibility="{Binding SummaryPath, Converter={StaticResource FileExistsToVisibilityConverter}}">
+                                            <TextBlock Text="Summary" FontSize="11" Foreground="#166534" />
+                                        </Border>
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -381,8 +508,10 @@
                 </DockPanel>
             </Border>
 
-            <Grid Grid.Column="1"
-                  Margin="26,24">
+            <ScrollViewer Grid.Column="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="26,24">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -394,7 +523,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="260" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel>
@@ -420,16 +549,24 @@
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
-                        <Button Grid.Column="1"
-                                Content="{Binding TranscribeButtonText}"
-                                Command="{Binding TranscribeSelectedCommand}"
-                                IsEnabled="{Binding CanTranscribe}"
-                                Style="{StaticResource PrimaryButton}"
-                                Height="38"
-                                MinWidth="124"
-                                Margin="22,0,0,0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.HelpText="Uploads selected audio to ElevenLabs only when clicked." />
+                        <StackPanel Grid.Column="1" Margin="18,0,0,0">
+                            <Button Content="{Binding TranscribeButtonText}"
+                                    Command="{Binding TranscribeSelectedCommand}"
+                                    IsEnabled="{Binding CanTranscribe}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Height="38"
+                                    AutomationProperties.HelpText="Queues selected audio for transcription." />
+                            <TextBlock Text="{Binding QueueStatusText}"
+                                       Margin="0,8,0,4"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <ProgressBar Height="8"
+                                         Minimum="0"
+                                         Maximum="1"
+                                         Value="{Binding AiProgress}"
+                                         IsIndeterminate="{Binding IsQueueRunning}" />
+                        </StackPanel>
                     </Grid>
                 </Border>
 
@@ -438,45 +575,129 @@
                         Margin="0,14,0,0"
                         Padding="14">
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="300" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                        <TextBox Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}"
-                                 IsEnabled="{Binding CanUseSelectedRecordingActions}"
-                                 Height="34"
-                                 AutomationProperties.Name="Recording name" />
-                        <Button Grid.Column="1"
-                                Content="Rename"
-                                Command="{Binding ApplyRenameCommand}"
-                                IsEnabled="{Binding CanRename}"
-                                Height="34"
-                                Margin="8,0,0,0" />
-                        <Button Grid.Column="2"
-                                Content="{Binding PlayButtonText}"
-                                Command="{Binding TogglePlaybackCommand}"
-                                IsEnabled="{Binding CanPlaySelected}"
-                                Height="34"
-                                MinWidth="72"
-                                Margin="8,0,0,0" />
-                        <TextBlock Grid.Column="3"
-                                   Text="Right-click a recording to open it in Explorer."
-                                   VerticalAlignment="Center"
-                                   FontSize="12"
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   Margin="14,0,0,0"
-                                   TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="4"
-                                Content="Delete"
-                                Command="{Binding DeleteSelectedCommand}"
-                                IsEnabled="{Binding CanUseSelectedRecordingActions}"
-                                Style="{StaticResource DestructiveButton}"
-                                Height="34"
-                                Margin="12,0,0,0" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="300" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding CanUseSelectedRecordingActions}"
+                                     Height="34"
+                                     AutomationProperties.Name="Recording name" />
+                            <Button Grid.Column="1"
+                                    Content="Rename"
+                                    Command="{Binding ApplyRenameCommand}"
+                                    IsEnabled="{Binding CanRename}"
+                                    Height="34"
+                                    Margin="8,0,0,0" />
+                            <Button Grid.Column="2"
+                                    Content="{Binding PlayButtonText}"
+                                    Command="{Binding TogglePlaybackCommand}"
+                                    IsEnabled="{Binding CanPlaySelected}"
+                                    Height="34"
+                                    MinWidth="72"
+                                    Margin="8,0,0,0" />
+                            <TextBlock Grid.Column="3"
+                                       Text="Right-click a recording for Explorer, path copy, or delete."
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Margin="14,0,0,0"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Button Grid.Column="4"
+                                    Content="Delete"
+                                    Command="{Binding DeleteSelectedCommand}"
+                                    IsEnabled="{Binding CanUseSelectedRecordingActions}"
+                                    Style="{StaticResource DestructiveButton}"
+                                    Height="34"
+                                    Margin="12,0,0,0" />
+                        </Grid>
+
+                        <ItemsControl Grid.Row="1"
+                                      ItemsSource="{Binding WaveformPeaks}"
+                                      Height="64"
+                                      Margin="0,14,0,8">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="5"
+                                            Height="{Binding Converter={StaticResource PeakHeightConverter}, ConverterParameter=58}"
+                                            VerticalAlignment="Center"
+                                            Background="#2563EB"
+                                            CornerRadius="2"
+                                            Margin="1,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="74" />
+                                <ColumnDefinition Width="74" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider Minimum="0"
+                                    Maximum="{Binding SelectedRecordingDurationSeconds}"
+                                    Value="{Binding PlaybackPositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding CanPlaySelected}"
+                                    VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding PlaybackPositionText}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0" />
+                            <ComboBox Grid.Column="2"
+                                      ItemsSource="{Binding PlaybackSpeeds}"
+                                      SelectedItem="{Binding PlaybackSpeed}"
+                                      Height="32"
+                                      Margin="8,0,0,0"
+                                      AutomationProperties.Name="Playback speed">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBox Grid.Column="3"
+                                     Text="{Binding TrimStartSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                     Height="32"
+                                     Margin="8,0,0,0"
+                                     ToolTip="Trim start seconds for transcription/export." />
+                            <TextBox Grid.Column="4"
+                                     Text="{Binding TrimEndSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="74"
+                                     Height="32"
+                                     Margin="8,0,0,0"
+                                     ToolTip="Trim end seconds for transcription/export." />
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="8,0,0,0">
+                                <Button Content="Reset Trim"
+                                        Command="{Binding ResetTrimCommand}"
+                                        Height="32" />
+                                <Button Content="Save Trim"
+                                        Command="{Binding SaveTrimmedCopyCommand}"
+                                        IsEnabled="{Binding CanUseSelectedRecordingActions}"
+                                        Height="32"
+                                        Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                 </Border>
 
@@ -490,22 +711,51 @@
                     <Border Style="{StaticResource CardBorder}"
                             Padding="14"
                             Margin="0,0,12,0">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top"
-                                  Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="150" />
+                            </Grid.RowDefinitions>
+                            <Grid Margin="0,0,0,10">
                                 <TextBlock Text="Transcript"
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimaryBrush}" />
-                                <Button Content="Copy"
-                                        Command="{Binding CopyTranscriptCommand}"
-                                        IsEnabled="{Binding CanCopyTranscript}"
-                                        HorizontalAlignment="Right"
-                                        Height="32"
-                                        MinWidth="64" />
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Right">
+                                    <Button Content="Save"
+                                            Command="{Binding SaveTranscriptCommand}"
+                                            IsEnabled="{Binding CanSaveTranscript}"
+                                            Height="32"
+                                            MinWidth="60" />
+                                    <ComboBox ItemsSource="{Binding ExportFormats}"
+                                              SelectedItem="{Binding SelectedExportFormat}"
+                                              Height="32"
+                                              Width="108"
+                                              Margin="8,0,0,0">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Content="Export"
+                                            Command="{Binding ExportTranscriptCommand}"
+                                            IsEnabled="{Binding CanExportTranscript}"
+                                            Height="32"
+                                            MinWidth="66"
+                                            Margin="8,0,0,0" />
+                                    <Button Content="Copy"
+                                            Command="{Binding CopyTranscriptCommand}"
+                                            IsEnabled="{Binding CanCopyTranscript}"
+                                            Height="32"
+                                            MinWidth="60"
+                                            Margin="8,0,0,0" />
+                                </StackPanel>
                             </Grid>
-                            <TextBox Text="{Binding TranscriptText}"
-                                     IsReadOnly="True"
+                            <TextBox Grid.Row="1"
+                                     Text="{Binding TranscriptText, UpdateSourceTrigger=PropertyChanged}"
                                      AcceptsReturn="True"
                                      TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto"
@@ -513,16 +763,48 @@
                                      Background="#FBFBFC"
                                      FontSize="14"
                                      AutomationProperties.Name="Transcript text" />
-                        </DockPanel>
+
+                            <DataGrid Grid.Row="2"
+                                      ItemsSource="{Binding TranscriptSegments}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      GridLinesVisibility="Horizontal"
+                                      HeadersVisibility="Column"
+                                      Margin="0,10,0,0">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Speaker"
+                                                        Width="90"
+                                                        Binding="{Binding Speaker, UpdateSourceTrigger=PropertyChanged}" />
+                                    <DataGridTemplateColumn Header="At" Width="64">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding StartTime, Converter={StaticResource SegmentTimestampConverter}}"
+                                                        Command="{Binding DataContext.JumpToSegmentCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}"
+                                                        Height="26"
+                                                        Padding="6,2" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Text"
+                                                        Width="*"
+                                                        Binding="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
                     </Border>
 
                     <Border Grid.Column="1"
                             Style="{StaticResource CardBorder}"
                             Padding="14"
                             Margin="12,0,0,0">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top"
-                                  Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid Margin="0,0,0,10">
                                 <TextBlock Text="Summary"
                                            FontSize="16"
                                            FontWeight="SemiBold"
@@ -542,7 +824,8 @@
                                             Margin="8,0,0,0" />
                                 </StackPanel>
                             </Grid>
-                            <TextBox Text="{Binding SummaryText}"
+                            <TextBox Grid.Row="1"
+                                     Text="{Binding SummaryText}"
                                      IsReadOnly="True"
                                      AcceptsReturn="True"
                                      TextWrapping="Wrap"
@@ -551,10 +834,52 @@
                                      Background="#FBFBFC"
                                      FontSize="14"
                                      AutomationProperties.Name="Summary text" />
-                        </DockPanel>
+
+                            <Border Grid.Row="2"
+                                    Background="#F8FAFC"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Margin="0,12,0,0"
+                                    Padding="10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="88" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <TextBlock Text="AI Queue"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <Button Content="Retry Failed"
+                                                Command="{Binding RetryJobCommand}"
+                                                Height="28"
+                                                HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <ListBox Grid.Row="1"
+                                             ItemsSource="{Binding TranscriptionJobs}"
+                                             SelectedItem="{Binding SelectedJob}"
+                                             BorderThickness="0"
+                                             Background="Transparent"
+                                             Margin="0,8,0,0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <TextBlock Text="  |  " FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding RecordingName}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </Border>
                 </Grid>
             </Grid>
+            </ScrollViewer>
         </Grid>
 
         <Border Grid.Row="3"

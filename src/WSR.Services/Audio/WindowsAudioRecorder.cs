@@ -1,5 +1,6 @@
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using NAudio.CoreAudioApi;
 using WSR.Core.Models;
 
 namespace WSR.Services.Audio;
@@ -15,7 +16,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
     public event Action<float>? LevelUpdated;
     public event Action<AudioSignalChannel, float>? SourceLevelUpdated;
 
-    public Task StartAsync(AudioSource source, string outputPath, CancellationToken cancellationToken = default)
+    public Task StartAsync(AudioSource source, string outputPath, AudioCaptureOptions? options = null, CancellationToken cancellationToken = default)
     {
         if (IsRecording)
         {
@@ -31,10 +32,10 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         switch (source)
         {
             case AudioSource.Microphone:
-                sessions.Add(StartMicrophone(outputPath));
+                sessions.Add(StartMicrophone(outputPath, options));
                 break;
             case AudioSource.System:
-                sessions.Add(StartSystemLoopback(outputPath));
+                sessions.Add(StartSystemLoopback(outputPath, options));
                 break;
             case AudioSource.MicAndSystem:
                 mixAfterStop = true;
@@ -44,8 +45,8 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 var systemPath = Path.Combine(folder, $".{baseName}-system-{Guid.NewGuid():N}.wav");
                 temporaryMixPaths.Add(micPath);
                 temporaryMixPaths.Add(systemPath);
-                sessions.Add(StartSystemLoopback(systemPath));
-                sessions.Add(StartMicrophone(micPath));
+                sessions.Add(StartSystemLoopback(systemPath, options));
+                sessions.Add(StartMicrophone(micPath, options));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(source), source, null);
@@ -95,21 +96,37 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         sessions.Clear();
     }
 
-    private CaptureSession StartMicrophone(string path)
+    private CaptureSession StartMicrophone(string path, AudioCaptureOptions? options)
     {
         var capture = new WaveInEvent
         {
             WaveFormat = new WaveFormat(48000, 16, 1)
         };
+        if (int.TryParse(options?.MicrophoneDeviceId, out var deviceNumber))
+        {
+            capture.DeviceNumber = deviceNumber;
+        }
+
         var session = new CaptureSession(path, capture, AudioSignalChannel.Microphone);
         session.LevelUpdated += PublishLevel;
         capture.StartRecording();
         return session;
     }
 
-    private CaptureSession StartSystemLoopback(string path)
+    private CaptureSession StartSystemLoopback(string path, AudioCaptureOptions? options)
     {
-        var capture = new WasapiLoopbackCapture();
+        WasapiLoopbackCapture capture;
+        if (!string.IsNullOrWhiteSpace(options?.SystemDeviceId))
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var device = enumerator.GetDevice(options.SystemDeviceId);
+            capture = new WasapiLoopbackCapture(device);
+        }
+        else
+        {
+            capture = new WasapiLoopbackCapture();
+        }
+
         var session = new CaptureSession(path, capture, AudioSignalChannel.System);
         session.LevelUpdated += PublishLevel;
         capture.StartRecording();

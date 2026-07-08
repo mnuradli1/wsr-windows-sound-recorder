@@ -51,6 +51,60 @@ public sealed class AppSettings
 {
     public AIProvider Provider { get; set; } = AIProvider.ElevenLabs;
     public string? RecordingsFolderPath { get; set; }
+    public AudioSource SelectedSource { get; set; } = AudioSource.Microphone;
+    public string? MicrophoneDeviceId { get; set; }
+    public string? SystemDeviceId { get; set; }
+    public RecordingSortOption RecordingSort { get; set; } = RecordingSortOption.NewestFirst;
+    public bool EnableSilenceDetection { get; set; }
+    public double SilenceThreshold { get; set; } = 0.02;
+    public double PlaybackSpeed { get; set; } = 1;
+    public double WindowWidth { get; set; } = 1240;
+    public double WindowHeight { get; set; } = 840;
+    public bool RememberApiKeys { get; set; }
+}
+
+public enum RecordingSortOption
+{
+    NewestFirst,
+    OldestFirst,
+    NameAscending,
+    NameDescending,
+    DurationLongest,
+    DurationShortest
+}
+
+public static class RecordingSortOptionExtensions
+{
+    public static string ToDisplayName(this RecordingSortOption option) => option switch
+    {
+        RecordingSortOption.NewestFirst => "Newest",
+        RecordingSortOption.OldestFirst => "Oldest",
+        RecordingSortOption.NameAscending => "Name A-Z",
+        RecordingSortOption.NameDescending => "Name Z-A",
+        RecordingSortOption.DurationLongest => "Longest",
+        RecordingSortOption.DurationShortest => "Shortest",
+        _ => option.ToString()
+    };
+}
+
+public enum TranscriptExportFormat
+{
+    Markdown,
+    Text,
+    Srt,
+    Docx
+}
+
+public static class TranscriptExportFormatExtensions
+{
+    public static string ToDisplayName(this TranscriptExportFormat format) => format switch
+    {
+        TranscriptExportFormat.Markdown => "Markdown",
+        TranscriptExportFormat.Text => "Text",
+        TranscriptExportFormat.Srt => "SRT",
+        TranscriptExportFormat.Docx => "Word DOCX",
+        _ => format.ToString()
+    };
 }
 
 public sealed class TranscribeRequest
@@ -76,4 +130,3 @@ public sealed class SummarizeResponse
 {
     public string Markdown { get; set; } = "";
 }
-

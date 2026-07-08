@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Data;
+using WSR.Core.Models;
 
 namespace WSR.Windows;
 
@@ -13,7 +15,7 @@ public sealed class InverseBooleanConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return Binding.DoNothing;
+        return System.Windows.Data.Binding.DoNothing;
     }
 }
 
@@ -34,7 +36,7 @@ public sealed class DurationDisplayConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return Binding.DoNothing;
+        return System.Windows.Data.Binding.DoNothing;
     }
 }
 
@@ -52,7 +54,77 @@ public sealed class DateTimeDisplayConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return Binding.DoNothing;
+        return System.Windows.Data.Binding.DoNothing;
     }
 }
 
+public sealed class DisplayNameConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value switch
+        {
+            AudioSource source => source.ToDisplayName(),
+            AIProvider provider => provider.ToDisplayName(),
+            RecordingSortOption sort => sort.ToDisplayName(),
+            TranscriptExportFormat format => format.ToDisplayName(),
+            double speed => $"{speed:0.##}x",
+            _ => value?.ToString() ?? ""
+        };
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class PeakHeightConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var peak = value is double number ? number : 0;
+        var maxHeight = 56d;
+        if (parameter is string text && double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed))
+        {
+            maxHeight = parsed;
+        }
+
+        return Math.Max(3, Math.Clamp(peak, 0, 1) * maxHeight);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class SegmentTimestampConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var seconds = value is double number ? number : 0;
+        var duration = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return duration.TotalHours >= 1
+            ? duration.ToString(@"h\:mm\:ss", culture)
+            : duration.ToString(@"m\:ss", culture);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class FileExistsToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value is string path && File.Exists(path) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}

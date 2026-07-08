@@ -16,26 +16,21 @@ Record -> confirm audio -> transcribe -> useful notes -> copy/export
 - Folder-based local recording library compatible with the Mac sidecar layout
 - ElevenLabs/OpenAI service layer planned to match MSR provider behavior
 
-## Current Scaffold
-
-This repo is an initial Windows port scaffold, not a finished recorder.
-
-Implemented now:
+## Implemented
 
 - Core recording metadata models
 - Folder-based recording library
-- Transcription job model/store
-- WPF shell with source picker, record/stop button, and local history
-- NAudio recorder contract with mic/system capture as the first implementation target
-- Basic ElevenLabs/OpenAI HTTP clients using environment variables
-
-Important next items:
-
-- Finish and verify Windows `Mic + System` mixdown.
-- Add recovery manifests around recording segments.
-- Wire transcription and summary flows into the WPF UI.
-- Add Windows credential storage.
-- Add installer/package workflow.
+- WPF recording console with mic, system, or mic + system capture
+- Pause/resume recording using local recording segments
+- Device picker for microphone and system loopback output
+- Searchable and sortable recording library
+- Right-click recording context menu with Explorer/path/delete actions
+- Audio review with waveform, scrubber, playback speed, and trim range
+- Editable transcript text and timestamped speaker segments
+- Transcript export to Markdown, TXT, SRT, and DOCX
+- ElevenLabs/OpenAI provider selection, background transcription queue, retry state, and local job persistence
+- Optional API-key persistence in Windows Credential Manager
+- GitHub Actions portable Windows ZIP release workflow
 
 ## Build
 
@@ -51,6 +46,20 @@ This repo now includes a solution file:
 
 ```powershell
 dotnet build wsr-windows-sound-recorder.sln
+```
+
+## Package
+
+Create a portable Windows ZIP:
+
+```powershell
+.\scripts\package-windows.ps1 -Configuration Release -Runtime win-x64
+```
+
+The package is written to:
+
+```text
+artifacts\release\wsr-windows-sound-recorder-win-x64.zip
 ```
 
 ## Test

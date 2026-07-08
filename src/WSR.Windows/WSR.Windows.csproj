@@ -3,8 +3,15 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Assets\wsr.ico</ApplicationIcon>
+    <AssemblyName>WSR.Windows</AssemblyName>
+    <Version>0.2.0</Version>
+    <FileVersion>0.2.0.0</FileVersion>
+    <Product>WSR Windows Sound Recorder</Product>
+    <Authors>WSR</Authors>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,4 +23,3 @@
     <ProjectReference Include="..\WSR.Services\WSR.Services.csproj" />
   </ItemGroup>
 </Project>
-

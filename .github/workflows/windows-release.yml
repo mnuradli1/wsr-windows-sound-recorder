@@ -1,0 +1,41 @@
+name: Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore wsr-windows-sound-recorder.sln
+
+      - name: Build
+        run: dotnet build wsr-windows-sound-recorder.sln --configuration Release --no-restore
+
+      - name: E2E
+        run: dotnet run --configuration Release --project tests/WSR.E2E/WSR.E2E.csproj
+
+      - name: Publish portable app
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Configuration Release -Runtime win-x64
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wsr-windows-sound-recorder-win-x64
+          path: artifacts/release/wsr-windows-sound-recorder-win-x64.zip

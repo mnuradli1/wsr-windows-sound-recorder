@@ -53,6 +53,46 @@ try
     Require(File.ReadAllText(renamed.SummaryPath).Contains("E2E passed"), "summary write/read");
     Console.WriteLine("OK sidecars");
 
+    var settingsPath = Path.Combine(root, "settings.json");
+    var settingsStore = new AppSettingsStore(settingsPath);
+    settingsStore.Save(new AppSettings
+    {
+        Provider = AIProvider.OpenAI,
+        SelectedSource = AudioSource.MicAndSystem,
+        RecordingsFolderPath = root,
+        RecordingSort = RecordingSortOption.NameAscending,
+        EnableSilenceDetection = true,
+        PlaybackSpeed = 1.25
+    });
+    var settings = settingsStore.Load();
+    Require(settings.Provider == AIProvider.OpenAI, "settings provider persists");
+    Require(settings.SelectedSource == AudioSource.MicAndSystem, "settings source persists");
+    Require(settings.EnableSilenceDetection, "settings silence detection persists");
+    Console.WriteLine("OK settings");
+
+    foreach (var format in Enum.GetValues<TranscriptExportFormat>())
+    {
+        var path = TranscriptExporter.Export(renamed, File.ReadAllText(renamed.TranscriptPath), library.LoadTranscriptSegments(renamed), format);
+        Require(File.Exists(path), $"{format} export exists");
+        Require(new FileInfo(path).Length > 0, $"{format} export is not empty");
+    }
+    Console.WriteLine("OK exports");
+
+    var jobStore = new TranscriptionJobStore(root);
+    var job = TranscriptionJob.Queue(renamed, AIProvider.ElevenLabs, replacingExistingTranscript: true);
+    jobStore.Save(job);
+    var loadedJob = jobStore.LoadIfExists(renamed.Id);
+    Require(loadedJob?.Status == TranscriptionJobStatus.Queued, "queued job persists");
+    if (loadedJob is null)
+    {
+        throw new InvalidOperationException("queued job was null");
+    }
+
+    loadedJob.MarkFailed("test failure");
+    jobStore.Save(loadedJob);
+    Require(jobStore.LoadAll().First().Status == TranscriptionJobStatus.Failed, "failed job persists");
+    Console.WriteLine("OK jobs");
+
     if (!string.IsNullOrWhiteSpace(options.ElevenLabsAudioPath))
     {
         Require(File.Exists(options.ElevenLabsAudioPath), "ElevenLabs audio path exists");
@@ -140,4 +180,3 @@ internal sealed class Args
         };
     }
 }
-

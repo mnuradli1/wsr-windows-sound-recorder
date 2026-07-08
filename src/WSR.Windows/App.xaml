@@ -8,6 +8,10 @@
         <local:InverseBooleanConverter x:Key="InverseBooleanConverter" />
         <local:DurationDisplayConverter x:Key="DurationDisplayConverter" />
         <local:DateTimeDisplayConverter x:Key="DateTimeDisplayConverter" />
+        <local:DisplayNameConverter x:Key="DisplayNameConverter" />
+        <local:PeakHeightConverter x:Key="PeakHeightConverter" />
+        <local:SegmentTimestampConverter x:Key="SegmentTimestampConverter" />
+        <local:FileExistsToVisibilityConverter x:Key="FileExistsToVisibilityConverter" />
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <SolidColorBrush x:Key="WindowBrush" Color="#FBFBFC" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
@@ -74,6 +78,10 @@
         <Style TargetType="ComboBox">
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="BorderBrush" Value="#CBD5E1" />
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style x:Key="CardBorder" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
