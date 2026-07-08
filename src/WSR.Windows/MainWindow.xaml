@@ -311,6 +311,7 @@
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="Margin" Value="0,0,0,8" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <EventSetter Event="PreviewMouseRightButtonDown" Handler="RecordingItem_PreviewMouseRightButtonDown" />
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
@@ -337,7 +338,15 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="12">
+                                <Grid Margin="12"
+                                      Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Open in Explorer"
+                                                      Command="{Binding PlacementTarget.Tag.OpenRecordingInExplorerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -433,7 +442,6 @@
                             <ColumnDefinition Width="300" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -455,21 +463,14 @@
                                 Height="34"
                                 MinWidth="72"
                                 Margin="8,0,0,0" />
-                        <Button Grid.Column="3"
-                                Content="Open in Explorer"
-                                Command="{Binding OpenSelectedInExplorerCommand}"
-                                IsEnabled="{Binding CanOpenSelectedInExplorer}"
-                                Height="34"
-                                MinWidth="124"
-                                Margin="8,0,0,0" />
-                        <TextBlock Grid.Column="4"
-                                   Text="Transcript and summary are saved beside the recording."
+                        <TextBlock Grid.Column="3"
+                                   Text="Right-click a recording to open it in Explorer."
                                    VerticalAlignment="Center"
                                    FontSize="12"
                                    Foreground="{StaticResource TextMutedBrush}"
                                    Margin="14,0,0,0"
                                    TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="5"
+                        <Button Grid.Column="4"
                                 Content="Delete"
                                 Command="{Binding DeleteSelectedCommand}"
                                 IsEnabled="{Binding CanUseSelectedRecordingActions}"

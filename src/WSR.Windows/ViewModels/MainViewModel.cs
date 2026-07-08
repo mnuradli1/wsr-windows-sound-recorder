@@ -116,7 +116,6 @@ public partial class MainViewModel : ObservableObject
     public bool CanUseSelectedRecordingActions => HasSelectedRecording && !IsRecording && !IsBusy;
     public bool CanRename => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(RenameDraft);
     public bool CanPlaySelected => CanUseSelectedRecordingActions && SelectedRecording is not null && File.Exists(SelectedRecording.AudioPath);
-    public bool CanOpenSelectedInExplorer => CanUseSelectedRecordingActions && SelectedRecording is not null && GetExistingRecordingFolder(SelectedRecording) is not null;
     public bool CanTranscribe => CanUseSelectedRecordingActions && HasElevenLabsKey;
     public bool CanSummarize => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
@@ -359,13 +358,17 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenSelectedInExplorer()
+    private void OpenRecordingInExplorer(RecordingItem? recording)
     {
-        var recording = SelectedRecording;
         if (recording is null)
         {
             StatusMessage = "No recording selected.";
             return;
+        }
+
+        if (SelectedRecording?.Id != recording.Id)
+        {
+            SelectedRecording = Recordings.FirstOrDefault(item => item.Id == recording.Id) ?? recording;
         }
 
         var folder = GetExistingRecordingFolder(recording);
@@ -562,7 +565,6 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUseSelectedRecordingActions));
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(CanPlaySelected));
-        OnPropertyChanged(nameof(CanOpenSelectedInExplorer));
         OnPropertyChanged(nameof(CanTranscribe));
         OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(CanCopyTranscript));
