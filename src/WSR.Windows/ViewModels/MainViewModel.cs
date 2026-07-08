@@ -116,6 +116,7 @@ public partial class MainViewModel : ObservableObject
     public bool CanUseSelectedRecordingActions => HasSelectedRecording && !IsRecording && !IsBusy;
     public bool CanRename => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(RenameDraft);
     public bool CanPlaySelected => CanUseSelectedRecordingActions && SelectedRecording is not null && File.Exists(SelectedRecording.AudioPath);
+    public bool CanOpenSelectedInExplorer => CanUseSelectedRecordingActions && SelectedRecording is not null && GetExistingRecordingFolder(SelectedRecording) is not null;
     public bool CanTranscribe => CanUseSelectedRecordingActions && HasElevenLabsKey;
     public bool CanSummarize => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
@@ -358,6 +359,43 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenSelectedInExplorer()
+    {
+        var recording = SelectedRecording;
+        if (recording is null)
+        {
+            StatusMessage = "No recording selected.";
+            return;
+        }
+
+        var folder = GetExistingRecordingFolder(recording);
+        if (folder is null)
+        {
+            StatusMessage = "Recording folder was not found.";
+            return;
+        }
+
+        if (File.Exists(recording.AudioPath))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{recording.AudioPath}\"",
+                UseShellExecute = true
+            });
+            StatusMessage = "Opened recording in Explorer";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = folder,
+            UseShellExecute = true
+        });
+        StatusMessage = "Opened recording folder";
+    }
+
+    [RelayCommand]
     private void TogglePlayback()
     {
         if (SelectedRecording is null || !File.Exists(SelectedRecording.AudioPath))
@@ -524,6 +562,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUseSelectedRecordingActions));
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(CanPlaySelected));
+        OnPropertyChanged(nameof(CanOpenSelectedInExplorer));
         OnPropertyChanged(nameof(CanTranscribe));
         OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(CanCopyTranscript));
@@ -533,6 +572,12 @@ public partial class MainViewModel : ObservableObject
     private static string ReadTextIfExists(string path)
     {
         return File.Exists(path) ? File.ReadAllText(path) : "";
+    }
+
+    private static string? GetExistingRecordingFolder(RecordingItem recording)
+    {
+        var folder = Path.GetDirectoryName(recording.AudioPath);
+        return string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder) ? null : folder;
     }
 
     private void CopyToClipboard(string value, string successMessage, string emptyMessage)

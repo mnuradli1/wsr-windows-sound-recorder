@@ -433,6 +433,7 @@
                             <ColumnDefinition Width="300" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
@@ -454,14 +455,21 @@
                                 Height="34"
                                 MinWidth="72"
                                 Margin="8,0,0,0" />
-                        <TextBlock Grid.Column="3"
+                        <Button Grid.Column="3"
+                                Content="Open in Explorer"
+                                Command="{Binding OpenSelectedInExplorerCommand}"
+                                IsEnabled="{Binding CanOpenSelectedInExplorer}"
+                                Height="34"
+                                MinWidth="124"
+                                Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="4"
                                    Text="Transcript and summary are saved beside the recording."
                                    VerticalAlignment="Center"
                                    FontSize="12"
                                    Foreground="{StaticResource TextMutedBrush}"
                                    Margin="14,0,0,0"
                                    TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="4"
+                        <Button Grid.Column="5"
                                 Content="Delete"
                                 Command="{Binding DeleteSelectedCommand}"
                                 IsEnabled="{Binding CanUseSelectedRecordingActions}"
