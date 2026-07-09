@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -25,6 +25,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer elapsedTimer;
     private readonly DispatcherTimer playbackTimer;
     private readonly DispatcherTimer libraryRefreshTimer;
+    private readonly DispatcherTimer errorBannerTimer;
     private readonly Stopwatch activeSegmentStopwatch = new();
     private readonly MediaPlayer mediaPlayer = new();
     private readonly List<string> completedSegmentPaths = [];
@@ -61,6 +62,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<double> waveformPeaks = [];
+
+    [ObservableProperty]
+    private ObservableCollection<double> liveWaveformPeaks = [];
 
     [ObservableProperty]
     private RecordingItem? selectedRecording;
@@ -161,6 +165,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string lastExportPath = "";
 
+    [ObservableProperty]
+    private string errorBannerText = "";
+
     private List<RecordingItem> allRecordings = [];
 
     public MainViewModel(IAudioRecorder recorder, IAIService aiService)
@@ -226,6 +233,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             libraryRefreshTimer.Stop();
             LoadRecordings();
             LoadJobs();
+        };
+        errorBannerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        errorBannerTimer.Tick += (_, _) =>
+        {
+            errorBannerTimer.Stop();
+            ErrorBannerText = "";
         };
         mediaPlayer.MediaEnded += (_, _) =>
         {
@@ -351,6 +364,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasQueueJobs => TranscriptionJobs.Count > 0;
     public bool HasFailedJobs => TranscriptionJobs.Any(job => job.Status == TranscriptionJobStatus.Failed);
     public bool ShowQueueBanner => IsQueueRunning || HasFailedJobs;
+    public bool HasErrorBanner => !string.IsNullOrWhiteSpace(ErrorBannerText);
+    public string ExportPreviewText => SelectedRecording is null || string.IsNullOrWhiteSpace(TranscriptText)
+        ? ""
+        : TranscriptExporter.PreviewText(SelectedRecording, TranscriptText, TranscriptSegments, SelectedExportFormat);
+    public bool HasExportPreview => !string.IsNullOrWhiteSpace(ExportPreviewText);
     public bool HasActiveTrim => SelectedRecording is not null
         && (TrimStartSeconds > 0.01 || (TrimEndSeconds > 0 && TrimEndSeconds < SelectedRecordingDurationSeconds - 0.1));
     public bool CanSelectRecordings => !IsRecording && !IsBusy;
@@ -387,6 +405,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasTranscriptSegments));
         OnPropertyChanged(nameof(CanExportTranscript));
+        OnPropertyChanged(nameof(ExportPreviewText));
+        OnPropertyChanged(nameof(HasExportPreview));
+    }
+
+    partial void OnSelectedExportFormatChanged(TranscriptExportFormat value)
+    {
+        OnPropertyChanged(nameof(ExportPreviewText));
+        OnPropertyChanged(nameof(HasExportPreview));
     }
 
     partial void OnTranscriptionJobsChanged(ObservableCollection<TranscriptionJob> value)
@@ -419,6 +445,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSummaryTextChanged(string value) => RefreshDerivedState();
 
     partial void OnLastExportPathChanged(string value) => RefreshDerivedState();
+
+    partial void OnErrorBannerTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasErrorBanner));
+    }
 
     partial void OnRenameDraftChanged(string value)
     {
@@ -695,7 +726,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
         finally
         {
@@ -737,7 +768,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -799,7 +830,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -852,7 +883,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -900,7 +931,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -1019,6 +1050,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 StartedAt = recordingStartedAt
             };
             activeSegmentStopwatch.Reset();
+            LiveWaveformPeaks.Clear();
             IsRecording = true;
             IsRecordingPaused = false;
             lastSignalAt = DateTimeOffset.UtcNow;
@@ -1029,7 +1061,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             ResetRecordingState();
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -1112,7 +1144,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             ResetRecordingState();
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
     }
 
@@ -1399,7 +1431,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             job.MarkFailed(ex.Message);
             jobStore.Save(job);
-            StatusMessage = ex.Message;
+            ShowError(ex.Message);
         }
         finally
         {
@@ -1474,6 +1506,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         ElapsedText = FormatDuration(CurrentActiveDuration());
         UpdateSilenceStatus();
+        UpdateLiveWaveform();
+    }
+
+    private void UpdateLiveWaveform()
+    {
+        if (!IsRecording || IsRecordingPaused)
+        {
+            return;
+        }
+
+        LiveWaveformPeaks.Add(Math.Clamp(Math.Max(MicrophoneLevel, SystemLevel), 0, 1));
+        while (LiveWaveformPeaks.Count > 96)
+        {
+            LiveWaveformPeaks.RemoveAt(0);
+        }
     }
 
     private TimeSpan CurrentActiveDuration()
@@ -1575,6 +1622,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasActiveTrim));
         OnPropertyChanged(nameof(TranscribeHelpText));
         OnPropertyChanged(nameof(ExportDestinationText));
+        OnPropertyChanged(nameof(ExportPreviewText));
+        OnPropertyChanged(nameof(HasExportPreview));
         OnPropertyChanged(nameof(HasLastExport));
         OnPropertyChanged(nameof(CanOpenLastExport));
         OnPropertyChanged(nameof(LastExportFileText));
@@ -1655,6 +1704,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             File.Delete(path);
         }
+    }
+
+    private void ShowError(string message)
+    {
+        StatusMessage = message;
+        ErrorBannerText = message;
+        errorBannerTimer.Stop();
+        errorBannerTimer.Start();
+    }
+
+    [RelayCommand]
+    private void DismissError()
+    {
+        errorBannerTimer.Stop();
+        ErrorBannerText = "";
     }
 
     private static string ApiKeyEnvironmentVariable(AIProvider provider) => provider switch

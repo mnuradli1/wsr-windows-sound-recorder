@@ -12,6 +12,7 @@ namespace WSR.Windows;
 public partial class MainWindow : Window
 {
     private MainViewModel? attachedViewModel;
+    private Border? draggingTrimHandle;
 
     public MainWindow()
     {
@@ -20,6 +21,28 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         SizeChanged += OnWindowSizeChanged;
         Closing += OnClosing;
+        StateChanged += OnWindowStateChanged;
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        // Maximized windows extend past the screen edge by the resize border; pad the content back in.
+        RootLayout.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    private void CaptionMinimize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void CaptionMaximize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void CaptionClose_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -289,6 +312,57 @@ public partial class MainWindow : Window
     private void WaveformHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateWaveformMarkers();
+    }
+
+    private void TrimHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Border handle)
+        {
+            return;
+        }
+
+        draggingTrimHandle = handle;
+        handle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void TrimHandle_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (draggingTrimHandle is null || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var duration = viewModel.SelectedRecordingDurationSeconds;
+        var width = WaveformHost.ActualWidth;
+        if (duration <= 0 || width <= 0)
+        {
+            return;
+        }
+
+        var seconds = Math.Clamp(e.GetPosition(WaveformHost).X / width, 0, 1) * duration;
+        if (ReferenceEquals(draggingTrimHandle, TrimStartHandle))
+        {
+            viewModel.TrimStartSeconds = Math.Round(Math.Clamp(seconds, 0, Math.Max(0, viewModel.TrimEndSeconds - 0.1)), 2);
+        }
+        else
+        {
+            viewModel.TrimEndSeconds = Math.Round(Math.Clamp(seconds, viewModel.TrimStartSeconds + 0.1, duration), 2);
+        }
+
+        e.Handled = true;
+    }
+
+    private void TrimHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (draggingTrimHandle is null)
+        {
+            return;
+        }
+
+        draggingTrimHandle.ReleaseMouseCapture();
+        draggingTrimHandle = null;
+        e.Handled = true;
     }
 
     private void UpdateWaveformMarkers()

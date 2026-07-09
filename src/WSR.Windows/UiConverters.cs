@@ -196,6 +196,46 @@ public sealed class SegmentTimestampConverter : IValueConverter
     }
 }
 
+public sealed class DateGroupConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not DateTimeOffset date)
+        {
+            return "Earlier";
+        }
+
+        var today = DateTime.Today;
+        var local = date.LocalDateTime.Date;
+        if (local == today)
+        {
+            return "Today";
+        }
+
+        if (local == today.AddDays(-1))
+        {
+            return "Yesterday";
+        }
+
+        if (local > today.AddDays(-7))
+        {
+            return "This Week";
+        }
+
+        if (local.Year == today.Year && local.Month == today.Month)
+        {
+            return "This Month";
+        }
+
+        return local.ToString("MMMM yyyy", culture);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
 public sealed class FileExistsToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
