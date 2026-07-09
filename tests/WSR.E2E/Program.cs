@@ -62,12 +62,15 @@ try
         RecordingsFolderPath = root,
         RecordingSort = RecordingSortOption.NameAscending,
         EnableSilenceDetection = true,
+        ThemePreference = AppThemePreference.Dark,
         PlaybackSpeed = 1.25
     });
     var settings = settingsStore.Load();
     Require(settings.Provider == AIProvider.OpenAI, "settings provider persists");
     Require(settings.SelectedSource == AudioSource.MicAndSystem, "settings source persists");
     Require(settings.EnableSilenceDetection, "settings silence detection persists");
+    Require(settings.ThemePreference == AppThemePreference.Dark, "settings theme preference persists");
+    Require(library.LoadRecordings().Count == 1, "library ignores non-recording json files");
     Console.WriteLine("OK settings");
 
     foreach (var format in Enum.GetValues<TranscriptExportFormat>())
@@ -79,10 +82,17 @@ try
     Console.WriteLine("OK exports");
 
     var jobStore = new TranscriptionJobStore(root);
-    var job = TranscriptionJob.Queue(renamed, AIProvider.ElevenLabs, replacingExistingTranscript: true);
+    var job = TranscriptionJob.Queue(
+        renamed,
+        AIProvider.ElevenLabs,
+        replacingExistingTranscript: true,
+        trimStartSeconds: 0.25,
+        trimEndSeconds: 1.25);
     jobStore.Save(job);
     var loadedJob = jobStore.LoadIfExists(renamed.Id);
     Require(loadedJob?.Status == TranscriptionJobStatus.Queued, "queued job persists");
+    Require(Math.Abs((loadedJob?.TrimStartSeconds ?? 0) - 0.25) < 0.001, "job trim start persists");
+    Require(Math.Abs((loadedJob?.TrimEndSeconds ?? 0) - 1.25) < 0.001, "job trim end persists");
     if (loadedJob is null)
     {
         throw new InvalidOperationException("queued job was null");
@@ -92,6 +102,25 @@ try
     jobStore.Save(loadedJob);
     Require(jobStore.LoadAll().First().Status == TranscriptionJobStatus.Failed, "failed job persists");
     Console.WriteLine("OK jobs");
+
+    var deleteTempAudio = Path.Combine(root, $".in-progress-delete-{Guid.NewGuid():N}.wav");
+    CreateToneWave(deleteTempAudio);
+    var deleteTarget = library.FinishRecording(
+        deleteTempAudio,
+        "WSR E2E Delete Target",
+        AudioSource.Microphone,
+        DateTimeOffset.UtcNow.AddSeconds(-2),
+        DateTimeOffset.UtcNow,
+        2,
+        1);
+    library.WriteTranscript("delete me", deleteTarget);
+    library.WriteSummary("delete me", deleteTarget);
+    library.Delete(deleteTarget);
+    Require(!File.Exists(deleteTarget.AudioPath), "deleted audio removed");
+    Require(!File.Exists(deleteTarget.MetadataPath), "deleted metadata removed");
+    Require(!File.Exists(deleteTarget.TranscriptPath), "deleted transcript removed");
+    Require(!File.Exists(deleteTarget.SummaryPath), "deleted summary removed");
+    Console.WriteLine("OK delete");
 
     if (!string.IsNullOrWhiteSpace(options.ElevenLabsAudioPath))
     {

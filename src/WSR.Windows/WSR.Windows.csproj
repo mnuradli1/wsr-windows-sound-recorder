@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Assets\wsr.ico</ApplicationIcon>
     <AssemblyName>WSR.Windows</AssemblyName>
-    <Version>0.2.0</Version>
-    <FileVersion>0.2.0.0</FileVersion>
+    <Version>2.1.0</Version>
+    <FileVersion>2.1.0.0</FileVersion>
     <Product>WSR Windows Sound Recorder</Product>
     <Authors>WSR</Authors>
   </PropertyGroup>

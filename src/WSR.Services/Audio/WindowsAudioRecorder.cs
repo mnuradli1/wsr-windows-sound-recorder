@@ -38,15 +38,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 sessions.Add(StartSystemLoopback(outputPath, options));
                 break;
             case AudioSource.MicAndSystem:
-                mixAfterStop = true;
-                var baseName = Path.GetFileNameWithoutExtension(outputPath);
-                var folder = Path.GetDirectoryName(outputPath) ?? ".";
-                var micPath = Path.Combine(folder, $".{baseName}-mic-{Guid.NewGuid():N}.wav");
-                var systemPath = Path.Combine(folder, $".{baseName}-system-{Guid.NewGuid():N}.wav");
-                temporaryMixPaths.Add(micPath);
-                temporaryMixPaths.Add(systemPath);
-                sessions.Add(StartSystemLoopback(systemPath, options));
-                sessions.Add(StartMicrophone(micPath, options));
+                StartMicAndSystem(outputPath, options);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(source), source, null);
@@ -96,6 +88,39 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         sessions.Clear();
     }
 
+    private void StartMicAndSystem(string outputPath, AudioCaptureOptions? options)
+    {
+        mixAfterStop = true;
+        var baseName = Path.GetFileNameWithoutExtension(outputPath);
+        var folder = Path.GetDirectoryName(outputPath) ?? ".";
+        var micPath = Path.Combine(folder, $".{baseName}-mic-{Guid.NewGuid():N}.wav");
+        var systemPath = Path.Combine(folder, $".{baseName}-system-{Guid.NewGuid():N}.wav");
+        var failures = new List<Exception>();
+
+        TryStartCapture(() => StartSystemLoopback(systemPath, options), systemPath, failures);
+        TryStartCapture(() => StartMicrophone(micPath, options), micPath, failures);
+
+        if (temporaryMixPaths.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"Could not start microphone or system recording: {string.Join("; ", failures.Select(failure => failure.Message))}");
+        }
+    }
+
+    private void TryStartCapture(Func<CaptureSession> startCapture, string path, List<Exception> failures)
+    {
+        try
+        {
+            sessions.Add(startCapture());
+            temporaryMixPaths.Add(path);
+        }
+        catch (Exception ex)
+        {
+            DeleteIfExists(path);
+            failures.Add(ex);
+        }
+    }
+
     private CaptureSession StartMicrophone(string path, AudioCaptureOptions? options)
     {
         var capture = new WaveInEvent
@@ -109,7 +134,16 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
         var session = new CaptureSession(path, capture, AudioSignalChannel.Microphone);
         session.LevelUpdated += PublishLevel;
-        capture.StartRecording();
+        try
+        {
+            capture.StartRecording();
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+
         return session;
     }
 
@@ -129,7 +163,16 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
         var session = new CaptureSession(path, capture, AudioSignalChannel.System);
         session.LevelUpdated += PublishLevel;
-        capture.StartRecording();
+        try
+        {
+            capture.StartRecording();
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+
         return session;
     }
 

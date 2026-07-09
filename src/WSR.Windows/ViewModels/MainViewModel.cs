@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 namespace WSR.Windows.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IAudioRecorder recorder;
     private readonly IAIService aiService;
@@ -24,6 +24,7 @@ public partial class MainViewModel : ObservableObject
     private readonly WindowsCredentialStore credentialStore;
     private readonly DispatcherTimer elapsedTimer;
     private readonly DispatcherTimer playbackTimer;
+    private readonly DispatcherTimer libraryRefreshTimer;
     private readonly Stopwatch activeSegmentStopwatch = new();
     private readonly MediaPlayer mediaPlayer = new();
     private readonly List<string> completedSegmentPaths = [];
@@ -33,6 +34,7 @@ public partial class MainViewModel : ObservableObject
     private RecordingLibrary library;
     private RecordingSessionManifestStore sessionStore;
     private TranscriptionJobStore jobStore;
+    private FileSystemWatcher? libraryWatcher;
     private RecordingSessionManifest? activeManifest;
     private string? activeSegmentPath;
     private DateTimeOffset activeSegmentStartedAt;
@@ -83,6 +85,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private TranscriptExportFormat selectedExportFormat = TranscriptExportFormat.Markdown;
+
+    [ObservableProperty]
+    private AppThemePreference selectedTheme = AppThemePreference.System;
 
     [ObservableProperty]
     private string searchText = "";
@@ -153,6 +158,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string apiKeyDraft = "";
 
+    [ObservableProperty]
+    private string lastExportPath = "";
+
     private List<RecordingItem> allRecordings = [];
 
     public MainViewModel(IAudioRecorder recorder, IAIService aiService)
@@ -173,6 +181,7 @@ public partial class MainViewModel : ObservableObject
         this.settingsStore = settingsStore;
         this.credentialStore = credentialStore;
         settings = settingsStore.Load();
+        ThemeService.Apply(settings.ThemePreference);
 
         var folder = settings.RecordingsFolderPath;
         if (string.IsNullOrWhiteSpace(folder))
@@ -191,11 +200,13 @@ public partial class MainViewModel : ObservableObject
         Providers = Enum.GetValues<AIProvider>();
         SortOptions = Enum.GetValues<RecordingSortOption>();
         ExportFormats = Enum.GetValues<TranscriptExportFormat>();
+        ThemeOptions = Enum.GetValues<AppThemePreference>();
         PlaybackSpeeds = [0.75, 1, 1.25, 1.5, 2];
 
         SelectedSource = settings.SelectedSource;
         SelectedProvider = settings.Provider;
         SelectedSort = settings.RecordingSort;
+        SelectedTheme = settings.ThemePreference;
         EnableSilenceDetection = settings.EnableSilenceDetection;
         RememberApiKeys = settings.RememberApiKeys;
         PlaybackSpeed = settings.PlaybackSpeed <= 0 ? 1 : settings.PlaybackSpeed;
@@ -209,15 +220,24 @@ public partial class MainViewModel : ObservableObject
         elapsedTimer.Tick += (_, _) => UpdateElapsedText();
         playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         playbackTimer.Tick += (_, _) => UpdatePlaybackPositionFromPlayer();
+        libraryRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        libraryRefreshTimer.Tick += (_, _) =>
+        {
+            libraryRefreshTimer.Stop();
+            LoadRecordings();
+            LoadJobs();
+        };
         mediaPlayer.MediaEnded += (_, _) =>
         {
             IsPlaying = false;
             playbackTimer.Stop();
+            StatusMessage = "Playback finished";
             RefreshDerivedState();
         };
 
         LoadRecordings();
         LoadJobs();
+        StartLibraryWatcher();
         SaveSettings();
     }
 
@@ -225,15 +245,43 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<AIProvider> Providers { get; }
     public IReadOnlyList<RecordingSortOption> SortOptions { get; }
     public IReadOnlyList<TranscriptExportFormat> ExportFormats { get; }
+    public IReadOnlyList<AppThemePreference> ThemeOptions { get; }
     public IReadOnlyList<double> PlaybackSpeeds { get; }
     public AppSettings Settings => settings;
     public string FolderPath => library.FolderPath;
     public string RecordingButtonText => IsRecording ? "Stop" : "Record";
     public string PauseButtonText => IsRecordingPaused ? "Resume" : "Pause";
     public System.Windows.Media.Brush RecordingButtonBrush => IsRecording
-        ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 38, 38))
-        : new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235));
+        ? ThemeBrush("RedPressedBrush")
+        : ThemeBrush("RedBrush");
     public string StatusPillText => IsRecordingPaused ? "Paused" : IsRecording ? "Recording" : IsQueueRunning ? "AI Queue" : IsBusy ? "Working" : SelectedRecording is null ? "Ready" : "Saved";
+    public System.Windows.Media.Brush StatusPillBackgroundBrush => StatusPillText switch
+    {
+        "Recording" => ThemeBrush("RedSoftBrush"),
+        "Paused" => ThemeBrush("WarningSoftBrush"),
+        "AI Queue" => ThemeBrush("AccentSoftBrush"),
+        "Working" => ThemeBrush("AccentSoftBrush"),
+        "Saved" => ThemeBrush("SuccessSoftBrush"),
+        _ => ThemeBrush("PanelSurfaceBrush")
+    };
+    public System.Windows.Media.Brush StatusPillBorderBrush => StatusPillText switch
+    {
+        "Recording" => ThemeBrush("RedBorderBrush"),
+        "Paused" => ThemeBrush("WarningBorderBrush"),
+        "AI Queue" => ThemeBrush("AccentBorderBrush"),
+        "Working" => ThemeBrush("AccentBorderBrush"),
+        "Saved" => ThemeBrush("SuccessBorderBrush"),
+        _ => ThemeBrush("BorderBrushMuted")
+    };
+    public System.Windows.Media.Brush StatusPillForegroundBrush => StatusPillText switch
+    {
+        "Recording" => ThemeBrush("RedTextBrush"),
+        "Paused" => ThemeBrush("WarningTextBrush"),
+        "AI Queue" => ThemeBrush("AccentTextBrush"),
+        "Working" => ThemeBrush("AccentTextBrush"),
+        "Saved" => ThemeBrush("SuccessTextBrush"),
+        _ => ThemeBrush("TextSecondaryBrush")
+    };
     public string SelectedRecordingTitle => SelectedRecording?.DisplayName ?? "No recording selected";
     public string SelectedRecordingPath => SelectedRecording?.AudioPath ?? "Record something or choose an item from history.";
     public string SelectedRecordingMeta => SelectedRecording is null
@@ -244,12 +292,47 @@ public partial class MainViewModel : ObservableObject
         : $"Next recording: {SelectedSource.ToDisplayName()}";
     public string RecordingCountText => Recordings.Count == 1 ? "1 recording" : $"{Recordings.Count} recordings";
     public string PlayButtonText => IsPlaying ? "Pause" : "Play";
-    public string TranscribeButtonText => IsQueueRunning ? "Queued" : "Transcribe";
+    public string TranscribeButtonText => IsQueueRunning ? "Queued" : SelectedRecording is not null && !HasApiKeyForSelectedProvider ? "Add AI Key" : "Transcribe";
     public string ApiKeyStatus => HasApiKeyForSelectedProvider ? $"{SelectedProvider.ToDisplayName()} key ready" : $"{SelectedProvider.ToDisplayName()} key missing";
+    public string AiSettingsTitle => $"{SelectedProvider.ToDisplayName()} key";
+    public string AiSettingsHelpText => HasApiKeyForSelectedProvider
+        ? "Transcription is ready. Audio uploads only when you press Transcribe."
+        : $"Add a {SelectedProvider.ToDisplayName()} key to enable Transcribe.";
     public string FolderReadinessText => Directory.Exists(library.FolderPath) ? "Folder ready" : "Folder will be created";
     public string AiReadinessText => HasApiKeyForSelectedProvider ? "AI ready" : "AI key missing";
+    public System.Windows.Media.Brush AiReadinessBackgroundBrush => HasApiKeyForSelectedProvider
+        ? ThemeBrush("SuccessSoftBrush")
+        : ThemeBrush("WarningSoftBrush");
+    public System.Windows.Media.Brush AiReadinessBorderBrush => HasApiKeyForSelectedProvider
+        ? ThemeBrush("SuccessBorderBrush")
+        : ThemeBrush("WarningBorderBrush");
+    public System.Windows.Media.Brush AiReadinessForegroundBrush => HasApiKeyForSelectedProvider
+        ? ThemeBrush("SuccessTextBrush")
+        : ThemeBrush("WarningTextBrush");
     public string PrivacyBoundaryText => "Local until Transcribe";
     public string SelectedRecordingStatusText => SelectedRecording is null ? "No recording selected" : "Audio saved locally";
+    public string SelectedRecordingActionHint => SelectedRecording is null
+        ? "Record a new session or choose a recording from the local history."
+        : HasApiKeyForSelectedProvider
+            ? "Review locally first. Audio uploads only when you press Transcribe."
+            : "Review locally first. Add an AI key when you are ready to transcribe.";
+    public string TranscribeHelpText => SelectedRecording is null
+        ? "Select a recording before transcribing."
+        : IsBusy
+            ? "Wait for the current task to finish."
+            : !HasApiKeyForSelectedProvider
+                ? $"Opens Settings to add a {SelectedProvider.ToDisplayName()} key."
+                : HasActiveTrim
+                    ? $"Uploads only {TrimRangeText.Replace("AI trim: ", "", StringComparison.Ordinal)}."
+                    : "Uploads the selected recording only when clicked.";
+    public string ExportDestinationText => SelectedRecording is null
+        ? "Exports are saved next to the selected recording."
+        : $"Exports save next to {Path.GetFileName(SelectedRecording.AudioPath)}.";
+    public bool HasLastExport => !string.IsNullOrWhiteSpace(LastExportPath) && File.Exists(LastExportPath);
+    public bool CanOpenLastExport => HasLastExport;
+    public string LastExportFileText => HasLastExport
+        ? $"Last export: {Path.GetFileName(LastExportPath)}"
+        : "No export yet for this selection.";
     public string DeviceStatusText => SystemDevices.Count <= 1 && SelectedSource != AudioSource.Microphone
         ? "No active system output was found; Windows default may fail."
         : "Devices ready";
@@ -257,15 +340,23 @@ public partial class MainViewModel : ObservableObject
     public string TrimRangeText => TrimEndSeconds > 0 && SelectedRecordingDurationSeconds > 0
         ? $"AI trim: {FormatDuration(TimeSpan.FromSeconds(TrimStartSeconds))} to {FormatDuration(TimeSpan.FromSeconds(TrimEndSeconds))}"
         : "AI trim: full recording";
+    public double MeterOpacity => IsRecording ? 1 : 0.58;
     public double SelectedRecordingDurationSeconds => SelectedRecording?.DurationSeconds ?? 0;
     public bool HasApiKeyForSelectedProvider => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ApiKeyEnvironmentVariable(SelectedProvider)));
+    public bool HasRecordings => Recordings.Count > 0;
     public bool HasSelectedRecording => SelectedRecording is not null;
+    public bool HasTranscriptText => !string.IsNullOrWhiteSpace(TranscriptText);
+    public bool HasSummaryText => !string.IsNullOrWhiteSpace(SummaryText);
+    public bool HasTranscriptSegments => TranscriptSegments.Count > 0;
+    public bool HasQueueJobs => TranscriptionJobs.Count > 0;
+    public bool HasActiveTrim => SelectedRecording is not null
+        && (TrimStartSeconds > 0.01 || (TrimEndSeconds > 0 && TrimEndSeconds < SelectedRecordingDurationSeconds - 0.1));
     public bool CanSelectRecordings => !IsRecording && !IsBusy;
     public bool CanUseSelectedRecordingActions => HasSelectedRecording && !IsRecording && !IsBusy;
     public bool CanPauseRecording => IsRecording;
     public bool CanRename => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(RenameDraft);
     public bool CanPlaySelected => CanUseSelectedRecordingActions && SelectedRecording is not null && File.Exists(SelectedRecording.AudioPath);
-    public bool CanTranscribe => CanUseSelectedRecordingActions && HasApiKeyForSelectedProvider;
+    public bool CanTranscribe => CanUseSelectedRecordingActions;
     public bool CanSummarize => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopySummary => !string.IsNullOrWhiteSpace(SummaryText);
@@ -278,6 +369,7 @@ public partial class MainViewModel : ObservableObject
     {
         LoadSelectedSidecars();
         RenameDraft = value?.DisplayName ?? "";
+        LastExportPath = "";
         StopPlayback();
         LoadWaveform();
         ResetTrimToSelection();
@@ -289,11 +381,30 @@ public partial class MainViewModel : ObservableObject
         ApplyLibraryFilter();
     }
 
+    partial void OnTranscriptSegmentsChanged(ObservableCollection<TranscriptSegment> value)
+    {
+        OnPropertyChanged(nameof(HasTranscriptSegments));
+        OnPropertyChanged(nameof(CanExportTranscript));
+    }
+
+    partial void OnTranscriptionJobsChanged(ObservableCollection<TranscriptionJob> value)
+    {
+        OnPropertyChanged(nameof(HasQueueJobs));
+    }
+
     partial void OnSelectedSortChanged(RecordingSortOption value)
     {
         settings.RecordingSort = value;
         SaveSettings();
         ApplyLibraryFilter();
+    }
+
+    partial void OnSelectedThemeChanged(AppThemePreference value)
+    {
+        settings.ThemePreference = value;
+        ThemeService.Apply(value);
+        SaveSettings();
+        RefreshDerivedState();
     }
 
     partial void OnIsBusyChanged(bool value) => RefreshDerivedState();
@@ -302,6 +413,8 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsQueueRunningChanged(bool value) => RefreshDerivedState();
     partial void OnTranscriptTextChanged(string value) => RefreshDerivedState();
     partial void OnSummaryTextChanged(string value) => RefreshDerivedState();
+
+    partial void OnLastExportPathChanged(string value) => RefreshDerivedState();
 
     partial void OnRenameDraftChanged(string value)
     {
@@ -379,11 +492,15 @@ public partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(TrimRangeText));
+        OnPropertyChanged(nameof(HasActiveTrim));
+        OnPropertyChanged(nameof(TranscribeHelpText));
     }
 
     partial void OnTrimEndSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(TrimRangeText));
+        OnPropertyChanged(nameof(HasActiveTrim));
+        OnPropertyChanged(nameof(TranscribeHelpText));
     }
 
     [RelayCommand]
@@ -458,6 +575,7 @@ public partial class MainViewModel : ObservableObject
         library = new RecordingLibrary(dialog.SelectedPath);
         sessionStore = new RecordingSessionManifestStore(dialog.SelectedPath);
         jobStore = new TranscriptionJobStore(dialog.SelectedPath);
+        StartLibraryWatcher();
         LoadRecordings();
         LoadJobs();
         RefreshDerivedState();
@@ -503,6 +621,12 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (!HasApiKeyForSelectedProvider)
+        {
+            StatusMessage = $"Add a {SelectedProvider.ToDisplayName()} key to transcribe.";
+            return;
+        }
+
         QueueTranscription(recording, replacingExistingTranscript: File.Exists(recording.TranscriptPath));
         await ProcessQueueAsync();
     }
@@ -528,7 +652,12 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        QueueTranscription(recording, replacingExistingTranscript: File.Exists(recording.TranscriptPath), job.AttemptCount);
+        QueueTranscription(
+            recording,
+            replacingExistingTranscript: File.Exists(recording.TranscriptPath),
+            job.AttemptCount,
+            job.TrimStartSeconds,
+            job.TrimEndSeconds);
         await ProcessQueueAsync();
     }
 
@@ -599,18 +728,48 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var path = TranscriptExporter.Export(SelectedRecording, TranscriptText, TranscriptSegments, SelectedExportFormat);
+            LastExportPath = path;
             StatusMessage = $"Exported {Path.GetFileName(path)}";
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"/select,\"{path}\"",
-                UseShellExecute = true
-            });
         }
         catch (Exception ex)
         {
             StatusMessage = ex.Message;
         }
+    }
+
+    [RelayCommand]
+    private void OpenLastExport()
+    {
+        if (!HasLastExport)
+        {
+            StatusMessage = "No export file found.";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = LastExportPath,
+            UseShellExecute = true
+        });
+        StatusMessage = "Opened export";
+    }
+
+    [RelayCommand]
+    private void OpenLastExportFolder()
+    {
+        if (!HasLastExport)
+        {
+            StatusMessage = "No export file found.";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "explorer.exe",
+            Arguments = $"/select,\"{LastExportPath}\"",
+            UseShellExecute = true
+        });
+        StatusMessage = "Opened export in Explorer";
     }
 
     [RelayCommand]
@@ -967,6 +1126,71 @@ public partial class MainViewModel : ObservableObject
         RefreshDerivedState();
     }
 
+    private void StartLibraryWatcher()
+    {
+        libraryWatcher?.Dispose();
+        libraryWatcher = null;
+
+        try
+        {
+            Directory.CreateDirectory(library.FolderPath);
+            libraryWatcher = new FileSystemWatcher(library.FolderPath)
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
+            };
+            libraryWatcher.Created += OnLibraryFolderChanged;
+            libraryWatcher.Changed += OnLibraryFolderChanged;
+            libraryWatcher.Deleted += OnLibraryFolderChanged;
+            libraryWatcher.Renamed += OnLibraryFolderChanged;
+            libraryWatcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Auto-refresh unavailable: {ex.Message}";
+        }
+    }
+
+    private void OnLibraryFolderChanged(object sender, FileSystemEventArgs e)
+    {
+        if (!ShouldRefreshLibraryForPath(e.FullPath))
+        {
+            return;
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        if (dispatcher.CheckAccess())
+        {
+            DebounceLibraryRefresh();
+            return;
+        }
+
+        dispatcher.BeginInvoke(new Action(DebounceLibraryRefresh), DispatcherPriority.Background);
+    }
+
+    private void DebounceLibraryRefresh()
+    {
+        libraryRefreshTimer.Stop();
+        libraryRefreshTimer.Start();
+    }
+
+    private static bool ShouldRefreshLibraryForPath(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.StartsWith(".", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".md", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".srt", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".vtt", StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ApplyLibraryFilter()
     {
         IEnumerable<RecordingItem> query = allRecordings;
@@ -990,6 +1214,7 @@ public partial class MainViewModel : ObservableObject
 
         Recordings = new ObservableCollection<RecordingItem>(query);
         OnPropertyChanged(nameof(RecordingCountText));
+        OnPropertyChanged(nameof(HasRecordings));
     }
 
     private void LoadSelectedSidecars()
@@ -1066,12 +1291,23 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void QueueTranscription(RecordingItem recording, bool replacingExistingTranscript, int previousAttemptCount = 0)
+    private void QueueTranscription(
+        RecordingItem recording,
+        bool replacingExistingTranscript,
+        int previousAttemptCount = 0,
+        double? trimStartSeconds = null,
+        double? trimEndSeconds = null)
     {
-        var job = TranscriptionJob.Queue(recording, SelectedProvider, replacingExistingTranscript, previousAttemptCount);
+        var job = TranscriptionJob.Queue(
+            recording,
+            SelectedProvider,
+            replacingExistingTranscript,
+            previousAttemptCount,
+            trimStartSeconds ?? TrimStartSeconds,
+            trimEndSeconds ?? TrimEndSeconds);
         jobStore.Save(job);
         LoadJobs();
-        StatusMessage = $"Queued {recording.DisplayName}";
+        StatusMessage = $"Queued {recording.DisplayName} ({FormatTranscriptionRange(recording, job)})";
     }
 
     private async Task ProcessQueueAsync()
@@ -1137,7 +1373,7 @@ public partial class MainViewModel : ObservableObject
         string? audioPathForTranscription = null;
         try
         {
-            audioPathForTranscription = PrepareTranscriptionAudioPath(recording);
+            audioPathForTranscription = PrepareTranscriptionAudioPath(recording, job);
             QueueStatusText = $"Transcribing {recording.DisplayName}";
             AiProgress = 0.65;
             var response = await aiService.TranscribeAsync(audioPathForTranscription, job.Provider);
@@ -1173,15 +1409,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private string PrepareTranscriptionAudioPath(RecordingItem recording)
+    private string PrepareTranscriptionAudioPath(RecordingItem recording, TranscriptionJob job)
     {
-        if (TrimStartSeconds <= 0 && (TrimEndSeconds <= 0 || TrimEndSeconds >= recording.DurationSeconds - 0.1))
+        var trimStart = Math.Clamp(job.TrimStartSeconds ?? 0, 0, recording.DurationSeconds);
+        var trimEnd = Math.Clamp(job.TrimEndSeconds ?? recording.DurationSeconds, trimStart, recording.DurationSeconds);
+        if (trimStart <= 0 && trimEnd >= recording.DurationSeconds - 0.1)
         {
             return recording.AudioPath;
         }
 
         var output = Path.Combine(Path.GetTempPath(), $"wsr-trim-{recording.Id:N}-{Guid.NewGuid():N}.wav");
-        WaveAudioTools.TrimToWave(recording.AudioPath, output, TrimStartSeconds, TrimEndSeconds);
+        WaveAudioTools.TrimToWave(recording.AudioPath, output, trimStart, trimEnd);
         temporaryTranscriptionFiles.Add(output);
         return output;
     }
@@ -1305,23 +1543,45 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PauseButtonText));
         OnPropertyChanged(nameof(RecordingButtonBrush));
         OnPropertyChanged(nameof(StatusPillText));
+        OnPropertyChanged(nameof(StatusPillBackgroundBrush));
+        OnPropertyChanged(nameof(StatusPillBorderBrush));
+        OnPropertyChanged(nameof(StatusPillForegroundBrush));
         OnPropertyChanged(nameof(SelectedRecordingTitle));
         OnPropertyChanged(nameof(SelectedRecordingPath));
         OnPropertyChanged(nameof(SelectedRecordingMeta));
         OnPropertyChanged(nameof(SelectedRecordingStatusText));
+        OnPropertyChanged(nameof(SelectedRecordingActionHint));
         OnPropertyChanged(nameof(SourceHintText));
         OnPropertyChanged(nameof(TranscribeButtonText));
         OnPropertyChanged(nameof(ApiKeyStatus));
+        OnPropertyChanged(nameof(AiSettingsTitle));
+        OnPropertyChanged(nameof(AiSettingsHelpText));
         OnPropertyChanged(nameof(FolderPath));
         OnPropertyChanged(nameof(FolderReadinessText));
         OnPropertyChanged(nameof(AiReadinessText));
+        OnPropertyChanged(nameof(AiReadinessBackgroundBrush));
+        OnPropertyChanged(nameof(AiReadinessBorderBrush));
+        OnPropertyChanged(nameof(AiReadinessForegroundBrush));
+        OnPropertyChanged(nameof(SelectedTheme));
         OnPropertyChanged(nameof(PrivacyBoundaryText));
         OnPropertyChanged(nameof(DeviceStatusText));
         OnPropertyChanged(nameof(PlaybackPositionText));
         OnPropertyChanged(nameof(TrimRangeText));
+        OnPropertyChanged(nameof(MeterOpacity));
+        OnPropertyChanged(nameof(HasActiveTrim));
+        OnPropertyChanged(nameof(TranscribeHelpText));
+        OnPropertyChanged(nameof(ExportDestinationText));
+        OnPropertyChanged(nameof(HasLastExport));
+        OnPropertyChanged(nameof(CanOpenLastExport));
+        OnPropertyChanged(nameof(LastExportFileText));
         OnPropertyChanged(nameof(SelectedRecordingDurationSeconds));
         OnPropertyChanged(nameof(HasApiKeyForSelectedProvider));
+        OnPropertyChanged(nameof(HasRecordings));
         OnPropertyChanged(nameof(HasSelectedRecording));
+        OnPropertyChanged(nameof(HasTranscriptText));
+        OnPropertyChanged(nameof(HasSummaryText));
+        OnPropertyChanged(nameof(HasTranscriptSegments));
+        OnPropertyChanged(nameof(HasQueueJobs));
         OnPropertyChanged(nameof(CanSelectRecordings));
         OnPropertyChanged(nameof(CanUseSelectedRecordingActions));
         OnPropertyChanged(nameof(CanPauseRecording));
@@ -1335,6 +1595,22 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSaveTranscript));
         OnPropertyChanged(nameof(MicrophoneStatus));
         OnPropertyChanged(nameof(SystemStatus));
+    }
+
+    public void Dispose()
+    {
+        libraryWatcher?.Dispose();
+        libraryWatcher = null;
+        libraryRefreshTimer.Stop();
+        elapsedTimer.Stop();
+        playbackTimer.Stop();
+        recorder.SourceLevelUpdated -= OnSourceLevelUpdated;
+        mediaPlayer.Close();
+        queueGate.Dispose();
+        if (recorder is IDisposable disposableRecorder)
+        {
+            disposableRecorder.Dispose();
+        }
     }
 
     private static string ReadTextIfExists(string path)
@@ -1381,6 +1657,30 @@ public partial class MainViewModel : ObservableObject
         AIProvider.OpenAI => "OPENAI_API_KEY",
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
     };
+
+    private static System.Windows.Media.Brush ThemeBrush(string key)
+    {
+        if (ThemeService.Resource(key) is System.Windows.Media.Brush brush)
+        {
+            return brush;
+        }
+
+        var fallback = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 116, 139));
+        fallback.Freeze();
+        return fallback;
+    }
+
+    private static string FormatTranscriptionRange(RecordingItem recording, TranscriptionJob job)
+    {
+        var start = Math.Clamp(job.TrimStartSeconds ?? 0, 0, recording.DurationSeconds);
+        var end = Math.Clamp(job.TrimEndSeconds ?? recording.DurationSeconds, start, recording.DurationSeconds);
+        if (start <= 0 && end >= recording.DurationSeconds - 0.1)
+        {
+            return "full recording";
+        }
+
+        return $"{FormatDuration(TimeSpan.FromSeconds(start))}-{FormatDuration(TimeSpan.FromSeconds(end))}";
+    }
 
     private static string DefaultMeetingName(DateTimeOffset date)
     {

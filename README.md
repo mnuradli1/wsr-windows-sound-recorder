@@ -30,6 +30,7 @@ Record -> confirm audio -> transcribe -> useful notes -> copy/export
 - Transcript export to Markdown, TXT, SRT, and DOCX
 - ElevenLabs/OpenAI provider selection, background transcription queue, retry state, and local job persistence
 - Optional API-key persistence in Windows Credential Manager
+- v2.1 KISS/RGB UI with a compact recorder dock, simplified library, tabbed review/transcript/summary/export workspace, masked settings, and trim-range-safe transcription jobs
 - GitHub Actions portable Windows ZIP release workflow
 
 ## Build

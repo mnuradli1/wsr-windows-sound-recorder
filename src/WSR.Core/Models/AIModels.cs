@@ -61,6 +61,60 @@ public sealed class AppSettings
     public double WindowWidth { get; set; } = 1240;
     public double WindowHeight { get; set; } = 840;
     public bool RememberApiKeys { get; set; }
+    public AppThemePreference ThemePreference { get; set; } = AppThemePreference.System;
+}
+
+[JsonConverter(typeof(AppThemePreferenceJsonConverter))]
+public enum AppThemePreference
+{
+    System,
+    Light,
+    Dark
+}
+
+public static class AppThemePreferenceExtensions
+{
+    public static string ToDisplayName(this AppThemePreference preference) => preference switch
+    {
+        AppThemePreference.System => "System",
+        AppThemePreference.Light => "Light",
+        AppThemePreference.Dark => "Dark",
+        _ => preference.ToString()
+    };
+
+    public static string ToWireValue(this AppThemePreference preference) => preference switch
+    {
+        AppThemePreference.System => "system",
+        AppThemePreference.Light => "light",
+        AppThemePreference.Dark => "dark",
+        _ => throw new ArgumentOutOfRangeException(nameof(preference), preference, null)
+    };
+
+    public static AppThemePreference FromWireValue(string value) => value.ToLowerInvariant() switch
+    {
+        "system" => AppThemePreference.System,
+        "light" => AppThemePreference.Light,
+        "dark" => AppThemePreference.Dark,
+        _ => throw new JsonException($"Unknown theme preference '{value}'.")
+    };
+}
+
+public sealed class AppThemePreferenceJsonConverter : JsonConverter<AppThemePreference>
+{
+    public override AppThemePreference Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.TokenType switch
+        {
+            JsonTokenType.String => AppThemePreferenceExtensions.FromWireValue(reader.GetString() ?? ""),
+            JsonTokenType.Number when reader.TryGetInt32(out var value) && Enum.IsDefined(typeof(AppThemePreference), value) => (AppThemePreference)value,
+            _ => throw new JsonException("Invalid theme preference value.")
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, AppThemePreference value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToWireValue());
+    }
 }
 
 public enum RecordingSortOption

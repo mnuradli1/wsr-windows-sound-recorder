@@ -160,7 +160,15 @@ public sealed class RecordingLibrary
         {
             var json = File.ReadAllText(metadataPath);
             var metadata = JsonSerializer.Deserialize<RecordingMetadata>(json, JsonDefaults.Options);
-            return metadata is null ? null : new RecordingItem(metadata, FolderPath);
+            if (metadata is null ||
+                string.IsNullOrWhiteSpace(metadata.DisplayName) ||
+                string.IsNullOrWhiteSpace(metadata.AudioFileName))
+            {
+                return null;
+            }
+
+            var item = new RecordingItem(metadata, FolderPath);
+            return File.Exists(item.AudioPath) ? item : null;
         }
         catch
         {

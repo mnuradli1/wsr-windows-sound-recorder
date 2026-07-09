@@ -63,10 +63,20 @@ public sealed class TranscriptionJob
     public string? TranscriptFileName { get; set; }
     public string? ErrorMessage { get; set; }
     public bool ReplacingExistingTranscript { get; set; }
+    public double? TrimStartSeconds { get; set; }
+    public double? TrimEndSeconds { get; set; }
 
-    public static TranscriptionJob Queue(RecordingItem recording, AIProvider provider, bool replacingExistingTranscript, int previousAttemptCount = 0)
+    public static TranscriptionJob Queue(
+        RecordingItem recording,
+        AIProvider provider,
+        bool replacingExistingTranscript,
+        int previousAttemptCount = 0,
+        double? trimStartSeconds = null,
+        double? trimEndSeconds = null)
     {
         var now = DateTimeOffset.UtcNow;
+        var normalizedTrimStart = trimStartSeconds is > 0 ? trimStartSeconds : null;
+        var normalizedTrimEnd = trimEndSeconds is > 0 && trimEndSeconds < recording.DurationSeconds - 0.1 ? trimEndSeconds : null;
         return new TranscriptionJob
         {
             RecordingID = recording.Id,
@@ -77,7 +87,9 @@ public sealed class TranscriptionJob
             AttemptCount = previousAttemptCount + 1,
             StartedAt = now,
             UpdatedAt = now,
-            ReplacingExistingTranscript = replacingExistingTranscript
+            ReplacingExistingTranscript = replacingExistingTranscript,
+            TrimStartSeconds = normalizedTrimStart,
+            TrimEndSeconds = normalizedTrimEnd
         };
     }
 
@@ -107,4 +119,3 @@ public sealed class TranscriptionJob
         CompletedAt = null;
     }
 }
-

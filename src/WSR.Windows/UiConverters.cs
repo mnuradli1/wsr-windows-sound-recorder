@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using WSR.Core.Models;
+using WSR.Windows.Services;
 
 namespace WSR.Windows;
 
@@ -11,6 +12,19 @@ public sealed class InverseBooleanConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         return value is bool flag && !flag;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class InverseBooleanToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value is bool flag && !flag ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -68,6 +82,7 @@ public sealed class DisplayNameConverter : IValueConverter
             AIProvider provider => provider.ToDisplayName(),
             RecordingSortOption sort => sort.ToDisplayName(),
             TranscriptExportFormat format => format.ToDisplayName(),
+            AppThemePreference theme => theme.ToDisplayName(),
             double speed => $"{speed:0.##}x",
             _ => value?.ToString() ?? ""
         };
@@ -96,6 +111,71 @@ public sealed class PeakHeightConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class WaveformColorConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var peak = value is double number ? Math.Clamp(number, 0, 1) : 0;
+        if (peak >= 0.68)
+        {
+            return UiThemeResource.Brush("RedBrush");
+        }
+
+        if (peak >= 0.34)
+        {
+            return UiThemeResource.Brush("GreenBrush");
+        }
+
+        return UiThemeResource.Brush("AccentBrush");
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class LevelMeterBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var level = value switch
+        {
+            float floatLevel => floatLevel,
+            double doubleLevel => doubleLevel,
+            _ => 0
+        };
+
+        level = Math.Clamp(level, 0, 1);
+        if (level >= 0.82)
+        {
+            return UiThemeResource.Brush("RedBrush");
+        }
+
+        if (level >= 0.18)
+        {
+            return UiThemeResource.Brush("GreenBrush");
+        }
+
+        return UiThemeResource.Brush("AccentBrush");
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+
+}
+
+internal static class UiThemeResource
+{
+    public static object Brush(string key)
+    {
+        var resource = ThemeService.Resource(key);
+        return ReferenceEquals(resource, DependencyProperty.UnsetValue) ? "#2563EB" : resource;
     }
 }
 
