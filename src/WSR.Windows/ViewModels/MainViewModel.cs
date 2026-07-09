@@ -349,6 +349,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasSummaryText => !string.IsNullOrWhiteSpace(SummaryText);
     public bool HasTranscriptSegments => TranscriptSegments.Count > 0;
     public bool HasQueueJobs => TranscriptionJobs.Count > 0;
+    public bool HasFailedJobs => TranscriptionJobs.Any(job => job.Status == TranscriptionJobStatus.Failed);
+    public bool ShowQueueBanner => IsQueueRunning || HasFailedJobs;
     public bool HasActiveTrim => SelectedRecording is not null
         && (TrimStartSeconds > 0.01 || (TrimEndSeconds > 0 && TrimEndSeconds < SelectedRecordingDurationSeconds - 0.1));
     public bool CanSelectRecordings => !IsRecording && !IsBusy;
@@ -390,6 +392,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnTranscriptionJobsChanged(ObservableCollection<TranscriptionJob> value)
     {
         OnPropertyChanged(nameof(HasQueueJobs));
+        OnPropertyChanged(nameof(HasFailedJobs));
+        OnPropertyChanged(nameof(ShowQueueBanner));
     }
 
     partial void OnSelectedSortChanged(RecordingSortOption value)
@@ -1582,6 +1586,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasSummaryText));
         OnPropertyChanged(nameof(HasTranscriptSegments));
         OnPropertyChanged(nameof(HasQueueJobs));
+        OnPropertyChanged(nameof(HasFailedJobs));
+        OnPropertyChanged(nameof(ShowQueueBanner));
         OnPropertyChanged(nameof(CanSelectRecordings));
         OnPropertyChanged(nameof(CanUseSelectedRecordingActions));
         OnPropertyChanged(nameof(CanPauseRecording));

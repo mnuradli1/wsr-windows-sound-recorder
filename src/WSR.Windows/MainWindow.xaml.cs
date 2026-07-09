@@ -178,7 +178,6 @@ public partial class MainWindow : Window
 
         HeaderTagline.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         LibraryColumn.Width = new GridLength(compact ? 288 : 316);
-        SettingsToggle.Width = compact ? 108 : 118;
         var settingsFlyoutWidth = compact ? 420 : 520;
         SettingsFlyoutPanel.Width = settingsFlyoutWidth;
         var settingsMaxHeight = compact ? 360 : 520;
@@ -218,7 +217,6 @@ public partial class MainWindow : Window
             CaptureStatusPanel.Margin = new Thickness(0, 12, 0, 0);
             CaptureStatusPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
             CaptureStatusPanel.Orientation = System.Windows.Controls.Orientation.Horizontal;
-            SettingsToggle.Margin = new Thickness(10, 0, 0, 0);
 
             SelectedHeaderActionsColumn.Width = new GridLength(0);
             Grid.SetRow(SelectedHeaderActionsGrid, 1);
@@ -262,7 +260,6 @@ public partial class MainWindow : Window
             CaptureStatusPanel.Margin = new Thickness(16, 0, 0, 0);
             CaptureStatusPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             CaptureStatusPanel.Orientation = System.Windows.Controls.Orientation.Vertical;
-            SettingsToggle.Margin = new Thickness(0);
 
             SelectedHeaderActionsColumn.Width = new GridLength(336);
             Grid.SetRow(SelectedHeaderActionsGrid, 0);
