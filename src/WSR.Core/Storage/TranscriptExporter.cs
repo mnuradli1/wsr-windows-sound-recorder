@@ -24,6 +24,22 @@ public static class TranscriptExporter
         };
     }
 
+    public static string PreviewText(
+        RecordingItem recording,
+        string transcriptText,
+        IReadOnlyList<TranscriptSegment> segments,
+        TranscriptExportFormat format)
+    {
+        return format switch
+        {
+            TranscriptExportFormat.Markdown => Markdown(recording, transcriptText, segments),
+            TranscriptExportFormat.Text => PlainText(recording, transcriptText, segments),
+            TranscriptExportFormat.Srt => Srt(segments),
+            TranscriptExportFormat.Docx => PlainText(recording, transcriptText, segments),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
+        };
+    }
+
     private static string WriteText(string path, string value)
     {
         File.WriteAllText(path, value, Encoding.UTF8);

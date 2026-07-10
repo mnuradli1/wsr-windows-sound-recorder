@@ -18,15 +18,15 @@
     <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8" />
     <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="FocusBrush" Color="#60A5FA" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#60A5FA" />
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3B82F6" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#1D4ED8" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#132A4F" />
     <SolidColorBrush x:Key="AccentBorderBrush" Color="#1D4ED8" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="#93C5FD" />
-    <SolidColorBrush x:Key="RedBrush" Color="#F04444" />
-    <SolidColorBrush x:Key="RedHoverBrush" Color="#EF4444" />
-    <SolidColorBrush x:Key="RedPressedBrush" Color="#B91C1C" />
+    <SolidColorBrush x:Key="RedBrush" Color="#DC2626" />
+    <SolidColorBrush x:Key="RedHoverBrush" Color="#B91C1C" />
+    <SolidColorBrush x:Key="RedPressedBrush" Color="#991B1B" />
     <SolidColorBrush x:Key="RedSoftBrush" Color="#3A161C" />
     <SolidColorBrush x:Key="RedBorderBrush" Color="#7F1D1D" />
     <SolidColorBrush x:Key="RedTextBrush" Color="#FCA5A5" />

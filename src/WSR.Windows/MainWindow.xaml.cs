@@ -12,6 +12,8 @@ namespace WSR.Windows;
 public partial class MainWindow : Window
 {
     private MainViewModel? attachedViewModel;
+    private bool? lastCompactLayout;
+    private Border? draggingTrimHandle;
 
     public MainWindow()
     {
@@ -20,6 +22,28 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         SizeChanged += OnWindowSizeChanged;
         Closing += OnClosing;
+        StateChanged += OnWindowStateChanged;
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        // Maximized windows extend past the screen edge by the resize border; pad the content back in.
+        RootLayout.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    private void CaptionMinimize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void CaptionMaximize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void CaptionClose_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -162,8 +186,8 @@ public partial class MainWindow : Window
 
     private void PositionSettingsPopup(double settingsFlyoutWidth)
     {
-        SettingsPopup.HorizontalOffset = 0;
-        SettingsPopup.VerticalOffset = 0;
+        SettingsPopup.HorizontalOffset = -(settingsFlyoutWidth - SettingsToggle.ActualWidth);
+        SettingsPopup.VerticalOffset = 6;
     }
 
     private void ApplyResponsiveLayout()
@@ -176,18 +200,23 @@ public partial class MainWindow : Window
 
         var compact = availableWidth < 1320;
 
-        HeaderTagline.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        LibraryColumn.Width = new GridLength(compact ? 288 : 316);
-        SettingsToggle.Width = compact ? 108 : 118;
+        // Only reset the library width when the breakpoint actually flips,
+        // so a user-dragged splitter width survives ordinary window resizes.
+        if (lastCompactLayout != compact)
+        {
+            LibraryColumn.Width = new GridLength(compact ? 320 : 360);
+            lastCompactLayout = compact;
+        }
+
         var settingsFlyoutWidth = compact ? 420 : 520;
         SettingsFlyoutPanel.Width = settingsFlyoutWidth;
         var settingsMaxHeight = compact ? 360 : 520;
 
         CaptureSourceColumn.Width = new GridLength(compact ? 220 : 240);
-        CaptureMetersColumn.Width = new GridLength(compact ? 260 : 220);
+        CaptureMetersColumn.Width = new GridLength(1, GridUnitType.Star);
         CaptureTimerColumn.Width = new GridLength(compact ? 140 : 160);
         CaptureControlsColumn.Width = new GridLength(150);
-        CaptureStatusColumn.Width = new GridLength(1, GridUnitType.Star);
+        CaptureStatusColumn.Width = GridLength.Auto;
 
         if (compact)
         {
@@ -218,7 +247,6 @@ public partial class MainWindow : Window
             CaptureStatusPanel.Margin = new Thickness(0, 12, 0, 0);
             CaptureStatusPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
             CaptureStatusPanel.Orientation = System.Windows.Controls.Orientation.Horizontal;
-            SettingsToggle.Margin = new Thickness(10, 0, 0, 0);
 
             SelectedHeaderActionsColumn.Width = new GridLength(0);
             Grid.SetRow(SelectedHeaderActionsGrid, 1);
@@ -262,7 +290,6 @@ public partial class MainWindow : Window
             CaptureStatusPanel.Margin = new Thickness(16, 0, 0, 0);
             CaptureStatusPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             CaptureStatusPanel.Orientation = System.Windows.Controls.Orientation.Vertical;
-            SettingsToggle.Margin = new Thickness(0);
 
             SelectedHeaderActionsColumn.Width = new GridLength(336);
             Grid.SetRow(SelectedHeaderActionsGrid, 0);
@@ -292,6 +319,57 @@ public partial class MainWindow : Window
     private void WaveformHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateWaveformMarkers();
+    }
+
+    private void TrimHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Border handle)
+        {
+            return;
+        }
+
+        draggingTrimHandle = handle;
+        handle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void TrimHandle_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (draggingTrimHandle is null || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var duration = viewModel.SelectedRecordingDurationSeconds;
+        var width = WaveformHost.ActualWidth;
+        if (duration <= 0 || width <= 0)
+        {
+            return;
+        }
+
+        var seconds = Math.Clamp(e.GetPosition(WaveformHost).X / width, 0, 1) * duration;
+        if (ReferenceEquals(draggingTrimHandle, TrimStartHandle))
+        {
+            viewModel.TrimStartSeconds = Math.Round(Math.Clamp(seconds, 0, Math.Max(0, viewModel.TrimEndSeconds - 0.1)), 2);
+        }
+        else
+        {
+            viewModel.TrimEndSeconds = Math.Round(Math.Clamp(seconds, viewModel.TrimStartSeconds + 0.1, duration), 2);
+        }
+
+        e.Handled = true;
+    }
+
+    private void TrimHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (draggingTrimHandle is null)
+        {
+            return;
+        }
+
+        draggingTrimHandle.ReleaseMouseCapture();
+        draggingTrimHandle = null;
+        e.Handled = true;
     }
 
     private void UpdateWaveformMarkers()

@@ -6,4 +6,5 @@ obj/
 *.nupkg
 artifacts/
 dist/
+.codegraph/
 
