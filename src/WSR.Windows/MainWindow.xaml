@@ -75,46 +75,28 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock x:Name="HeaderTagline"
-                           Grid.Column="1"
-                           Text="Record locally. Review first. Upload only when you press Transcribe."
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Center"
-                           FontSize="13"
-                           Foreground="{DynamicResource TextMutedBrush}" />
-
                 <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Border Padding="10,6"
-                            Margin="0,0,8,0"
-                            Background="{DynamicResource RedSoftBrush}"
-                            BorderBrush="{DynamicResource RedBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Visibility="{Binding IsRecording, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource PillBorder}"
+                            MinHeight="36"
+                            Background="{Binding StatusPillBackgroundBrush}"
+                            BorderBrush="{Binding StatusPillBorderBrush}">
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center">
                             <Border Width="8"
                                     Height="8"
                                     CornerRadius="4"
                                     Background="{DynamicResource RedBrush}"
                                     VerticalAlignment="Center"
-                                    Margin="0,0,7,0" />
-                            <TextBlock Text="REC"
+                                    Margin="0,0,7,0"
+                                    Visibility="{Binding IsRecording, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <TextBlock Text="{Binding StatusPillText}"
                                        FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="{DynamicResource RedTextBrush}" />
+                                       VerticalAlignment="Center"
+                                       Foreground="{Binding StatusPillForegroundBrush}" />
                         </StackPanel>
-                    </Border>
-                    <Border Padding="12,6"
-                            Background="{Binding StatusPillBackgroundBrush}"
-                            BorderBrush="{Binding StatusPillBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                        <TextBlock Text="{Binding StatusPillText}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{Binding StatusPillForegroundBrush}" />
                     </Border>
                     <ToggleButton x:Name="SettingsToggle"
                                   Style="{StaticResource SettingsToggleButton}"
@@ -171,8 +153,18 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Border Background="{DynamicResource RedBrush}"
-                        CornerRadius="4,4,0,0" />
+                <Border CornerRadius="4,4,0,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource BorderBrushStrong}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource RedBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
 
                 <Border Grid.Row="1"
                         Style="{StaticResource CardBorder}"
@@ -208,7 +200,7 @@
                             <StackPanel Grid.Column="1"
                                         VerticalAlignment="Center"
                                         Margin="20,0">
-                                <TextBlock Text="{Binding SourceHintText}"
+                                <TextBlock Text="{Binding DeviceStatusText}"
                                            FontSize="13"
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            TextTrimming="CharacterEllipsis" />
@@ -245,14 +237,14 @@
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="CaptureSourceColumn" Width="240" />
-                            <ColumnDefinition x:Name="CaptureMetersColumn" Width="220" />
+                            <ColumnDefinition x:Name="CaptureMetersColumn" Width="*" />
                             <ColumnDefinition x:Name="CaptureTimerColumn" Width="160" />
                             <ColumnDefinition x:Name="CaptureControlsColumn" Width="150" />
-                            <ColumnDefinition x:Name="CaptureStatusColumn" Width="*" />
+                            <ColumnDefinition x:Name="CaptureStatusColumn" Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel x:Name="CaptureSourcePanel"
-                                    VerticalAlignment="Center">
+                                    VerticalAlignment="Top">
                             <TextBlock Text="Source"
                                        Style="{StaticResource SectionLabel}"
                                        Margin="0,0,0,6" />
@@ -276,7 +268,9 @@
 
                         <Grid x:Name="CaptureMetersPanel"
                               Grid.Column="1"
-                              VerticalAlignment="Center"
+                              VerticalAlignment="Top"
+                              MaxWidth="560"
+                              HorizontalAlignment="Stretch"
                               Opacity="{Binding MeterOpacity}"
                               Margin="20,0,0,0">
                             <Grid.RowDefinitions>
@@ -328,7 +322,7 @@
 
                         <StackPanel x:Name="CaptureTimerPanel"
                                     Grid.Column="2"
-                                    VerticalAlignment="Center"
+                                    VerticalAlignment="Top"
                                     HorizontalAlignment="Center"
                                     Margin="16,0,0,0">
                             <TextBlock Text="Elapsed"
@@ -397,8 +391,10 @@
                                        HorizontalAlignment="Right"
                                        Margin="0,0,0,7" />
                             <Popup x:Name="SettingsPopup"
-                                   PlacementTarget="{Binding ElementName=RootLayout}"
-                                   Placement="Center"
+                                   PlacementTarget="{Binding ElementName=SettingsToggle}"
+                                   Placement="Bottom"
+                                   HorizontalOffset="-260"
+                                   VerticalOffset="6"
                                    DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
                                    IsOpen="{Binding IsChecked, ElementName=SettingsToggle, Mode=TwoWay}"
                                    StaysOpen="False"
@@ -430,9 +426,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
                                                     <TextBlock Text="Settings"
-                                                               FontSize="18"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                               Style="{StaticResource PanelTitle}" />
                                                     <TextBlock Text="{Binding PrivacyBoundaryText}"
                                                                FontSize="13"
                                                                Foreground="{DynamicResource TextMutedBrush}"
@@ -776,7 +770,7 @@
         <Grid x:Name="MainContentGrid"
               Grid.Row="3">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="LibraryColumn" Width="316" />
+                <ColumnDefinition x:Name="LibraryColumn" Width="360" MinWidth="300" MaxWidth="520" />
                 <ColumnDefinition x:Name="WorkspaceColumn" Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -792,9 +786,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="Library"
-                                       FontSize="18"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                       Style="{StaticResource PanelTitle}" />
                             <TextBlock Text="{Binding RecordingCountText}"
                                        FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
@@ -812,6 +804,7 @@
                             <Button.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="_Refresh"
+                                              InputGestureText="F5"
                                               Command="{Binding RefreshCommand}" />
                                     <MenuItem Header="_Open recordings folder"
                                               Command="{Binding OpenFolderCommand}" />
@@ -822,15 +815,43 @@
                     </Grid>
 
                     <Grid DockPanel.Dock="Top"
-                          Margin="0,0,0,12">
+                          Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="132" />
                         </Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                 Height="36"
-                                 ToolTip="Search recordings"
-                                 AutomationProperties.Name="Search recordings" />
+                        <Grid>
+                            <TextBox x:Name="LibrarySearchBox"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Height="36"
+                                     Padding="32,7,10,7"
+                                     ToolTip="Search recordings"
+                                     AutomationProperties.Name="Search recordings" />
+                            <TextBlock Text="&#xE721;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="11,0,0,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False" />
+                            <TextBlock Text="Search recordings"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="33,0,0,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=LibrarySearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                         <ComboBox Grid.Column="1"
                                   ItemsSource="{Binding SortOptions}"
                                   SelectedItem="{Binding SelectedSort}"
@@ -839,7 +860,8 @@
                                   AutomationProperties.Name="Sort recordings">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}"
+                                               TextTrimming="CharacterEllipsis" />
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
@@ -851,18 +873,36 @@
                                  IsEnabled="{Binding CanSelectRecordings}"
                                  BorderThickness="0"
                                  Background="Transparent"
+                                 Padding="0,0,10,0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ToolTip="Right-click a recording, or use Shift+F10, for file actions."
                                  AutomationProperties.Name="Recording history">
+                            <ListBox.Template>
+                                <!-- The stock Aero2 template hard-codes a white background when the list
+                                     is disabled (recording locks it), which glares in the dark theme. -->
+                                <ControlTemplate TargetType="ListBox">
+                                    <ScrollViewer x:Name="LibraryScroll"
+                                                  Focusable="False"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="LibraryScroll" Property="Opacity" Value="0.55" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ListBox.Template>
                             <ListBox.GroupStyle>
                                 <GroupStyle>
                                     <GroupStyle.HeaderTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Name}"
-                                                       FontSize="13"
+                                                       FontSize="12"
                                                        FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextMutedBrush}"
-                                                       Margin="2,6,0,8" />
+                                                       Margin="2,12,0,8" />
                                         </DataTemplate>
                                     </GroupStyle.HeaderTemplate>
                                 </GroupStyle>
@@ -870,7 +910,7 @@
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="Padding" Value="0" />
-                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                    <Setter Property="Margin" Value="0,0,0,10" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                                     <Setter Property="ContextMenu">
@@ -922,7 +962,7 @@
                                                     </Trigger>
                                                     <Trigger Property="IsSelected" Value="True">
                                                         <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
-                                                        <Setter TargetName="AccentRail" Property="Background" Value="{DynamicResource RedBrush}" />
+                                                        <Setter TargetName="AccentRail" Property="Background" Value="{DynamicResource AccentBrush}" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -942,30 +982,34 @@
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Row="1"
-                                                   Text="{Binding StartedAt, Converter={StaticResource DateTimeDisplayConverter}}"
-                                                   FontSize="13"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   Margin="0,5,0,0" />
+                                        <StackPanel Grid.Row="1"
+                                                    Orientation="Horizontal"
+                                                    Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding StartedAt, Converter={StaticResource DateTimeDisplayConverter}}"
+                                                       FontSize="13"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="&#183;"
+                                                       FontSize="13"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       Margin="6,0" />
+                                            <TextBlock Text="{Binding DurationSeconds, Converter={StaticResource DurationDisplayConverter}}"
+                                                       FontSize="13"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                        </StackPanel>
                                         <StackPanel Grid.Row="2"
                                                     Orientation="Horizontal"
-                                                    Margin="0,8,0,0">
+                                                    Margin="0,10,0,0">
                                             <Border Padding="7,2"
                                                     Background="{DynamicResource AccentSoftBrush}"
                                                     BorderBrush="{DynamicResource AccentBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="7">
                                                 <TextBlock Text="{Binding Source, Converter={StaticResource DisplayNameConverter}}"
-                                                           FontSize="13"
-                                                           FontWeight="SemiBold"
+                                                           FontSize="12"
                                                            Foreground="{DynamicResource AccentTextBrush}" />
                                             </Border>
-                                            <TextBlock Text="{Binding DurationSeconds, Converter={StaticResource DurationDisplayConverter}}"
-                                                       FontSize="13"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       Margin="10,2,0,0" />
                                             <Border Padding="7,2"
-                                                    Margin="10,0,0,0"
+                                                    Margin="8,0,0,0"
                                                     Background="{DynamicResource SuccessSoftBrush}"
                                                     BorderBrush="{DynamicResource SuccessBorderBrush}"
                                                     BorderThickness="1"
@@ -1005,20 +1049,50 @@
                                 Padding="18"
                                 Visibility="{Binding HasRecordings, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="No recordings yet"
-                                           FontSize="18"
+                                <TextBlock FontSize="18"
                                            FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="Choose a source, press Record, then saved audio appears here."
-                                           Margin="0,6,0,0"
+                                           Foreground="{DynamicResource TextPrimaryBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="No recordings yet" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasLibraryFilter}" Value="True">
+                                                    <Setter Property="Text" Value="No matches found" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Margin="0,6,0,0"
                                            TextWrapping="Wrap"
                                            FontSize="13"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                           Foreground="{DynamicResource TextMutedBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Choose a source, press Record, then saved audio appears here." />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasLibraryFilter}" Value="True">
+                                                    <Setter Property="Text" Value="Clear the search box to see all recordings." />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </Border>
                     </Grid>
                 </DockPanel>
             </Border>
+
+            <GridSplitter Grid.Column="0"
+                          Width="5"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"
+                          Cursor="SizeWE"
+                          Focusable="False"
+                          ToolTip="Drag to resize the library"
+                          AutomationProperties.Name="Resize library column" />
 
             <ScrollViewer Grid.Column="1"
                           VerticalScrollBarVisibility="Auto"
@@ -1069,7 +1143,7 @@
                     <Grid Visibility="{Binding HasSelectedRecording, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Border Style="{StaticResource CardBorder}"
@@ -1092,13 +1166,14 @@
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding SelectedRecordingMeta}"
                                                FontSize="13"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                Margin="0,5,0,0"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding SelectedRecordingPath}"
-                                               FontSize="13"
+                                               FontSize="12"
                                                Foreground="{DynamicResource TextMutedBrush}"
-                                               Margin="0,5,0,0"
+                                               Margin="0,4,0,0"
+                                               ToolTip="{Binding SelectedRecordingPath}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
@@ -1205,6 +1280,7 @@
                                             <TextBlock Text="{Binding TrimRangeText}"
                                                        HorizontalAlignment="Right"
                                                        FontSize="13"
+                                                       FontFamily="Cascadia Mono, Consolas"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
                                         </Grid>
 
@@ -1247,6 +1323,8 @@
                                                         VerticalAlignment="Stretch"
                                                         Opacity="0.01"
                                                         Cursor="Hand"
+                                                        Focusable="False"
+                                                        IsTabStop="False"
                                                         AutomationProperties.Name="Waveform seek target" />
                                                 <Canvas>
                                                     <Border x:Name="WaveformPlayhead"
@@ -1257,29 +1335,45 @@
                                                             Opacity="0.72"
                                                             IsHitTestVisible="False" />
                                                     <Border x:Name="TrimStartHandle"
-                                                            Width="10"
+                                                            Width="12"
                                                             Height="66"
-                                                            Background="{DynamicResource RedBrush}"
-                                                            CornerRadius="4"
-                                                            Opacity="0.85"
+                                                            Background="{DynamicResource TextPrimaryBrush}"
+                                                            BorderBrush="{DynamicResource WindowBrush}"
+                                                            BorderThickness="1.5"
+                                                            CornerRadius="5"
                                                             Cursor="SizeWE"
                                                             ToolTip="Drag to set trim start"
                                                             MouseLeftButtonDown="TrimHandle_MouseLeftButtonDown"
                                                             MouseMove="TrimHandle_MouseMove"
                                                             MouseLeftButtonUp="TrimHandle_MouseLeftButtonUp"
-                                                            Visibility="{Binding CanPlaySelected, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            Visibility="{Binding IsExpanded, ElementName=TrimExpander, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                        <Border Width="2"
+                                                                Height="22"
+                                                                Background="{DynamicResource WindowBrush}"
+                                                                CornerRadius="1"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
+                                                    </Border>
                                                     <Border x:Name="TrimEndHandle"
-                                                            Width="10"
+                                                            Width="12"
                                                             Height="66"
-                                                            Background="{DynamicResource AccentBrush}"
-                                                            CornerRadius="4"
-                                                            Opacity="0.85"
+                                                            Background="{DynamicResource TextPrimaryBrush}"
+                                                            BorderBrush="{DynamicResource WindowBrush}"
+                                                            BorderThickness="1.5"
+                                                            CornerRadius="5"
                                                             Cursor="SizeWE"
                                                             ToolTip="Drag to set trim end"
                                                             MouseLeftButtonDown="TrimHandle_MouseLeftButtonDown"
                                                             MouseMove="TrimHandle_MouseMove"
                                                             MouseLeftButtonUp="TrimHandle_MouseLeftButtonUp"
-                                                            Visibility="{Binding CanPlaySelected, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            Visibility="{Binding IsExpanded, ElementName=TrimExpander, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                        <Border Width="2"
+                                                                Height="22"
+                                                                Background="{DynamicResource WindowBrush}"
+                                                                CornerRadius="1"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
+                                                    </Border>
                                                 </Canvas>
                                             </Grid>
                                         </Border>
@@ -1287,7 +1381,7 @@
                                         <Grid Grid.Row="2">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="112" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="92" />
                                             </Grid.ColumnDefinitions>
                                             <Slider Minimum="0"
@@ -1300,6 +1394,7 @@
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding PlaybackPositionText}"
                                                        FontSize="13"
+                                                       FontFamily="Cascadia Mono, Consolas"
                                                        Foreground="{DynamicResource TextMutedBrush}"
                                                        VerticalAlignment="Center"
                                                        Margin="12,0,0,0" />
@@ -1317,8 +1412,9 @@
                                             </ComboBox>
                                         </Grid>
 
-                                        <Expander Grid.Row="3"
-                                                  Header="Trim audio"
+                                        <Expander x:Name="TrimExpander"
+                                                  Grid.Row="3"
+                                                  Header="Trim audio — drag the handles on the waveform"
                                                   Margin="0,14,0,0">
                                             <Grid Margin="0,10,0,0">
                                                 <Grid.ColumnDefinitions>
@@ -1668,7 +1764,7 @@
                 BorderBrush="{DynamicResource RedBorderBrush}"
                 BorderThickness="0,1,0,0"
                 Visibility="{Binding HasErrorBanner, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Grid Margin="16,8">
+            <Grid Margin="24,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -1705,7 +1801,7 @@
                 BorderBrush="{DynamicResource BorderBrushMuted}"
                 BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding StatusMessage}"
-                       Margin="16,0"
+                       Margin="24,0"
                        VerticalAlignment="Center"
                        FontSize="13"
                        Foreground="{DynamicResource TextMutedBrush}"

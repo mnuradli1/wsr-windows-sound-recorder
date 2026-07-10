@@ -12,6 +12,7 @@ namespace WSR.Windows;
 public partial class MainWindow : Window
 {
     private MainViewModel? attachedViewModel;
+    private bool? lastCompactLayout;
     private Border? draggingTrimHandle;
 
     public MainWindow()
@@ -185,8 +186,8 @@ public partial class MainWindow : Window
 
     private void PositionSettingsPopup(double settingsFlyoutWidth)
     {
-        SettingsPopup.HorizontalOffset = 0;
-        SettingsPopup.VerticalOffset = 0;
+        SettingsPopup.HorizontalOffset = -(settingsFlyoutWidth - SettingsToggle.ActualWidth);
+        SettingsPopup.VerticalOffset = 6;
     }
 
     private void ApplyResponsiveLayout()
@@ -199,17 +200,23 @@ public partial class MainWindow : Window
 
         var compact = availableWidth < 1320;
 
-        HeaderTagline.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        LibraryColumn.Width = new GridLength(compact ? 288 : 316);
+        // Only reset the library width when the breakpoint actually flips,
+        // so a user-dragged splitter width survives ordinary window resizes.
+        if (lastCompactLayout != compact)
+        {
+            LibraryColumn.Width = new GridLength(compact ? 320 : 360);
+            lastCompactLayout = compact;
+        }
+
         var settingsFlyoutWidth = compact ? 420 : 520;
         SettingsFlyoutPanel.Width = settingsFlyoutWidth;
         var settingsMaxHeight = compact ? 360 : 520;
 
         CaptureSourceColumn.Width = new GridLength(compact ? 220 : 240);
-        CaptureMetersColumn.Width = new GridLength(compact ? 260 : 220);
+        CaptureMetersColumn.Width = new GridLength(1, GridUnitType.Star);
         CaptureTimerColumn.Width = new GridLength(compact ? 140 : 160);
         CaptureControlsColumn.Width = new GridLength(150);
-        CaptureStatusColumn.Width = new GridLength(1, GridUnitType.Star);
+        CaptureStatusColumn.Width = GridLength.Auto;
 
         if (compact)
         {

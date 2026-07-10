@@ -299,7 +299,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string SelectedRecordingPath => SelectedRecording?.AudioPath ?? "Record something or choose an item from history.";
     public string SelectedRecordingMeta => SelectedRecording is null
         ? "The next recording will be saved locally."
-        : $"{SelectedRecording.Source.ToDisplayName()} | {FormatDuration(TimeSpan.FromSeconds(SelectedRecording.DurationSeconds))} | {SelectedRecording.StartedAt.LocalDateTime:MMM d, yyyy h:mm tt}";
+        : $"{SelectedRecording.Source.ToDisplayName()} | {FormatDuration(TimeSpan.FromSeconds(SelectedRecording.DurationSeconds))} | {SelectedRecording.StartedAt.LocalDateTime:MMM d, yyyy} {SelectedRecording.StartedAt.LocalDateTime:t}";
     public string SourceHintText => IsRecording
         ? IsRecordingPaused ? $"Paused: {SelectedSource.ToDisplayName()}" : $"Recording source: {SelectedSource.ToDisplayName()}"
         : $"Next recording: {SelectedSource.ToDisplayName()}";
@@ -365,6 +365,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasFailedJobs => TranscriptionJobs.Any(job => job.Status == TranscriptionJobStatus.Failed);
     public bool ShowQueueBanner => IsQueueRunning || HasFailedJobs;
     public bool HasErrorBanner => !string.IsNullOrWhiteSpace(ErrorBannerText);
+    public bool HasLibraryFilter => !string.IsNullOrWhiteSpace(SearchText);
     public string ExportPreviewText => SelectedRecording is null || string.IsNullOrWhiteSpace(TranscriptText)
         ? ""
         : TranscriptExporter.PreviewText(SelectedRecording, TranscriptText, TranscriptSegments, SelectedExportFormat);
@@ -399,6 +400,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         ApplyLibraryFilter();
+        OnPropertyChanged(nameof(HasLibraryFilter));
     }
 
     partial void OnTranscriptSegmentsChanged(ObservableCollection<TranscriptSegment> value)

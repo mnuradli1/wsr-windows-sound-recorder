@@ -60,8 +60,8 @@ public sealed class DateTimeDisplayConverter : IValueConverter
     {
         return value switch
         {
-            DateTimeOffset date => date.LocalDateTime.ToString("MMM d, h:mm tt", culture),
-            DateTime date => date.ToString("MMM d, h:mm tt", culture),
+            DateTimeOffset date => date.LocalDateTime.ToString("MMM d, ", culture) + date.LocalDateTime.ToString("t", culture),
+            DateTime date => date.ToString("MMM d, ", culture) + date.ToString("t", culture),
             _ => ""
         };
     }
@@ -118,18 +118,19 @@ public sealed class WaveformColorConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
+        // Red is reserved for true clipping; normal speech renders in the accent hue.
         var peak = value is double number ? Math.Clamp(number, 0, 1) : 0;
-        if (peak >= 0.68)
+        if (peak >= 0.95)
         {
             return UiThemeResource.Brush("RedBrush");
         }
 
         if (peak >= 0.34)
         {
-            return UiThemeResource.Brush("GreenBrush");
+            return UiThemeResource.Brush("AccentBrush");
         }
 
-        return UiThemeResource.Brush("AccentBrush");
+        return UiThemeResource.Brush("WaveformTrackBrush");
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -150,7 +151,7 @@ public sealed class LevelMeterBrushConverter : IValueConverter
         };
 
         level = Math.Clamp(level, 0, 1);
-        if (level >= 0.82)
+        if (level >= 0.95)
         {
             return UiThemeResource.Brush("RedBrush");
         }
