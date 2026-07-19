@@ -4,10 +4,18 @@ using WSR.Core.Models;
 
 namespace WSR.Windows.Services;
 
-public sealed class WindowsCredentialStore
+public interface IApiCredentialStore
+{
+    string? ReadApiKey(AIProvider provider);
+    void WriteApiKey(AIProvider provider, string apiKey);
+    void DeleteApiKey(AIProvider provider);
+}
+
+public sealed class WindowsCredentialStore : IApiCredentialStore
 {
     private const int CredentialTypeGeneric = 1;
     private const int CredentialPersistLocalMachine = 2;
+    private const int ErrorNotFound = 1168;
     private const string TargetPrefix = "WSR.WindowsSoundRecorder";
 
     public string? ReadApiKey(AIProvider provider)
@@ -67,7 +75,16 @@ public sealed class WindowsCredentialStore
 
     public void DeleteApiKey(AIProvider provider)
     {
-        CredDelete(TargetName(provider), CredentialTypeGeneric, 0);
+        if (CredDelete(TargetName(provider), CredentialTypeGeneric, 0))
+        {
+            return;
+        }
+
+        var error = Marshal.GetLastWin32Error();
+        if (error != ErrorNotFound)
+        {
+            throw new InvalidOperationException($"Could not delete credential. Win32 error {error}.");
+        }
     }
 
     private static string TargetName(AIProvider provider)

@@ -1,16 +1,13 @@
 <Application x:Class="WSR.Windows.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:WSR.Windows"
-             StartupUri="MainWindow.xaml">
+             xmlns:local="clr-namespace:WSR.Windows">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/Light.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <local:AudioSourceDisplayConverter x:Key="AudioSourceDisplayConverter" />
-            <local:InverseBooleanConverter x:Key="InverseBooleanConverter" />
             <local:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
             <local:DurationDisplayConverter x:Key="DurationDisplayConverter" />
             <local:DateTimeDisplayConverter x:Key="DateTimeDisplayConverter" />
@@ -19,8 +16,8 @@
             <local:WaveformColorConverter x:Key="WaveformColorConverter" />
             <local:LevelMeterBrushConverter x:Key="LevelMeterBrushConverter" />
             <local:SegmentTimestampConverter x:Key="SegmentTimestampConverter" />
-            <local:FileExistsToVisibilityConverter x:Key="FileExistsToVisibilityConverter" />
-            <local:DateGroupConverter x:Key="DateGroupConverter" />
+            <local:RecoveryNoteDisplayConverter x:Key="RecoveryNoteDisplayConverter" />
+            <local:TranscriptionJobStatusDisplayConverter x:Key="TranscriptionJobStatusDisplayConverter" />
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
 
             <sys:Double x:Key="FontSizeCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
@@ -131,12 +128,6 @@
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            </Style>
-
-            <Style x:Key="DestructiveButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource RedBorderBrush}" />
-                <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
             </Style>
 
             <Style x:Key="SettingsToggleButton" TargetType="ToggleButton">
@@ -626,12 +617,6 @@
                 <Setter Property="FontSize" Value="{StaticResource FontSizePanelTitle}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            </Style>
-
-            <Style x:Key="EyebrowText" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
             </Style>
 
             <Style x:Key="PillBorder" TargetType="Border">

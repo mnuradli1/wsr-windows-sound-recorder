@@ -1,0 +1,1021 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows.Data;
+using WSR.Core.Models;
+using WSR.Core.Storage;
+using WSR.Services.Audio;
+using WSR.Windows.Services;
+
+namespace WSR.Windows.ViewModels;
+
+public sealed class RecordingsFolderChangeRequestedEventArgs(string currentFolderPath) : EventArgs
+{
+    public string CurrentFolderPath { get; } = currentFolderPath;
+}
+
+/// <summary>
+/// Presentation and persistence boundary for application settings. Library and
+/// queue replacement deliberately remain with the application coordinator;
+/// callers commit a new folder only after that replacement succeeds.
+/// </summary>
+public partial class SettingsViewModel : ObservableObject
+{
+    private readonly IAppSettingsStore settingsStore;
+    private readonly IApiCredentialStore credentialStore;
+    private readonly IApiKeyEnvironment apiKeyEnvironment;
+    private readonly ISettingsAppearanceService appearanceService;
+    private readonly IAudioDeviceCatalog deviceCatalog;
+    private readonly AppSettings settings;
+    private readonly SemaphoreSlim audioDeviceInitializationGate = new(1, 1);
+    private bool synchronizingAudioDevices;
+    private bool synchronizingRememberApiKeys;
+
+    [ObservableProperty]
+    private AppThemePreference selectedTheme;
+
+    [ObservableProperty]
+    private AppLanguagePreference selectedLanguage;
+
+    [ObservableProperty]
+    private AIProvider selectedProvider;
+
+    [ObservableProperty]
+    private AudioSource selectedSource;
+
+    [ObservableProperty]
+    private AudioCaptureDevice? selectedMicrophoneDevice;
+
+    [ObservableProperty]
+    private AudioCaptureDevice? selectedSystemDevice;
+
+    [ObservableProperty]
+    private IReadOnlyList<AudioCaptureDevice> microphoneDevices = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<AudioCaptureDevice> systemDevices = [];
+
+    [ObservableProperty]
+    private AudioDeviceReadiness microphoneReadiness = AudioDeviceReadiness.Ready;
+
+    [ObservableProperty]
+    private bool isAudioDevicesInitialized;
+
+    [ObservableProperty]
+    private bool isAudioDevicesInitializing;
+
+    [ObservableProperty]
+    private bool enableSilenceDetection;
+
+    [ObservableProperty]
+    private bool rememberApiKeys;
+
+    [ObservableProperty]
+    private bool compressAudioBeforeUpload;
+
+    [ObservableProperty]
+    private bool autoNameRecordings;
+
+    [ObservableProperty]
+    private bool enableGlobalHotkey;
+
+    [ObservableProperty]
+    private bool minimizeToTray;
+
+    [ObservableProperty]
+    private string apiKeyDraft = "";
+
+    [ObservableProperty]
+    private string recordingsFolderPath = "";
+
+    [ObservableProperty]
+    private string statusMessage = LocalizationService.Current.Get("SettingsReady");
+
+    [ObservableProperty]
+    private string errorMessage = "";
+
+    public SettingsViewModel()
+        : this(
+            new AppSettingsStore(),
+            new WindowsCredentialStore(),
+            new ProcessApiKeyEnvironment(),
+            new WindowsSettingsAppearanceService(),
+            new WindowsAudioDeviceCatalog())
+    {
+    }
+
+    public SettingsViewModel(
+        IAppSettingsStore settingsStore,
+        IApiCredentialStore credentialStore,
+        IApiKeyEnvironment apiKeyEnvironment,
+        ISettingsAppearanceService appearanceService,
+        IAudioDeviceCatalog deviceCatalog,
+        Func<string>? defaultRecordingsFolderPath = null,
+        bool deferAudioDeviceLoad = false)
+    {
+        this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+        this.credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
+        this.apiKeyEnvironment = apiKeyEnvironment ?? throw new ArgumentNullException(nameof(apiKeyEnvironment));
+        this.appearanceService = appearanceService ?? throw new ArgumentNullException(nameof(appearanceService));
+        this.deviceCatalog = deviceCatalog ?? throw new ArgumentNullException(nameof(deviceCatalog));
+
+        settings = settingsStore.Load() ?? new AppSettings();
+        var repairedSettings = false;
+
+        selectedTheme = settings.ThemePreference;
+        selectedLanguage = settings.LanguagePreference;
+        selectedProvider = settings.Provider;
+        selectedSource = Enum.IsDefined(settings.SelectedSource)
+            ? settings.SelectedSource
+            : AudioSource.Microphone;
+        repairedSettings |= selectedSource != settings.SelectedSource;
+        settings.SelectedSource = selectedSource;
+
+        enableSilenceDetection = settings.EnableSilenceDetection;
+        rememberApiKeys = settings.RememberApiKeys;
+        compressAudioBeforeUpload = settings.CompressAudioBeforeUpload;
+        autoNameRecordings = settings.AutoNameRecordings;
+        enableGlobalHotkey = settings.EnableGlobalHotkey;
+        minimizeToTray = settings.MinimizeToTray;
+
+        recordingsFolderPath = settings.RecordingsFolderPath?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(recordingsFolderPath))
+        {
+            recordingsFolderPath = Path.GetFullPath(
+                (defaultRecordingsFolderPath ?? DefaultRecordingsFolderPath)());
+            settings.RecordingsFolderPath = recordingsFolderPath;
+            repairedSettings = true;
+        }
+
+        TryApplyAppearance();
+        LoadRememberedCredentials();
+        if (deferAudioDeviceLoad)
+        {
+            ApplySafeDefaultDevices(isLoading: true);
+        }
+        else
+        {
+            repairedSettings |= LoadAudioDevicesCore();
+            IsAudioDevicesInitialized = true;
+        }
+
+        if (repairedSettings)
+        {
+            PersistSettings(L("SettingsRepaired"));
+        }
+        else if (!HasError)
+        {
+            StatusMessage = L("SettingsReady");
+        }
+
+        RefreshApiKeyStatus();
+    }
+
+    public event EventHandler<RecordingsFolderChangeRequestedEventArgs>? RecordingsFolderChangeRequested;
+
+    public string ProductVersion
+    {
+        get
+        {
+            var informational = typeof(SettingsViewModel).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                .InformationalVersion;
+            var version = string.IsNullOrWhiteSpace(informational)
+                ? typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? L("Unknown")
+                : informational.Split('+', 2)[0];
+            return F("VersionFormat", version);
+        }
+    }
+
+    public IReadOnlyList<AppThemePreference> ThemeOptions { get; } = Enum.GetValues<AppThemePreference>();
+    public IReadOnlyList<AIProvider> Providers { get; } = Enum.GetValues<AIProvider>();
+    public IReadOnlyList<AudioSource> Sources { get; } = Enum.GetValues<AudioSource>();
+
+    public double WindowWidth => settings.WindowWidth;
+    public double WindowHeight => settings.WindowHeight;
+    public double PlaybackSpeed => settings.PlaybackSpeed;
+    public double SilenceThreshold => settings.SilenceThreshold;
+    public RecordingSortOption RecordingSort => settings.RecordingSort;
+
+    public bool HasApiKeyForSelectedProvider =>
+        !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(SelectedProvider));
+
+    public bool HasApiKey(AIProvider provider) =>
+        !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(provider));
+
+    public string ApiKeyStatus => HasApiKeyForSelectedProvider
+        ? F("ProviderKeyReady", SelectedProvider.ToDisplayName())
+        : F("ProviderKeyMissing", SelectedProvider.ToDisplayName());
+
+    public string AiSettingsTitle => F("ProviderKeyTitle", SelectedProvider.ToDisplayName());
+
+    public string AiSettingsHelpText => HasApiKeyForSelectedProvider
+        ? F("ProviderKeyActiveThisSession", SelectedProvider.ToDisplayName())
+        : F("AddProviderKeySettingsHelp", SelectedProvider.ToDisplayName());
+
+    public bool CanApplyApiKey => !string.IsNullOrWhiteSpace(ApiKeyDraft);
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+
+    public bool CanRecordSelectedSource =>
+        IsAudioDevicesInitialized &&
+        (SelectedSource is not (AudioSource.Microphone or AudioSource.MicAndSystem)
+         || MicrophoneReadiness.CanRecord);
+
+    public string DeviceStatusText => IsAudioDevicesInitializing || !IsAudioDevicesInitialized
+        ? L("AudioDevicesLoading")
+        : CanRecordSelectedSource
+            ? L("DevicesReady")
+            : LocalizedDisplayNames.AudioDeviceReadiness(MicrophoneReadiness.Message);
+
+    partial void OnSelectedThemeChanged(AppThemePreference value)
+    {
+        settings.ThemePreference = value;
+        TryExternalAction(() => appearanceService.ApplyTheme(value), L("ThemeApplyFailed"));
+        PersistSettings(L("ThemeSaved"));
+    }
+
+    partial void OnIsAudioDevicesInitializedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRecordSelectedSource));
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    partial void OnIsAudioDevicesInitializingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    partial void OnSelectedLanguageChanged(AppLanguagePreference value)
+    {
+        settings.LanguagePreference = value;
+        TryExternalAction(() => appearanceService.ApplyLanguage(value), L("LanguageApplyFailed"));
+        RefreshLocalization();
+        PersistSettings(L("LanguageSaved"));
+    }
+
+    partial void OnSelectedProviderChanged(AIProvider value)
+    {
+        settings.Provider = value;
+        ApiKeyDraft = "";
+        PersistSettings(L("AIProviderSaved"));
+        RefreshApiKeyStatus();
+    }
+
+    partial void OnSelectedSourceChanged(AudioSource value)
+    {
+        if (!Enum.IsDefined(value))
+        {
+            SelectedSource = AudioSource.Microphone;
+            return;
+        }
+
+        settings.SelectedSource = value;
+        PersistSettings(L("RecordingSourceSaved"));
+        if (IsAudioDevicesInitialized)
+        {
+            RefreshMicrophoneReadiness();
+        }
+        else
+        {
+            OnPropertyChanged(nameof(CanRecordSelectedSource));
+            OnPropertyChanged(nameof(DeviceStatusText));
+        }
+    }
+
+    partial void OnSelectedMicrophoneDeviceChanged(AudioCaptureDevice? value)
+    {
+        if (synchronizingAudioDevices)
+        {
+            return;
+        }
+
+        settings.MicrophoneDeviceId = value?.Id;
+        PersistSettings(L("MicrophoneSaved"));
+        if (IsAudioDevicesInitialized)
+        {
+            RefreshMicrophoneReadiness();
+        }
+    }
+
+    partial void OnSelectedSystemDeviceChanged(AudioCaptureDevice? value)
+    {
+        if (synchronizingAudioDevices)
+        {
+            return;
+        }
+
+        settings.SystemDeviceId = value?.Id;
+        PersistSettings(L("SystemOutputSaved"));
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    partial void OnEnableSilenceDetectionChanged(bool value)
+    {
+        settings.EnableSilenceDetection = value;
+        PersistSettings(L("SilenceDetectionSaved"));
+    }
+
+    partial void OnCompressAudioBeforeUploadChanged(bool value)
+    {
+        settings.CompressAudioBeforeUpload = value;
+        PersistSettings(L("UploadCompressionSaved"));
+    }
+
+    partial void OnAutoNameRecordingsChanged(bool value)
+    {
+        settings.AutoNameRecordings = value;
+        PersistSettings(L("AutomaticNamingSaved"));
+    }
+
+    partial void OnEnableGlobalHotkeyChanged(bool value)
+    {
+        settings.EnableGlobalHotkey = value;
+        PersistSettings(L("GlobalHotkeySaved"));
+    }
+
+    partial void OnMinimizeToTrayChanged(bool value)
+    {
+        settings.MinimizeToTray = value;
+        PersistSettings(L("TrayPreferenceSaved"));
+    }
+
+    partial void OnRememberApiKeysChanged(bool value)
+    {
+        if (synchronizingRememberApiKeys)
+        {
+            return;
+        }
+
+        var previous = settings.RememberApiKeys;
+        if (!TrySynchronizeRememberedCredentials(value, out var previousCredentials))
+        {
+            RestoreRememberApiKeysProperty(previous);
+            return;
+        }
+
+        settings.RememberApiKeys = value;
+        if (!PersistSettings(L("ApiKeyPreferenceSaved")))
+        {
+            settings.RememberApiKeys = previous;
+            var rollbackFailure = RestoreCredentials(previousCredentials);
+            RestoreRememberApiKeysProperty(previous);
+            if (rollbackFailure is not null)
+            {
+                SetError(L("RememberedApiKeysUpdateFailed"), rollbackFailure);
+            }
+
+            return;
+        }
+
+        StatusMessage = value
+            ? L("ActiveApiKeysRemembered")
+            : L("RememberedApiKeysRemoved");
+    }
+
+    partial void OnApiKeyDraftChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanApplyApiKey));
+        ApplySessionKeyCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnErrorMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasError));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApplyApiKey))]
+    private void ApplySessionKey()
+    {
+        var normalized = ApiKeyDraft.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            StatusMessage = F("PasteProviderKeyFirst", SelectedProvider.ToDisplayName());
+            return;
+        }
+
+        try
+        {
+            var previousCredential = credentialStore.ReadApiKey(SelectedProvider);
+            var previousSessionKey = apiKeyEnvironment.ReadApiKey(SelectedProvider);
+            if (RememberApiKeys)
+            {
+                credentialStore.WriteApiKey(SelectedProvider, normalized);
+            }
+            else
+            {
+                credentialStore.DeleteApiKey(SelectedProvider);
+            }
+
+            try
+            {
+                apiKeyEnvironment.SetApiKey(SelectedProvider, normalized);
+            }
+            catch (Exception activationFailure)
+            {
+                var rollbackFailures = new List<Exception> { activationFailure };
+                TryRestoreCredential(SelectedProvider, previousCredential, rollbackFailures);
+                try
+                {
+                    apiKeyEnvironment.SetApiKey(SelectedProvider, previousSessionKey);
+                }
+                catch (Exception rollbackFailure)
+                {
+                    rollbackFailures.Add(rollbackFailure);
+                }
+
+                throw rollbackFailures.Count == 1
+                    ? activationFailure
+                    : new AggregateException("API key activation rollback was incomplete.", rollbackFailures);
+            }
+
+            ApiKeyDraft = "";
+            ClearError();
+            StatusMessage = RememberApiKeys
+                ? F("ProviderKeyLoadedRemembered", SelectedProvider.ToDisplayName())
+                : F("ProviderKeyLoadedSession", SelectedProvider.ToDisplayName());
+        }
+        catch (Exception ex)
+        {
+            SetError(L("ApiKeyActivationFailed"), ex);
+        }
+        finally
+        {
+            RefreshApiKeyStatus();
+        }
+    }
+
+    [RelayCommand]
+    private void ForgetSelectedProviderKey()
+    {
+        Exception? failure = null;
+        try
+        {
+            credentialStore.DeleteApiKey(SelectedProvider);
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        try
+        {
+            apiKeyEnvironment.SetApiKey(SelectedProvider, null);
+        }
+        catch (Exception ex)
+        {
+            failure ??= ex;
+        }
+
+        ApiKeyDraft = "";
+        if (failure is null)
+        {
+            ClearError();
+            StatusMessage = F("ProviderKeyRemoved", SelectedProvider.ToDisplayName());
+        }
+        else
+        {
+            SetError(L("ApiKeyRemovalIncomplete"), failure);
+        }
+
+        RefreshApiKeyStatus();
+    }
+
+    [RelayCommand]
+    private Task RefreshAudioDevicesAsync()
+    {
+        return InitializeAudioDevicesAsync(CancellationToken.None, force: true);
+    }
+
+    public async Task InitializeAudioDevicesAsync(
+        CancellationToken cancellationToken = default,
+        bool force = false)
+    {
+        await audioDeviceInitializationGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (IsAudioDevicesInitialized && !force)
+            {
+                return;
+            }
+
+            IsAudioDevicesInitializing = true;
+            try
+            {
+                var query = Task.Run(QueryAudioDevices, cancellationToken);
+                var result = await query.WaitAsync(TimeSpan.FromSeconds(8), cancellationToken);
+                ApplyAudioDevices(result);
+                IsAudioDevicesInitialized = true;
+                if (result.SettingsChanged)
+                {
+                    PersistSettings(L("AudioDevicesRefreshed"));
+                }
+                else if (!HasError)
+                {
+                    StatusMessage = L("AudioDevicesRefreshed");
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                ApplySafeDefaultDevices(isLoading: false);
+                IsAudioDevicesInitialized = true;
+                SetError(L("AudioDevicesLoadFailed"), exception);
+            }
+        }
+        finally
+        {
+            IsAudioDevicesInitializing = false;
+            audioDeviceInitializationGate.Release();
+        }
+    }
+
+    [RelayCommand]
+    private void RequestRecordingsFolderChange()
+    {
+        RecordingsFolderChangeRequested?.Invoke(
+            this,
+            new RecordingsFolderChangeRequestedEventArgs(RecordingsFolderPath));
+    }
+
+    /// <summary>
+    /// Persists the folder after the parent coordinator has successfully moved
+    /// the library/queue boundary. Calling the request command alone never
+    /// changes persistent state.
+    /// </summary>
+    public void CommitRecordingsFolderChange(string folderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+        var normalized = Path.GetFullPath(folderPath.Trim());
+        if (StringComparer.OrdinalIgnoreCase.Equals(normalized, RecordingsFolderPath))
+        {
+            return;
+        }
+
+        RecordingsFolderPath = normalized;
+        settings.RecordingsFolderPath = normalized;
+        PersistSettings(L("RecordingsFolderSaved"));
+    }
+
+    public void UpdateRecordingSort(RecordingSortOption sort)
+    {
+        if (settings.RecordingSort == sort)
+        {
+            return;
+        }
+
+        settings.RecordingSort = sort;
+        PersistSettings(L("RecordingSortSaved"));
+        OnPropertyChanged(nameof(RecordingSort));
+    }
+
+    public void UpdatePlaybackSpeed(double speed)
+    {
+        if (!double.IsFinite(speed) || speed <= 0 || Math.Abs(settings.PlaybackSpeed - speed) < 0.001)
+        {
+            return;
+        }
+
+        settings.PlaybackSpeed = speed;
+        PersistSettings(L("PlaybackSpeedSaved"));
+        OnPropertyChanged(nameof(PlaybackSpeed));
+    }
+
+    public void SaveWindowBounds(double width, double height)
+    {
+        var changed = false;
+        if (double.IsFinite(width) && width > 0 && Math.Abs(settings.WindowWidth - width) >= 0.5)
+        {
+            settings.WindowWidth = width;
+            changed = true;
+        }
+
+        if (double.IsFinite(height) && height > 0 && Math.Abs(settings.WindowHeight - height) >= 0.5)
+        {
+            settings.WindowHeight = height;
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        PersistSettings(L("WindowBoundsSaved"));
+        OnPropertyChanged(nameof(WindowWidth));
+        OnPropertyChanged(nameof(WindowHeight));
+    }
+
+    public void RefreshApiKeyStatus()
+    {
+        OnPropertyChanged(nameof(HasApiKeyForSelectedProvider));
+        OnPropertyChanged(nameof(ApiKeyStatus));
+        OnPropertyChanged(nameof(AiSettingsTitle));
+        OnPropertyChanged(nameof(AiSettingsHelpText));
+    }
+
+    public void RefreshLocalization()
+    {
+        RelocalizeDefaultDevices();
+        RefreshApiKeyStatus();
+        OnPropertyChanged(nameof(DeviceStatusText));
+        OnPropertyChanged(nameof(ProductVersion));
+        CollectionViewSource.GetDefaultView(ThemeOptions)?.Refresh();
+        CollectionViewSource.GetDefaultView(Providers)?.Refresh();
+        CollectionViewSource.GetDefaultView(Sources)?.Refresh();
+    }
+
+    private bool LoadAudioDevicesCore()
+    {
+        try
+        {
+            var result = QueryAudioDevices();
+            ApplyAudioDevices(result);
+            return result.SettingsChanged;
+        }
+        catch (Exception ex)
+        {
+            ApplySafeDefaultDevices(isLoading: false);
+            SetError(L("AudioDevicesLoadFailed"), ex);
+            return false;
+        }
+    }
+
+    private AudioDeviceQueryResult QueryAudioDevices()
+    {
+        var microphones = deviceCatalog.GetMicrophones();
+        var systemOutputs = deviceCatalog.GetSystemOutputs();
+        var normalizedMicrophones = microphones.Count > 0
+            ? LocalizeDefaultDevices(microphones, AudioSignalChannel.Microphone, L("DefaultMicrophone"))
+            : [DefaultDevice(AudioSignalChannel.Microphone, L("DefaultMicrophone"))];
+        var normalizedSystemOutputs = systemOutputs.Count > 0
+            ? LocalizeDefaultDevices(systemOutputs, AudioSignalChannel.System, L("DefaultSystemOutput"))
+            : [DefaultDevice(AudioSignalChannel.System, L("DefaultSystemOutput"))];
+        var microphone = FindDevice(normalizedMicrophones, settings.MicrophoneDeviceId);
+        var systemOutput = FindDevice(normalizedSystemOutputs, settings.SystemDeviceId);
+        var settingsChanged =
+            !StringComparer.Ordinal.Equals(settings.MicrophoneDeviceId, microphone.Id)
+            || !StringComparer.Ordinal.Equals(settings.SystemDeviceId, systemOutput.Id);
+
+        AudioDeviceReadiness readiness;
+        Exception? readinessError = null;
+        try
+        {
+            readiness = deviceCatalog.GetMicrophoneReadiness(microphone.Id);
+        }
+        catch (Exception exception)
+        {
+            readiness = new AudioDeviceReadiness(
+                false,
+                L("MicrophoneReadinessCheckFailedSentence"));
+            readinessError = exception;
+        }
+
+        return new AudioDeviceQueryResult(
+            normalizedMicrophones,
+            normalizedSystemOutputs,
+            microphone,
+            systemOutput,
+            readiness,
+            readinessError,
+            settingsChanged);
+    }
+
+    private void ApplyAudioDevices(AudioDeviceQueryResult result)
+    {
+        MicrophoneDevices = result.Microphones;
+        SystemDevices = result.SystemOutputs;
+        synchronizingAudioDevices = true;
+        try
+        {
+            SelectedMicrophoneDevice = result.SelectedMicrophone;
+            SelectedSystemDevice = result.SelectedSystemOutput;
+        }
+        finally
+        {
+            synchronizingAudioDevices = false;
+        }
+
+        settings.MicrophoneDeviceId = result.SelectedMicrophone.Id;
+        settings.SystemDeviceId = result.SelectedSystemOutput.Id;
+        MicrophoneReadiness = result.MicrophoneReadiness;
+        if (result.ReadinessError is null)
+        {
+            ClearError();
+        }
+        else
+        {
+            SetError(L("MicrophoneReadinessCheckFailed"), result.ReadinessError);
+        }
+
+        OnPropertyChanged(nameof(CanRecordSelectedSource));
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    private void ApplySafeDefaultDevices(bool isLoading)
+    {
+        MicrophoneDevices = [DefaultDevice(AudioSignalChannel.Microphone, L("DefaultMicrophone"))];
+        SystemDevices = [DefaultDevice(AudioSignalChannel.System, L("DefaultSystemOutput"))];
+        synchronizingAudioDevices = true;
+        try
+        {
+            SelectedMicrophoneDevice = MicrophoneDevices[0];
+            SelectedSystemDevice = SystemDevices[0];
+        }
+        finally
+        {
+            synchronizingAudioDevices = false;
+        }
+
+        MicrophoneReadiness = new AudioDeviceReadiness(
+            false,
+            L(isLoading ? "AudioDevicesLoading" : "MicrophoneReadinessCheckFailedSentence"));
+        OnPropertyChanged(nameof(CanRecordSelectedSource));
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    private void RefreshMicrophoneReadiness()
+    {
+        try
+        {
+            MicrophoneReadiness = deviceCatalog.GetMicrophoneReadiness(SelectedMicrophoneDevice?.Id);
+        }
+        catch (Exception ex)
+        {
+            MicrophoneReadiness = new AudioDeviceReadiness(false, L("MicrophoneReadinessCheckFailedSentence"));
+            SetError(L("MicrophoneReadinessCheckFailed"), ex);
+        }
+
+        OnPropertyChanged(nameof(CanRecordSelectedSource));
+        OnPropertyChanged(nameof(DeviceStatusText));
+    }
+
+    private void LoadRememberedCredentials()
+    {
+        if (!RememberApiKeys)
+        {
+            return;
+        }
+
+        foreach (var provider in Providers)
+        {
+            try
+            {
+                var apiKey = credentialStore.ReadApiKey(provider);
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    apiKeyEnvironment.SetApiKey(provider, apiKey);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError(F("RememberedProviderKeyLoadFailed", provider.ToDisplayName()), ex);
+            }
+        }
+    }
+
+    private bool TrySynchronizeRememberedCredentials(
+        bool remember,
+        out Dictionary<AIProvider, string?> previousCredentials)
+    {
+        previousCredentials = [];
+        try
+        {
+            foreach (var provider in Providers)
+            {
+                previousCredentials[provider] = credentialStore.ReadApiKey(provider);
+            }
+
+            foreach (var provider in Providers)
+            {
+                var activeKey = apiKeyEnvironment.ReadApiKey(provider);
+                if (remember && !string.IsNullOrWhiteSpace(activeKey))
+                {
+                    credentialStore.WriteApiKey(provider, activeKey);
+                }
+                else
+                {
+                    credentialStore.DeleteApiKey(provider);
+                }
+            }
+
+            ClearError();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            var rollbackFailure = RestoreCredentials(previousCredentials);
+            SetError(
+                L("RememberedApiKeysUpdateFailed"),
+                rollbackFailure is null
+                    ? ex
+                    : new AggregateException("Credential update rollback was incomplete.", ex, rollbackFailure));
+            return false;
+        }
+    }
+
+    private Exception? RestoreCredentials(IReadOnlyDictionary<AIProvider, string?> credentials)
+    {
+        var failures = new List<Exception>();
+        foreach (var (provider, apiKey) in credentials)
+        {
+            TryRestoreCredential(provider, apiKey, failures);
+        }
+
+        return failures.Count switch
+        {
+            0 => null,
+            1 => failures[0],
+            _ => new AggregateException(failures)
+        };
+    }
+
+    private void RestoreRememberApiKeysProperty(bool value)
+    {
+        synchronizingRememberApiKeys = true;
+        try
+        {
+            RememberApiKeys = value;
+        }
+        finally
+        {
+            synchronizingRememberApiKeys = false;
+        }
+    }
+
+    private void TryRestoreCredential(
+        AIProvider provider,
+        string? apiKey,
+        ICollection<Exception> failures)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                credentialStore.DeleteApiKey(provider);
+            }
+            else
+            {
+                credentialStore.WriteApiKey(provider, apiKey);
+            }
+        }
+        catch (Exception rollbackFailure)
+        {
+            failures.Add(rollbackFailure);
+        }
+    }
+
+    private void TryApplyAppearance()
+    {
+        TryExternalAction(
+            () => appearanceService.ApplyTheme(SelectedTheme),
+            L("SavedThemeApplyFailed"));
+        TryExternalAction(
+            () => appearanceService.ApplyLanguage(SelectedLanguage),
+            L("SavedLanguageApplyFailed"));
+    }
+
+    [RelayCommand]
+    private void OpenRepository() => OpenExternalUri("https://github.com/mnuradli1/wsr-windows-sound-recorder");
+
+    [RelayCommand]
+    private void OpenSupport() => OpenExternalUri("https://github.com/mnuradli1/wsr-windows-sound-recorder/issues");
+
+    [RelayCommand]
+    private void OpenPrivacy() => OpenExternalUri("https://github.com/mnuradli1/wsr-windows-sound-recorder#privacy");
+
+    [RelayCommand]
+    private void CheckForUpdates() => OpenExternalUri("https://github.com/mnuradli1/wsr-windows-sound-recorder/releases/latest");
+
+    private void OpenExternalUri(string uri)
+    {
+        TryExternalAction(
+            () => Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }),
+            L("CouldNotOpenLink"));
+    }
+
+    private void TryExternalAction(Action action, string message)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            SetError(message, ex);
+        }
+    }
+
+    private bool PersistSettings(string successMessage)
+    {
+        try
+        {
+            settingsStore.Save(settings);
+            ClearError();
+            StatusMessage = successMessage;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetError(L("SettingsSaveFailed"), ex);
+            return false;
+        }
+    }
+
+    private void SetError(string message, Exception exception)
+    {
+        ErrorMessage = F("ContextWithError", message, exception.Message);
+        StatusMessage = ErrorMessage;
+    }
+
+    private void ClearError()
+    {
+        ErrorMessage = "";
+    }
+
+    private static AudioCaptureDevice FindDevice(
+        IReadOnlyList<AudioCaptureDevice> devices,
+        string? deviceId)
+    {
+        return devices.FirstOrDefault(device =>
+                   StringComparer.Ordinal.Equals(device.Id, deviceId))
+               ?? devices[0];
+    }
+
+    private static AudioCaptureDevice DefaultDevice(AudioSignalChannel channel, string name)
+    {
+        return new AudioCaptureDevice
+        {
+            Id = "",
+            Name = name,
+            Channel = channel
+        };
+    }
+
+    private sealed record AudioDeviceQueryResult(
+        IReadOnlyList<AudioCaptureDevice> Microphones,
+        IReadOnlyList<AudioCaptureDevice> SystemOutputs,
+        AudioCaptureDevice SelectedMicrophone,
+        AudioCaptureDevice SelectedSystemOutput,
+        AudioDeviceReadiness MicrophoneReadiness,
+        Exception? ReadinessError,
+        bool SettingsChanged);
+
+    private void RelocalizeDefaultDevices()
+    {
+        var microphoneId = SelectedMicrophoneDevice?.Id;
+        var systemId = SelectedSystemDevice?.Id;
+        MicrophoneDevices = LocalizeDefaultDevices(
+            MicrophoneDevices,
+            AudioSignalChannel.Microphone,
+            L("DefaultMicrophone"));
+        SystemDevices = LocalizeDefaultDevices(
+            SystemDevices,
+            AudioSignalChannel.System,
+            L("DefaultSystemOutput"));
+
+        synchronizingAudioDevices = true;
+        try
+        {
+            SelectedMicrophoneDevice = FindDevice(MicrophoneDevices, microphoneId);
+            SelectedSystemDevice = FindDevice(SystemDevices, systemId);
+        }
+        finally
+        {
+            synchronizingAudioDevices = false;
+        }
+    }
+
+    private static IReadOnlyList<AudioCaptureDevice> LocalizeDefaultDevices(
+        IReadOnlyList<AudioCaptureDevice> devices,
+        AudioSignalChannel channel,
+        string defaultName)
+    {
+        return devices.Select(device => string.IsNullOrWhiteSpace(device.Id)
+            ? new AudioCaptureDevice
+            {
+                Id = "",
+                Name = defaultName,
+                Channel = channel,
+                WaveInDeviceNumber = device.WaveInDeviceNumber
+            }
+            : device).ToArray();
+    }
+
+    private static string DefaultRecordingsFolderPath()
+    {
+        var music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var root = string.IsNullOrWhiteSpace(music) ? home : music;
+        return Path.Combine(root, "WSR Recordings");
+    }
+
+    private static string L(string key) => LocalizationService.Current.Get(key);
+
+    private static string F(string key, params object?[] args) =>
+        LocalizationService.Current.Format(key, args);
+}

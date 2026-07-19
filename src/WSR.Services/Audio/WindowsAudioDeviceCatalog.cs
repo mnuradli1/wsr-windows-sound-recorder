@@ -1,5 +1,4 @@
 using NAudio.CoreAudioApi;
-using NAudio.Wave;
 
 namespace WSR.Services.Audio;
 
@@ -12,20 +11,19 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
             new()
             {
                 Id = "",
-                Name = "Default microphone",
+                Name = "",
                 Channel = AudioSignalChannel.Microphone
             }
         };
 
-        for (var index = 0; index < WaveInEvent.DeviceCount; index++)
+        using var enumerator = new MMDeviceEnumerator();
+        foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
         {
-            var capabilities = WaveInEvent.GetCapabilities(index);
             devices.Add(new AudioCaptureDevice
             {
-                Id = index.ToString(),
-                Name = capabilities.ProductName,
-                Channel = AudioSignalChannel.Microphone,
-                WaveInDeviceNumber = index
+                Id = device.ID,
+                Name = device.FriendlyName,
+                Channel = AudioSignalChannel.Microphone
             });
         }
 
@@ -39,7 +37,7 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
             new()
             {
                 Id = "",
-                Name = "Default system output",
+                Name = "",
                 Channel = AudioSignalChannel.System
             }
         };
@@ -56,5 +54,68 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
         }
 
         return devices;
+    }
+
+    public AudioDeviceReadiness GetMicrophoneReadiness(string? microphoneDeviceId)
+    {
+        return GetMicrophoneReadinessCore(microphoneDeviceId);
+    }
+
+    internal static AudioDeviceReadiness GetDefaultMicrophoneReadiness()
+    {
+        return GetMicrophoneReadinessCore(null);
+    }
+
+    internal static AudioDeviceReadiness GetMicrophoneReadinessCore(string? microphoneDeviceId)
+    {
+        try
+        {
+            // Numeric IDs were persisted by WSR versions that used WaveIn. Keep
+            // accepting them for a painless migration, but all newly enumerated
+            // devices use stable Core Audio endpoint IDs.
+            if (int.TryParse(microphoneDeviceId, out var legacyDeviceNumber))
+            {
+                return legacyDeviceNumber >= 0 && legacyDeviceNumber < NAudio.Wave.WaveInEvent.DeviceCount
+                    ? AudioDeviceReadiness.Ready
+                    : MicrophoneUnavailable();
+            }
+
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = string.IsNullOrWhiteSpace(microphoneDeviceId)
+                ? enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia)
+                : enumerator.GetDevice(microphoneDeviceId);
+            if (device.State != DeviceState.Active)
+            {
+                return MicrophoneUnavailable();
+            }
+
+            try
+            {
+                if (device.AudioEndpointVolume.Mute || device.AudioEndpointVolume.MasterVolumeLevelScalar <= 0.001f)
+                {
+                    return new AudioDeviceReadiness(
+                        false,
+                        "The selected microphone is muted in Windows. Unmute it in Settings > System > Sound > Input, then try again.");
+                }
+            }
+            catch
+            {
+                // Some audio drivers do not expose endpoint volume. An active
+                // endpoint is still worth trying rather than blocking capture.
+            }
+
+            return AudioDeviceReadiness.Ready;
+        }
+        catch
+        {
+            return MicrophoneUnavailable();
+        }
+    }
+
+    private static AudioDeviceReadiness MicrophoneUnavailable()
+    {
+        return new AudioDeviceReadiness(
+            false,
+            "The selected microphone is not available in Windows. Reconnect or enable it in Settings > System > Sound > Input, then select it again.");
     }
 }

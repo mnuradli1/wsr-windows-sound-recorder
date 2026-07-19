@@ -2,6 +2,8 @@ using NAudio.Wave;
 using WSR.Core.Models;
 using WSR.Core.Storage;
 using WSR.Services.AI;
+using WSR.Services.Audio;
+using WSR.Services.Recording;
 
 var options = Args.Parse(args);
 var root = Path.Combine(Path.GetTempPath(), $"wsr-e2e-{Guid.NewGuid():N}");
@@ -80,6 +82,66 @@ try
         Require(new FileInfo(path).Length > 0, $"{format} export is not empty");
     }
     Console.WriteLine("OK exports");
+
+    var recoveryStore = new RecordingSessionManifestStore(root);
+    var recoveryStartedAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+    var firstRecoverySegment = ".segment-e2e-recovery-1.wav";
+    var secondRecoverySegment = ".segment-e2e-recovery-2.wav";
+    CreateToneWave(Path.Combine(root, firstRecoverySegment), seconds: 0.12, frequency: 330);
+    CreateToneWave(Path.Combine(root, secondRecoverySegment), seconds: 0.18, frequency: 550);
+    var recoveryManifest = new RecordingSessionManifest
+    {
+        Id = Guid.NewGuid(),
+        Source = AudioSource.Microphone,
+        RequestedName = "WSR E2E Recovered",
+        StartedAt = recoveryStartedAt,
+        UpdatedAt = recoveryStartedAt.AddSeconds(0.30),
+        CompletedSegments =
+        [
+            new RecordingSessionSegment
+            {
+                FileName = firstRecoverySegment,
+                StartedAt = recoveryStartedAt,
+                EndedAt = recoveryStartedAt.AddSeconds(0.12)
+            },
+            new RecordingSessionSegment
+            {
+                FileName = secondRecoverySegment,
+                StartedAt = recoveryStartedAt.AddSeconds(0.12),
+                EndedAt = recoveryStartedAt.AddSeconds(0.30)
+            }
+        ]
+    };
+    recoveryStore.Save(recoveryManifest);
+    var recovery = await new RecordingRecoveryService(library, recoveryStore).RecoverPendingAsync();
+    var recovered = recovery.Items.Single(item => item.SessionId == recoveryManifest.Id).Recording;
+    Require(recovery.RecoveredCount == 1, "interrupted session recovery succeeds");
+    Require(recovered is not null && File.Exists(recovered.AudioPath), "recovered audio exists");
+    Require(recovered?.Metadata.RecoveredAt is not null, "recovered metadata is marked");
+    Require(recovered is not null && recovered.DurationSeconds is > 0.28 and < 0.33, "recovered duration matches segments");
+    Require(!recoveryStore.LoadAll().Any(item => item.Id == recoveryManifest.Id), "recovered manifest is removed");
+    Require(!File.Exists(Path.Combine(root, firstRecoverySegment)), "first recovered segment is cleaned");
+    Require(!File.Exists(Path.Combine(root, secondRecoverySegment)), "second recovered segment is cleaned");
+    Console.WriteLine("OK crash recovery");
+
+    var compressionInput = Path.Combine(root, ".e2e-compression-source.wav");
+    CreateToneWave(compressionInput, seconds: 2, frequency: 440);
+    string compressedPath;
+    using (var compressed = AudioUploadCompressor.Prepare(compressionInput, root, desiredBitRate: 96_000))
+    {
+        compressedPath = compressed.FilePath;
+        Require(compressed.WasCompressed, "WAV is compressed before upload");
+        Require(Path.GetExtension(compressedPath).Equals(".m4a", StringComparison.OrdinalIgnoreCase), "compressed upload uses M4A");
+        Require(File.Exists(compressedPath), "compressed M4A exists");
+        Require(compressed.UploadLength < compressed.OriginalLength, "compressed M4A is smaller than WAV");
+        var header = File.ReadAllBytes(compressedPath);
+        Require(
+            header.Length >= 8 && System.Text.Encoding.ASCII.GetString(header, 4, 4) == "ftyp",
+            "compressed M4A has MP4 container header");
+    }
+    Require(!File.Exists(compressedPath), "temporary compressed upload is cleaned");
+    Require(File.Exists(compressionInput), "source WAV is preserved after compression");
+    Console.WriteLine("OK upload compression");
 
     var jobStore = new TranscriptionJobStore(root);
     var job = TranscriptionJob.Queue(
@@ -160,13 +222,13 @@ finally
     }
 }
 
-static void CreateToneWave(string path)
+static void CreateToneWave(string path, double seconds = 2, double frequency = 440)
 {
     var format = new WaveFormat(16000, 16, 1);
     using var writer = new WaveFileWriter(path, format);
-    for (var sample = 0; sample < format.SampleRate * 2; sample++)
+    for (var sample = 0; sample < format.SampleRate * seconds; sample++)
     {
-        var value = (short)(Math.Sin(2 * Math.PI * 440 * sample / format.SampleRate) * short.MaxValue * 0.18);
+        var value = (short)(Math.Sin(2 * Math.PI * frequency * sample / format.SampleRate) * short.MaxValue * 0.18);
         writer.WriteByte((byte)(value & 0xff));
         writer.WriteByte((byte)((value >> 8) & 0xff));
     }

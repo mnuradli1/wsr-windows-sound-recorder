@@ -62,6 +62,56 @@ public sealed class AppSettings
     public double WindowHeight { get; set; } = 840;
     public bool RememberApiKeys { get; set; }
     public AppThemePreference ThemePreference { get; set; } = AppThemePreference.System;
+    public AppLanguagePreference LanguagePreference { get; set; } = AppLanguagePreference.System;
+    public bool CompressAudioBeforeUpload { get; set; } = true;
+    public bool AutoNameRecordings { get; set; } = true;
+    public bool EnableGlobalHotkey { get; set; } = true;
+    public bool MinimizeToTray { get; set; } = true;
+}
+
+[JsonConverter(typeof(AppLanguagePreferenceJsonConverter))]
+public enum AppLanguagePreference
+{
+    System,
+    English,
+    Indonesian
+}
+
+public static class AppLanguagePreferenceExtensions
+{
+    public static string ToWireValue(this AppLanguagePreference preference) => preference switch
+    {
+        AppLanguagePreference.System => "system",
+        AppLanguagePreference.English => "english",
+        AppLanguagePreference.Indonesian => "indonesian",
+        _ => throw new ArgumentOutOfRangeException(nameof(preference), preference, null)
+    };
+
+    public static AppLanguagePreference FromWireValue(string value) => value.ToLowerInvariant() switch
+    {
+        "system" => AppLanguagePreference.System,
+        "english" or "en" or "en-us" => AppLanguagePreference.English,
+        "indonesian" or "indonesia" or "id" or "id-id" => AppLanguagePreference.Indonesian,
+        _ => throw new JsonException($"Unknown language preference '{value}'.")
+    };
+}
+
+public sealed class AppLanguagePreferenceJsonConverter : JsonConverter<AppLanguagePreference>
+{
+    public override AppLanguagePreference Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.TokenType switch
+        {
+            JsonTokenType.String => AppLanguagePreferenceExtensions.FromWireValue(reader.GetString() ?? ""),
+            JsonTokenType.Number when reader.TryGetInt32(out var value) && Enum.IsDefined(typeof(AppLanguagePreference), value) => (AppLanguagePreference)value,
+            _ => throw new JsonException("Invalid language preference value.")
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, AppLanguagePreference value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToWireValue());
+    }
 }
 
 [JsonConverter(typeof(AppThemePreferenceJsonConverter))]
@@ -74,14 +124,6 @@ public enum AppThemePreference
 
 public static class AppThemePreferenceExtensions
 {
-    public static string ToDisplayName(this AppThemePreference preference) => preference switch
-    {
-        AppThemePreference.System => "System",
-        AppThemePreference.Light => "Light",
-        AppThemePreference.Dark => "Dark",
-        _ => preference.ToString()
-    };
-
     public static string ToWireValue(this AppThemePreference preference) => preference switch
     {
         AppThemePreference.System => "system",
@@ -127,20 +169,6 @@ public enum RecordingSortOption
     DurationShortest
 }
 
-public static class RecordingSortOptionExtensions
-{
-    public static string ToDisplayName(this RecordingSortOption option) => option switch
-    {
-        RecordingSortOption.NewestFirst => "Newest",
-        RecordingSortOption.OldestFirst => "Oldest",
-        RecordingSortOption.NameAscending => "Name A-Z",
-        RecordingSortOption.NameDescending => "Name Z-A",
-        RecordingSortOption.DurationLongest => "Longest",
-        RecordingSortOption.DurationShortest => "Shortest",
-        _ => option.ToString()
-    };
-}
-
 public enum TranscriptExportFormat
 {
     Markdown,
@@ -149,35 +177,12 @@ public enum TranscriptExportFormat
     Docx
 }
 
-public static class TranscriptExportFormatExtensions
-{
-    public static string ToDisplayName(this TranscriptExportFormat format) => format switch
-    {
-        TranscriptExportFormat.Markdown => "Markdown",
-        TranscriptExportFormat.Text => "Text",
-        TranscriptExportFormat.Srt => "SRT",
-        TranscriptExportFormat.Docx => "Word DOCX",
-        _ => format.ToString()
-    };
-}
-
-public sealed class TranscribeRequest
-{
-    public string AudioPath { get; set; } = "";
-    public AIProvider Provider { get; set; } = AIProvider.ElevenLabs;
-}
-
 public sealed class TranscribeResponse
 {
     public string Text { get; set; } = "";
     public AIProvider Provider { get; set; } = AIProvider.ElevenLabs;
     public string? LanguageCode { get; set; }
     public List<TranscriptSegment> Segments { get; set; } = [];
-}
-
-public sealed class SummarizeRequest
-{
-    public string Transcript { get; set; } = "";
 }
 
 public sealed class SummarizeResponse

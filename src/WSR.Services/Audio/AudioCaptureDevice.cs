@@ -15,10 +15,18 @@ public sealed class AudioCaptureOptions
 {
     public string? MicrophoneDeviceId { get; init; }
     public string? SystemDeviceId { get; init; }
+    public string? MicrophoneTrackPath { get; init; }
+    public string? SystemTrackPath { get; init; }
+}
+
+public sealed record AudioDeviceReadiness(bool CanRecord, string Message)
+{
+    public static AudioDeviceReadiness Ready { get; } = new(true, "Devices ready");
 }
 
 public interface IAudioDeviceCatalog
 {
     IReadOnlyList<AudioCaptureDevice> GetMicrophones();
     IReadOnlyList<AudioCaptureDevice> GetSystemOutputs();
+    AudioDeviceReadiness GetMicrophoneReadiness(string? microphoneDeviceId);
 }

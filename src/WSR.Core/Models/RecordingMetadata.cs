@@ -2,7 +2,19 @@ namespace WSR.Core.Models;
 
 public sealed class RecordingMetadata
 {
+    public const string CurrentSchema = "wsr.recording";
+    public const int MinimumSupportedSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
+
+    public string Schema { get; set; } = CurrentSchema;
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>
+    /// Immutable, application-owned base name used for every persisted recording
+    /// artifact. Older metadata does not contain this value and is migrated on the
+    /// next explicit write.
+    /// </summary>
+    public string? StorageKey { get; set; }
     public string DisplayName { get; set; } = "";
     public AudioSource Source { get; set; }
     public string AudioFileName { get; set; } = "";
@@ -23,6 +35,9 @@ public sealed class RecordingItem
     {
         Metadata = metadata;
         FolderPath = folderPath;
+        HasTranscript = File.Exists(TranscriptPath);
+        HasTranscriptSegments = File.Exists(TranscriptSegmentsPath);
+        HasSummary = File.Exists(SummaryPath);
     }
 
     public RecordingMetadata Metadata { get; }
@@ -32,11 +47,21 @@ public sealed class RecordingItem
     public AudioSource Source => Metadata.Source;
     public DateTimeOffset StartedAt => Metadata.StartedAt;
     public double DurationSeconds => Metadata.DurationSeconds;
+    public bool IsRecovered => Metadata.RecoveredAt.HasValue;
+    public bool IsImported => Metadata.ImportedAt.HasValue;
+    public bool HasTranscript { get; }
+    public bool HasTranscriptSegments { get; }
+    public bool HasSummary { get; }
+    public string? RecoveryNote => Metadata.RecoveryNote;
+
+    public string StorageKey => string.IsNullOrWhiteSpace(Metadata.StorageKey)
+        ? DisplayName
+        : Metadata.StorageKey;
+    public bool UsesImmutableStorage => !string.IsNullOrWhiteSpace(Metadata.StorageKey);
 
     public string AudioPath => Path.Combine(FolderPath, Metadata.AudioFileName);
-    public string MetadataPath => Path.Combine(FolderPath, $"{DisplayName}.json");
-    public string TranscriptPath => Path.Combine(FolderPath, $"{DisplayName}.transcript.txt");
-    public string TranscriptSegmentsPath => Path.Combine(FolderPath, $"{DisplayName}.transcript.segments.json");
-    public string SummaryPath => Path.Combine(FolderPath, $"{DisplayName}.summary.md");
+    public string MetadataPath => Path.Combine(FolderPath, $"{StorageKey}.json");
+    public string TranscriptPath => Path.Combine(FolderPath, $"{StorageKey}.transcript.txt");
+    public string TranscriptSegmentsPath => Path.Combine(FolderPath, $"{StorageKey}.transcript.segments.json");
+    public string SummaryPath => Path.Combine(FolderPath, $"{StorageKey}.summary.md");
 }
-

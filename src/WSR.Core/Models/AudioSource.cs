@@ -34,6 +34,9 @@ public static class AudioSourceExtensions
         "microphone" => AudioSource.Microphone,
         "system" => AudioSource.System,
         "micAndSystem" => AudioSource.MicAndSystem,
+        // ImportedAt is the durable marker. Normalize the legacy wire value
+        // emitted by a short-lived pre-v4 build to the neutral source.
+        "imported" => AudioSource.Microphone,
         _ => throw new JsonException($"Unknown audio source '{value}'.")
     };
 }
@@ -50,4 +53,3 @@ public sealed class AudioSourceJsonConverter : JsonConverter<AudioSource>
         writer.WriteStringValue(value.ToWireValue());
     }
 }
-
