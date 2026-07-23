@@ -1,26 +1,25 @@
 <Window x:Class="WSR.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WSR Windows Sound Recorder"
+        xmlns:loc="clr-namespace:WSR.Windows.Localization"
+        xmlns:ui="clr-namespace:WSR.Windows"
+        Title="{loc:Str AppTitle}"
         Width="1240"
         Height="800"
         MinWidth="960"
         MinHeight="640"
-        Background="{DynamicResource WindowBrush}">
+        Background="{DynamicResource WindowBrush}"
+        AllowDrop="True"
+        DragOver="MainWindow_DragOver"
+        Drop="MainWindow_Drop"
+        PreviewKeyDown="MainWindow_PreviewKeyDown">
     <Window.InputBindings>
         <KeyBinding Key="R" Modifiers="Control" Command="{Binding ToggleRecordingCommand}" />
+        <KeyBinding Key="T" Modifiers="Control" Command="{Binding TranscribeSelectedCommand}" />
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveTranscriptCommand}" />
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportTranscriptCommand}" />
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
     </Window.InputBindings>
-
-    <Window.Resources>
-        <CollectionViewSource x:Key="GroupedRecordings" Source="{Binding Recordings}">
-            <CollectionViewSource.GroupDescriptions>
-                <PropertyGroupDescription PropertyName="StartedAt" Converter="{StaticResource DateGroupConverter}" />
-            </CollectionViewSource.GroupDescriptions>
-        </CollectionViewSource>
-    </Window.Resources>
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="58"
@@ -65,11 +64,11 @@
                             Background="{DynamicResource RedBrush}"
                             Margin="0,0,10,0" />
                     <StackPanel>
-                        <TextBlock Text="WSR"
+                        <TextBlock Text="{loc:Str BrandShort}"
                                    FontSize="18"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="Windows Sound Recorder"
+                        <TextBlock Text="{loc:Str BrandSubtitle}"
                                    FontSize="13"
                                    Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
@@ -103,10 +102,12 @@
                                   Width="108"
                                   Margin="8,0,0,0"
                                   WindowChrome.IsHitTestVisibleInChrome="True"
-                                  ToolTip="Capture devices and AI key settings">
+                                  ToolTip="{loc:Str SettingsTooltip}"
+                                  AutomationProperties.Name="{loc:Str Settings}"
+                                  AutomationProperties.HelpText="{loc:Str SettingsTooltip}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE713;" />
-                            <TextBlock Style="{StaticResource ButtonLabel}" Text="Settings" Margin="7,0,0,0" />
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE713;" />
+                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Settings}" Margin="7,0,0,0" />
                         </StackPanel>
                     </ToggleButton>
                 </StackPanel>
@@ -117,11 +118,11 @@
                     <Button Style="{StaticResource CaptionButton}"
                             Content="&#xE921;"
                             Click="CaptionMinimize_Click"
-                            ToolTip="Minimize"
-                            AutomationProperties.Name="Minimize window" />
+                            ToolTip="{loc:Str Minimize}"
+                            AutomationProperties.Name="{loc:Str MinimizeWindow}" />
                     <Button Click="CaptionMaximize_Click"
-                            ToolTip="Maximize or restore"
-                            AutomationProperties.Name="Maximize or restore window">
+                            ToolTip="{loc:Str MaximizeRestore}"
+                            AutomationProperties.Name="{loc:Str MaximizeRestoreWindow}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
                                 <Setter Property="Content" Value="&#xE922;" />
@@ -136,8 +137,8 @@
                     <Button Style="{StaticResource CaptionCloseButton}"
                             Content="&#xE8BB;"
                             Click="CaptionClose_Click"
-                            ToolTip="Close"
-                            AutomationProperties.Name="Close window" />
+                            ToolTip="{loc:Str Close}"
+                            AutomationProperties.Name="{loc:Str CloseWindow}" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -181,14 +182,14 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Source"
+                                <TextBlock Text="{loc:Str Source}"
                                            Style="{StaticResource SectionLabel}"
                                            Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding Sources}"
-                                          SelectedItem="{Binding SelectedSource}"
+                                <ComboBox ItemsSource="{Binding Settings.Sources}"
+                                          SelectedItem="{Binding Settings.SelectedSource}"
                                           IsEnabled="{Binding CanSelectRecordings}"
                                           Height="36"
-                                          AutomationProperties.Name="Recording source">
+                                          AutomationProperties.Name="{loc:Str RecordingSource}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
@@ -200,7 +201,7 @@
                             <StackPanel Grid.Column="1"
                                         VerticalAlignment="Center"
                                         Margin="20,0">
-                                <TextBlock Text="{Binding DeviceStatusText}"
+                                <TextBlock Text="{Binding Settings.DeviceStatusText}"
                                            FontSize="13"
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            TextTrimming="CharacterEllipsis" />
@@ -218,10 +219,10 @@
                                     BorderBrush="{Binding RecordingButtonBrush}"
                                     Height="48"
                                     VerticalAlignment="Center"
-                                    ToolTip="Start recording (Ctrl+R)"
-                                    AutomationProperties.Name="Start recording">
+                                    ToolTip="{loc:Str StartRecordingShortcut}"
+                                    AutomationProperties.Name="{loc:Str StartRecording}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE7C8;" />
+                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE7C8;" />
                                     <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding RecordingButtonText}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
@@ -238,21 +239,21 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="CaptureSourceColumn" Width="240" />
                             <ColumnDefinition x:Name="CaptureMetersColumn" Width="*" />
-                            <ColumnDefinition x:Name="CaptureTimerColumn" Width="160" />
+                            <ColumnDefinition x:Name="CaptureTimerColumn" Width="224" />
                             <ColumnDefinition x:Name="CaptureControlsColumn" Width="150" />
                             <ColumnDefinition x:Name="CaptureStatusColumn" Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel x:Name="CaptureSourcePanel"
                                     VerticalAlignment="Top">
-                            <TextBlock Text="Source"
+                            <TextBlock Text="{loc:Str Source}"
                                        Style="{StaticResource SectionLabel}"
                                        Margin="0,0,0,6" />
-                            <ComboBox ItemsSource="{Binding Sources}"
-                                      SelectedItem="{Binding SelectedSource}"
+                            <ComboBox ItemsSource="{Binding Settings.Sources}"
+                                      SelectedItem="{Binding Settings.SelectedSource}"
                                       IsEnabled="{Binding CanSelectRecordings}"
                                       Height="36"
-                                      AutomationProperties.Name="Recording source">
+                                      AutomationProperties.Name="{loc:Str RecordingSource}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
@@ -271,7 +272,7 @@
                               VerticalAlignment="Top"
                               MaxWidth="560"
                               HorizontalAlignment="Stretch"
-                              Opacity="{Binding MeterOpacity}"
+                              Opacity="{Binding Recording.MeterOpacity}"
                               Margin="20,0,0,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -283,37 +284,37 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="Mic"
+                            <TextBlock Text="{loc:Str MicrophoneShort}"
                                        Style="{StaticResource SectionLabel}" />
                             <TextBlock Grid.Column="1"
-                                       Text="System"
+                                       Text="{loc:Str SystemShort}"
                                        Style="{StaticResource SectionLabel}" />
                             <ProgressBar Grid.Row="1"
                                          Style="{StaticResource LevelMeterProgressBar}"
-                                         Foreground="{Binding MicrophoneLevel, Converter={StaticResource LevelMeterBrushConverter}}"
+                                         Foreground="{Binding Recording.MicrophoneLevel, Converter={StaticResource LevelMeterBrushConverter}}"
                                          Height="10"
                                          Maximum="1"
-                                         Value="{Binding MicrophoneLevel}"
+                                         Value="{Binding Recording.MicrophoneLevel}"
                                          Margin="0,7,10,0"
-                                         AutomationProperties.Name="Microphone level" />
+                                         AutomationProperties.Name="{loc:Str MicrophoneLevel}" />
                             <ProgressBar Grid.Row="1"
                                          Grid.Column="1"
                                          Style="{StaticResource LevelMeterProgressBar}"
-                                         Foreground="{Binding SystemLevel, Converter={StaticResource LevelMeterBrushConverter}}"
+                                         Foreground="{Binding Recording.SystemLevel, Converter={StaticResource LevelMeterBrushConverter}}"
                                          Height="10"
                                          Maximum="1"
-                                         Value="{Binding SystemLevel}"
+                                         Value="{Binding Recording.SystemLevel}"
                                          Margin="0,7,0,0"
-                                         AutomationProperties.Name="System audio level" />
+                                         AutomationProperties.Name="{loc:Str SystemAudioLevel}" />
                             <TextBlock Grid.Row="2"
-                                       Text="{Binding MicrophoneStatus}"
+                                       Text="{Binding Recording.MicrophoneStatus}"
                                        FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="0,5,10,0"
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Row="2"
                                        Grid.Column="1"
-                                       Text="{Binding SystemStatus}"
+                                       Text="{Binding Recording.SystemStatus}"
                                        FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="0,5,0,0"
@@ -325,15 +326,24 @@
                                     VerticalAlignment="Top"
                                     HorizontalAlignment="Center"
                                     Margin="16,0,0,0">
-                            <TextBlock Text="Elapsed"
+                            <TextBlock Text="{loc:Str Elapsed}"
                                        Style="{StaticResource SectionLabel}"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ElapsedText}"
-                                       FontSize="40"
-                                       FontWeight="SemiBold"
-                                       FontFamily="Cascadia Mono, Consolas"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       AutomationProperties.Name="Recording timer" />
+                            <Viewbox x:Name="CaptureTimerViewbox"
+                                     MaxWidth="208"
+                                     HorizontalAlignment="Center"
+                                     Stretch="Uniform"
+                                     StretchDirection="DownOnly">
+                                <TextBlock x:Name="CaptureTimerText"
+                                           Text="{Binding Recording.ElapsedText}"
+                                           FontSize="40"
+                                           FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="NoWrap"
+                                           AutomationProperties.Name="{loc:Str RecordingTimer}" />
+                            </Viewbox>
                         </StackPanel>
 
                         <Grid x:Name="CaptureControlsPanel"
@@ -349,10 +359,10 @@
                                     Background="{Binding RecordingButtonBrush}"
                                     BorderBrush="{Binding RecordingButtonBrush}"
                                     Height="48"
-                                    ToolTip="Start or stop recording (Ctrl+R)"
-                                    AutomationProperties.Name="Record or stop recording">
+                                    ToolTip="{loc:Str StartStopRecordingShortcut}"
+                                    AutomationProperties.Name="{loc:Str RecordStopRecording}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE71A;" />
+                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE71A;" />
                                     <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding RecordingButtonText}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
@@ -361,9 +371,9 @@
                                     IsEnabled="{Binding CanPauseRecording}"
                                     Height="36"
                                     Margin="0,8,0,0"
-                                    AutomationProperties.Name="Pause or resume recording">
+                                    AutomationProperties.Name="{loc:Str PauseResumeRecording}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock>
+                                    <ui:DecorativeTextBlock>
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource IconGlyph}">
                                                 <Setter Property="Text" Value="&#xE769;" />
@@ -374,7 +384,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
-                                    </TextBlock>
+                                    </ui:DecorativeTextBlock>
                                     <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding PauseButtonText}" Margin="7,0,0,0" />
                                 </StackPanel>
                             </Button>
@@ -400,15 +410,19 @@
                                    StaysOpen="False"
                                    AllowsTransparency="True"
                                    Opened="SettingsPopup_Opened"
+                                   Closed="SettingsPopup_Closed"
                                    PopupAnimation="Fade">
-                                <Border x:Name="SettingsFlyoutPanel"
+                                <ui:AccessibleGroupBorder x:Name="SettingsFlyoutPanel"
                                         Width="376"
                                         Background="{DynamicResource ElevatedSurfaceBrush}"
                                         BorderBrush="{DynamicResource BorderBrushMuted}"
                                         BorderThickness="1"
                                         CornerRadius="8"
                                         Padding="14"
-                                        Margin="0,8,0,0">
+                                        Margin="0,8,0,0"
+                                        PreviewKeyDown="SettingsFlyoutPanel_PreviewKeyDown"
+                                        KeyboardNavigation.TabNavigation="Cycle"
+                                        AutomationProperties.Name="{loc:Str Settings}">
                                     <Border.Effect>
                                         <DropShadowEffect BlurRadius="18"
                                                           ShadowDepth="4"
@@ -425,7 +439,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
-                                                    <TextBlock Text="Settings"
+                                                    <TextBlock Text="{loc:Str Settings}"
                                                                Style="{StaticResource PanelTitle}" />
                                                     <TextBlock Text="{Binding PrivacyBoundaryText}"
                                                                FontSize="13"
@@ -451,20 +465,21 @@
                                                         <ColumnDefinition Width="220" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel>
-                                                        <TextBlock Text="Appearance"
+                                                        <TextBlock Text="{loc:Str Appearance}"
                                                                    Style="{StaticResource SectionLabel}" />
-                                                        <TextBlock Text="Larger text with Light, Dark, or Windows System theme."
+                                                        <TextBlock Text="{loc:Str AppearanceHelp}"
                                                                    FontSize="13"
                                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                                    TextWrapping="Wrap"
                                                                    Margin="0,6,12,0" />
                                                     </StackPanel>
-                                                    <ComboBox Grid.Column="1"
-                                                              ItemsSource="{Binding ThemeOptions}"
-                                                              SelectedItem="{Binding SelectedTheme}"
+                                                    <ComboBox x:Name="ThemePreferenceBox"
+                                                              Grid.Column="1"
+                                                              ItemsSource="{Binding Settings.ThemeOptions}"
+                                                              SelectedItem="{Binding Settings.SelectedTheme}"
                                                               Height="36"
                                                               VerticalAlignment="Top"
-                                                              AutomationProperties.Name="Theme preference">
+                                                              AutomationProperties.Name="{loc:Str ThemePreference}">
                                                         <ComboBox.ItemTemplate>
                                                             <DataTemplate>
                                                                 <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
@@ -474,12 +489,39 @@
                                                 </Grid>
                                             </StackPanel>
 
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="220" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{loc:Str Language}"
+                                                               Style="{StaticResource SectionLabel}" />
+                                                    <TextBlock Text="{loc:Str LanguageHelp}"
+                                                               FontSize="13"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,6,12,0" />
+                                                </StackPanel>
+                                                <ComboBox x:Name="LanguagePreferenceBox"
+                                                          Grid.Column="1"
+                                                          Height="36"
+                                                          VerticalAlignment="Top"
+                                                          SelectedValuePath="Tag"
+                                                          SelectionChanged="LanguagePreferenceBox_SelectionChanged"
+                                                          AutomationProperties.Name="{loc:Str LanguagePreference}">
+                                                    <ComboBoxItem Tag="System" Content="{loc:Str LanguageSystem}" />
+                                                    <ComboBoxItem Tag="English" Content="{loc:Str LanguageEnglish}" />
+                                                    <ComboBoxItem Tag="Indonesian" Content="{loc:Str LanguageIndonesian}" />
+                                                </ComboBox>
+                                            </Grid>
+
                                             <Border Height="1"
                                                     Background="{DynamicResource BorderBrushMuted}"
                                                     Margin="0,16,0,0" />
 
                                             <StackPanel Margin="0,16,0,0">
-                                                <TextBlock Text="Devices"
+                                                <TextBlock Text="{loc:Str Devices}"
                                                            Style="{StaticResource SectionLabel}" />
                                                 <Grid Margin="0,8,0,0">
                                                     <Grid.ColumnDefinitions>
@@ -487,30 +529,30 @@
                                                         <ColumnDefinition Width="*" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Margin="0,0,8,0">
-                                                        <TextBlock Text="Microphone"
+                                                        <TextBlock Text="{loc:Str Microphone}"
                                                                    Style="{StaticResource SectionLabel}"
                                                                    Margin="0,0,0,5" />
-                                                        <ComboBox ItemsSource="{Binding MicrophoneDevices}"
-                                                                  SelectedItem="{Binding SelectedMicrophoneDevice}"
+                                                        <ComboBox ItemsSource="{Binding Settings.MicrophoneDevices}"
+                                                                  SelectedItem="{Binding Settings.SelectedMicrophoneDevice}"
                                                                   DisplayMemberPath="DisplayName"
                                                                   IsEnabled="{Binding CanSelectRecordings}"
                                                                   Height="36"
-                                                                  AutomationProperties.Name="Microphone device" />
+                                                                  AutomationProperties.Name="{loc:Str MicrophoneDevice}" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1"
                                                                 Margin="8,0,0,0">
-                                                        <TextBlock Text="System output"
+                                                        <TextBlock Text="{loc:Str SystemOutput}"
                                                                    Style="{StaticResource SectionLabel}"
                                                                    Margin="0,0,0,5" />
-                                                        <ComboBox ItemsSource="{Binding SystemDevices}"
-                                                                  SelectedItem="{Binding SelectedSystemDevice}"
+                                                        <ComboBox ItemsSource="{Binding Settings.SystemDevices}"
+                                                                  SelectedItem="{Binding Settings.SelectedSystemDevice}"
                                                                   DisplayMemberPath="DisplayName"
                                                                   IsEnabled="{Binding CanSelectRecordings}"
                                                                   Height="36"
-                                                                  AutomationProperties.Name="System output device" />
+                                                                  AutomationProperties.Name="{loc:Str SystemOutputDevice}" />
                                                     </StackPanel>
                                                 </Grid>
-                                                <TextBlock Text="{Binding DeviceStatusText}"
+                                                <TextBlock Text="{Binding Settings.DeviceStatusText}"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource TextMutedBrush}"
                                                            Margin="0,7,0,0"
@@ -527,7 +569,7 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Storage"
+                                                    <TextBlock Text="{loc:Str Storage}"
                                                                Style="{StaticResource SectionLabel}" />
                                                     <Border Grid.Column="1"
                                                             Style="{StaticResource PillBorder}"
@@ -545,22 +587,23 @@
                                                         CornerRadius="7"
                                                         Padding="10,7"
                                                         Margin="0,8,0,0">
-                                                    <TextBlock Text="{Binding FolderPath}"
+                                                    <TextBlock Text="{Binding Settings.RecordingsFolderPath}"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                                FontSize="13"
                                                                TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding FolderPath}" />
+                                                               ToolTip="{Binding Settings.RecordingsFolderPath}" />
                                                 </Border>
                                                 <WrapPanel HorizontalAlignment="Right"
                                                            Margin="0,10,0,0">
-                                                    <Button Content="Open"
+                                                    <Button Content="{loc:Str Open}"
                                                             Command="{Binding OpenFolderCommand}"
                                                             Style="{StaticResource QuietButton}"
                                                             Height="36"
                                                             Margin="0,0,8,0" />
-                                                    <Button Content="Change"
-                                                            Command="{Binding ChooseRecordingsFolderCommand}"
-                                                            IsEnabled="{Binding CanSelectRecordings}"
+                                                    <Button x:Name="RecordingsFolderChangeButton"
+                                                            Content="{loc:Str Change}"
+                                                            Command="{Binding Settings.RequestRecordingsFolderChangeCommand}"
+                                                            IsEnabled="{Binding CanChangeLibraryFolder}"
                                                             Height="36" />
                                                 </WrapPanel>
                                             </StackPanel>
@@ -575,19 +618,19 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding AiSettingsTitle}"
+                                                    <TextBlock Text="{Binding Settings.AiSettingsTitle}"
                                                                Style="{StaticResource SectionLabel}" />
                                                     <Border Grid.Column="1"
                                                             Style="{StaticResource PillBorder}"
                                                             Background="{Binding AiReadinessBackgroundBrush}"
                                                             BorderBrush="{Binding AiReadinessBorderBrush}"
                                                             Padding="8,3">
-                                                        <TextBlock Text="{Binding ApiKeyStatus}"
+                                                        <TextBlock Text="{Binding Settings.ApiKeyStatus}"
                                                                    FontSize="13"
                                                                    Foreground="{Binding AiReadinessForegroundBrush}" />
                                                     </Border>
                                                 </Grid>
-                                                <TextBlock Text="{Binding AiSettingsHelpText}"
+                                                <TextBlock Text="{Binding Settings.AiSettingsHelpText}"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource TextMutedBrush}"
                                                            TextWrapping="Wrap"
@@ -600,29 +643,29 @@
                                                     <PasswordBox x:Name="ProviderKeyBox"
                                                                  Height="36"
                                                                  PasswordChanged="ProviderKeyBox_PasswordChanged"
-                                                                 ToolTip="Provider key. Stored in Windows Credential Manager only when Remember is checked."
-                                                                 AutomationProperties.Name="Provider key" />
+                                                                 ToolTip="{loc:Str ProviderKeyTooltip}"
+                                                                 AutomationProperties.Name="{loc:Str ProviderKey}" />
                                                     <Button Grid.Column="1"
-                                                            Content="Use Key"
-                                                            Command="{Binding ApplySessionKeyCommand}"
+                                                            Content="{loc:Str UseKey}"
+                                                            Command="{Binding Settings.ApplySessionKeyCommand}"
                                                             Click="ProviderKeyUseButton_Click"
                                                             Height="36"
                                                             Margin="8,0,0,0" />
                                                 </Grid>
                                             </StackPanel>
 
-                                            <Expander Header="Advanced"
+                                            <Expander Header="{loc:Str Advanced}"
                                                       Margin="0,16,0,0"
                                                       IsExpanded="False">
                                                 <StackPanel Margin="0,10,0,0">
                                                     <StackPanel>
-                                                        <TextBlock Text="AI provider"
+                                                        <TextBlock Text="{loc:Str AIProvider}"
                                                                    Style="{StaticResource SectionLabel}"
                                                                    Margin="0,0,0,5" />
-                                                        <ComboBox ItemsSource="{Binding Providers}"
-                                                                  SelectedItem="{Binding SelectedProvider}"
+                                                        <ComboBox ItemsSource="{Binding Settings.Providers}"
+                                                                  SelectedItem="{Binding Settings.SelectedProvider}"
                                                                   Height="36"
-                                                                  AutomationProperties.Name="AI provider">
+                                                                  AutomationProperties.Name="{loc:Str AIProvider}">
                                                             <ComboBox.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
@@ -636,30 +679,72 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <CheckBox Content="Silence detection"
-                                                                  IsChecked="{Binding EnableSilenceDetection}" />
+                                                        <CheckBox Content="{loc:Str SilenceDetection}"
+                                                                  IsChecked="{Binding Settings.EnableSilenceDetection}" />
                                                         <TextBlock Grid.Column="1"
-                                                                   Text="{Binding SilenceStatusText}"
+                                                                   Text="{Binding Recording.SilenceStatusText}"
                                                                    FontSize="13"
                                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                                    VerticalAlignment="Center" />
                                                     </Grid>
 
+                                                    <StackPanel Margin="0,12,0,0">
+                                                        <CheckBox Content="{loc:Str CompressAudioBeforeUpload}"
+                                                                  IsChecked="{Binding Settings.CompressAudioBeforeUpload}" />
+                                                        <CheckBox Content="{loc:Str AutoNameRecordings}"
+                                                                  IsChecked="{Binding Settings.AutoNameRecordings}"
+                                                                  Margin="0,8,0,0" />
+                                                        <CheckBox Content="{loc:Str EnableGlobalHotkey}"
+                                                                  IsChecked="{Binding Settings.EnableGlobalHotkey}"
+                                                                  Margin="0,8,0,0" />
+                                                        <CheckBox Content="{loc:Str MinimizeToTray}"
+                                                                  IsChecked="{Binding Settings.MinimizeToTray}"
+                                                                  Margin="0,8,0,0" />
+                                                    </StackPanel>
+
                                                     <WrapPanel Margin="0,12,0,0"
                                                                HorizontalAlignment="Right">
-                                                        <CheckBox Content="Remember key"
-                                                                  IsChecked="{Binding RememberApiKeys}"
+                                                        <CheckBox Content="{loc:Str RememberKey}"
+                                                                  IsChecked="{Binding Settings.RememberApiKeys}"
                                                                   Margin="0,0,10,0" />
-                                                        <Button Content="Forget key"
-                                                                Command="{Binding ForgetSelectedProviderKeyCommand}"
+                                                        <Button Content="{loc:Str ForgetKey}"
+                                                                Command="{Binding Settings.ForgetSelectedProviderKeyCommand}"
                                                                 Style="{StaticResource QuietButton}"
                                                                 Height="36" />
+                                                    </WrapPanel>
+
+                                                    <Separator Margin="0,16,0,12" />
+                                                    <TextBlock Text="{loc:Str About}"
+                                                               Style="{StaticResource SectionLabel}" />
+                                                    <TextBlock Text="{Binding Settings.ProductVersion}"
+                                                               Margin="0,4,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <WrapPanel Margin="0,10,0,0">
+                                                        <Button Content="{loc:Str Repository}"
+                                                                Command="{Binding Settings.OpenRepositoryCommand}"
+                                                                Style="{StaticResource QuietButton}"
+                                                                Height="36" />
+                                                        <Button Content="{loc:Str Support}"
+                                                                Command="{Binding Settings.OpenSupportCommand}"
+                                                                Style="{StaticResource QuietButton}"
+                                                                Height="36"
+                                                                Margin="8,0,0,0" />
+                                                        <Button Content="{loc:Str Privacy}"
+                                                                Command="{Binding Settings.OpenPrivacyCommand}"
+                                                                Style="{StaticResource QuietButton}"
+                                                                Height="36"
+                                                                Margin="8,0,0,0" />
+                                                        <Button Content="{loc:Str CheckForUpdates}"
+                                                                Command="{Binding Settings.CheckForUpdatesCommand}"
+                                                                Style="{StaticResource QuietButton}"
+                                                                Height="36"
+                                                                Margin="8,8,0,0" />
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Expander>
                                         </StackPanel>
                                     </ScrollViewer>
-                                </Border>
+                                </ui:AccessibleGroupBorder>
                             </Popup>
                         </StackPanel>
 
@@ -671,10 +756,9 @@
                                 CornerRadius="8"
                                 Padding="10,6"
                                 Margin="0,14,0,0"
-                                Opacity="{Binding MeterOpacity}">
-                            <ItemsControl ItemsSource="{Binding LiveWaveformPeaks}"
-                                          Height="34"
-                                          AutomationProperties.Name="Live recording waveform">
+                                Opacity="{Binding Recording.MeterOpacity}">
+                            <ui:DecorativeItemsControl ItemsSource="{Binding Recording.LiveWaveformPeaks}"
+                                                       Height="34">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <UniformGrid Rows="1" />
@@ -690,7 +774,7 @@
                                                 MinWidth="2" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            </ui:DecorativeItemsControl>
                         </Border>
                         </Grid>
                     </Grid>
@@ -703,8 +787,12 @@
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrushMuted}"
                 BorderThickness="0,0,0,1"
-                Visibility="{Binding ShowQueueBanner, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Grid Margin="24,8">
+                Visibility="{Binding Queue.ShowQueueBanner, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Expander IsExpanded="{Binding Queue.IsQueueDetailsOpen}"
+                      HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="{loc:Str QueueDetails}">
+                <Expander.Header>
+            <Grid Margin="12,8,24,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -716,55 +804,170 @@
                         Background="{DynamicResource AccentSoftBrush}"
                         BorderBrush="{DynamicResource AccentBorderBrush}"
                         VerticalAlignment="Center"
-                        Visibility="{Binding IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Text="AI"
+                        Visibility="{Binding Queue.IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="{loc:Str AI}"
                                FontSize="13"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource AccentTextBrush}" />
                 </Border>
-                <Border Style="{StaticResource PillBorder}"
-                        Background="{DynamicResource RedSoftBrush}"
+                <Border Background="{DynamicResource RedSoftBrush}"
                         BorderBrush="{DynamicResource RedBorderBrush}"
-                        VerticalAlignment="Center"
-                        Visibility="{Binding IsQueueRunning, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                    <TextBlock Text="Failed"
+                        VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource PillBorder}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Queue.HasFailedJobs}" Value="True" />
+                                        <Condition Binding="{Binding Queue.IsQueueRunning}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{loc:Str Failed}"
                                FontSize="13"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource RedTextBrush}" />
                 </Border>
+                <Border Background="{DynamicResource WarningSoftBrush}"
+                        BorderBrush="{DynamicResource WarningBorderBrush}"
+                        VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource PillBorder}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Queue.HasPendingJobs}" Value="True" />
+                                        <Condition Binding="{Binding Queue.HasFailedJobs}" Value="False" />
+                                        <Condition Binding="{Binding Queue.IsQueueRunning}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{loc:Str StatusQueued}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource WarningTextBrush}" />
+                </Border>
 
                 <TextBlock Grid.Column="1"
-                           Text="{Binding QueueStatusText}"
+                           Text="{Binding Queue.QueueStatusText}"
                            FontSize="13"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            VerticalAlignment="Center"
                            Margin="12,0,0,0"
                            TextTrimming="CharacterEllipsis"
-                           AutomationProperties.Name="Transcription queue status" />
+                           AutomationProperties.Name="{loc:Str TranscriptionQueueStatus}" />
 
                 <ProgressBar Grid.Column="2"
-                             Value="{Binding AiProgress, Mode=OneWay}"
+                             Value="{Binding Queue.AiProgress, Mode=OneWay}"
                              Maximum="1"
                              Height="8"
                              VerticalAlignment="Center"
                              Margin="12,0,0,0"
-                             Visibility="{Binding IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
-                             AutomationProperties.Name="Transcription progress" />
+                             Visibility="{Binding Queue.IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                             AutomationProperties.Name="{loc:Str TranscriptionProgress}" />
 
-                <Button Grid.Column="3"
-                        Command="{Binding RetryJobCommand}"
-                        Height="30"
-                        MinHeight="30"
-                        Padding="10,3"
-                        Margin="12,0,0,0"
-                        Visibility="{Binding HasFailedJobs, Converter={StaticResource BooleanToVisibilityConverter}}"
-                        AutomationProperties.Name="Retry failed transcription">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE72C;" />
-                        <TextBlock Style="{StaticResource ButtonLabel}" Text="Retry Failed" Margin="7,0,0,0" />
-                    </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button Command="{Binding Queue.CancelJobCommand}"
+                            CommandParameter="{Binding Queue.SelectedJob}"
+                            Height="30"
+                            MinHeight="30"
+                            Padding="10,3"
+                            Visibility="{Binding Queue.HasCancelableJob, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.Name="{loc:Str CancelTranscription}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE711;" />
+                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Cancel}" Margin="7,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding Queue.RetryJobCommand}"
+                            CommandParameter="{Binding Queue.SelectedJob}"
+                            Height="30"
+                            MinHeight="30"
+                            Padding="10,3"
+                            Margin="8,0,0,0"
+                            Visibility="{Binding Queue.HasFailedJobs, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.Name="{loc:Str RetryFailedTranscription}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE72C;" />
+                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str RetryFailed}" Margin="7,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </Grid>
+                </Expander.Header>
+                <ListBox ItemsSource="{Binding Queue.AllJobs}"
+                         SelectedItem="{Binding Queue.SelectedJob, Mode=TwoWay}"
+                         MaxHeight="220"
+                         Margin="24,0,24,10"
+                         Padding="0,8,0,2"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         AutomationProperties.Name="{loc:Str QueueDetails}">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushMuted}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding RecordingName}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal"
+                                                    Margin="0,3,0,0">
+                                            <TextBlock Text="{Binding Status, Converter={StaticResource TranscriptionJobStatusDisplayConverter}}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text=" · "
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding Provider}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ErrorMessage}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource RedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding UpdatedAt, Converter={StaticResource DateTimeDisplayConverter}}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Margin="12,0,0,0" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Expander>
         </Border>
 
         <Grid x:Name="MainContentGrid"
@@ -785,7 +988,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Library"
+                            <TextBlock Text="{loc:Str Library}"
                                        Style="{StaticResource PanelTitle}" />
                             <TextBlock Text="{Binding RecordingCountText}"
                                        FontSize="13"
@@ -798,19 +1001,22 @@
                                 Width="38"
                                 Height="36"
                                 Padding="0"
-                                ToolTip="More library actions"
+                                ToolTip="{loc:Str MoreLibraryActions}"
                                 Click="LibraryMoreButton_Click"
-                                AutomationProperties.Name="More library actions">
+                                AutomationProperties.Name="{loc:Str MoreLibraryActions}">
                             <Button.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                    <MenuItem Header="_Refresh"
+                                    <MenuItem Header="{loc:Str RefreshMenu}"
                                               InputGestureText="F5"
                                               Command="{Binding RefreshCommand}" />
-                                    <MenuItem Header="_Open recordings folder"
+                                    <MenuItem Header="{loc:Str OpenRecordingsFolderMenu}"
                                               Command="{Binding OpenFolderCommand}" />
+                                    <Separator />
+                                    <MenuItem Header="{loc:Str ImportAudioMenu}"
+                                              Command="{Binding ImportAudioCommand}" />
                                 </ContextMenu>
                             </Button.ContextMenu>
-                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
                         </Button>
                     </Grid>
 
@@ -822,19 +1028,21 @@
                         </Grid.ColumnDefinitions>
                         <Grid>
                             <TextBox x:Name="LibrarySearchBox"
-                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Text="{Binding Library.SearchText, UpdateSourceTrigger=PropertyChanged}"
                                      Height="36"
                                      Padding="32,7,10,7"
-                                     ToolTip="Search recordings"
-                                     AutomationProperties.Name="Search recordings" />
-                            <TextBlock Text="&#xE721;"
+                                     PreviewKeyDown="LibrarySearchBox_PreviewKeyDown"
+                                     ToolTip="{loc:Str SearchRecordingsShortcut}"
+                                     AutomationProperties.Name="{loc:Str SearchRecordings}"
+                                     AutomationProperties.HelpText="{loc:Str SearchRecordingsShortcut}" />
+                            <ui:DecorativeTextBlock Text="&#xE721;"
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="14"
                                        Foreground="{DynamicResource TextMutedBrush}"
-                                       Margin="11,0,0,0"
-                                       VerticalAlignment="Center"
-                                       IsHitTestVisible="False" />
-                            <TextBlock Text="Search recordings"
+                                        Margin="11,0,0,0"
+                                        VerticalAlignment="Center"
+                                        IsHitTestVisible="False" />
+                            <TextBlock Text="{loc:Str SearchRecordings}"
                                        FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="33,0,0,0"
@@ -853,11 +1061,11 @@
                             </TextBlock>
                         </Grid>
                         <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding SortOptions}"
-                                  SelectedItem="{Binding SelectedSort}"
+                                  ItemsSource="{Binding Library.SortOptions}"
+                                  SelectedItem="{Binding Library.SelectedSort}"
                                   Height="36"
                                   Margin="8,0,0,0"
-                                  AutomationProperties.Name="Sort recordings">
+                                  AutomationProperties.Name="{loc:Str SortRecordings}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}"
@@ -868,23 +1076,44 @@
                     </Grid>
 
                     <Grid>
-                        <ListBox ItemsSource="{Binding Source={StaticResource GroupedRecordings}}"
-                                 SelectedItem="{Binding SelectedRecording}"
-                                 IsEnabled="{Binding CanSelectRecordings}"
+                        <ListBox x:Name="LibraryList"
+                                 ItemsSource="{Binding Library.Recordings}"
+                                 SelectedItem="{Binding Library.SelectedRecording, Mode=TwoWay}"
+                                  SelectionMode="Single"
+                                  SelectionChanged="LibraryList_SelectionChanged"
+                                  PreviewKeyDown="LibraryList_PreviewKeyDown"
                                  BorderThickness="0"
                                  Background="Transparent"
                                  Padding="0,0,10,0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 ToolTip="Right-click a recording, or use Shift+F10, for file actions."
-                                 AutomationProperties.Name="Recording history">
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.CanContentScroll="True"
+                                 ScrollViewer.IsDeferredScrollingEnabled="False"
+                                 ScrollViewer.PanningMode="VerticalFirst"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel"
+                                  VirtualizingPanel.CacheLength="1"
+                                  VirtualizingPanel.CacheLengthUnit="Page"
+                                  ToolTip="{loc:Str RecordingHistoryHelp}"
+                                  AutomationProperties.Name="{loc:Str RecordingHistory}"
+                                  AutomationProperties.HelpText="{loc:Str RecordingHistoryHelp}">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
                             <ListBox.Template>
-                                <!-- The stock Aero2 template hard-codes a white background when the list
-                                     is disabled (recording locks it), which glares in the dark theme. -->
+                                <!-- Keep the dark surface stable if an ancestor disables the list. -->
                                 <ControlTemplate TargetType="ListBox">
                                     <ScrollViewer x:Name="LibraryScroll"
                                                   Focusable="False"
                                                   Padding="{TemplateBinding Padding}"
-                                                  HorizontalScrollBarVisibility="Disabled">
+                                                  HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                                  CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                                                  IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                                                  PanningMode="{TemplateBinding ScrollViewer.PanningMode}">
                                         <ItemsPresenter />
                                     </ScrollViewer>
                                     <ControlTemplate.Triggers>
@@ -894,40 +1123,30 @@
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ListBox.Template>
-                            <ListBox.GroupStyle>
-                                <GroupStyle>
-                                    <GroupStyle.HeaderTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Name}"
-                                                       FontSize="12"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       Margin="2,12,0,8" />
-                                        </DataTemplate>
-                                    </GroupStyle.HeaderTemplate>
-                                </GroupStyle>
-                            </ListBox.GroupStyle>
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="Padding" Value="0" />
                                     <Setter Property="Margin" Value="0,0,0,10" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
+                                    <Setter Property="AutomationProperties.HelpText" Value="{Binding StartedAt, Converter={StaticResource DateTimeDisplayConverter}}" />
+                                    <Setter Property="AutomationProperties.ItemStatus" Value="{Binding DurationSeconds, Converter={StaticResource DurationDisplayConverter}}" />
                                     <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                                     <Setter Property="ContextMenu">
                                         <Setter.Value>
                                             <ContextMenu>
-                                                <MenuItem Header="_Open in Explorer"
+                                                <MenuItem Header="{loc:Str OpenInExplorerMenu}"
                                                           Command="{Binding PlacementTarget.Tag.OpenRecordingInExplorerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                <MenuItem Header="_Play / Pause"
-                                                          Command="{Binding PlacementTarget.Tag.TogglePlaybackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                <MenuItem Header="_Transcribe"
-                                                          Command="{Binding PlacementTarget.Tag.TranscribeSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                <Separator />
-                                                <MenuItem Header="Copy _Path"
+                                                <MenuItem Header="{loc:Str PlayPauseMenu}"
+                                                          Command="{Binding PlacementTarget.Tag.Playback.TogglePlaybackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                 <MenuItem Header="{loc:Str TranscribeMenu}"
+                                                           Command="{Binding PlacementTarget.Tag.TranscribeSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                 <Separator />
+                                                <MenuItem Header="{loc:Str CopyPathMenu}"
                                                           Command="{Binding PlacementTarget.Tag.CopyRecordingPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                <MenuItem Header="_Delete"
+                                                <MenuItem Header="{loc:Str DeleteMenu}"
                                                           Command="{Binding PlacementTarget.Tag.DeleteRecordingCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                             </ContextMenu>
@@ -999,7 +1218,7 @@
                                         <StackPanel Grid.Row="2"
                                                     Orientation="Horizontal"
                                                     Margin="0,10,0,0">
-                                            <Border Padding="7,2"
+                                             <Border Padding="7,2"
                                                     Background="{DynamicResource AccentSoftBrush}"
                                                     BorderBrush="{DynamicResource AccentBorderBrush}"
                                                     BorderThickness="1"
@@ -1014,27 +1233,51 @@
                                                     BorderBrush="{DynamicResource SuccessBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="7"
-                                                    ToolTip="Transcript ready"
-                                                    Visibility="{Binding TranscriptPath, Converter={StaticResource FileExistsToVisibilityConverter}}">
+                                                     ToolTip="{loc:Str TranscriptReady}"
+                                                    Visibility="{Binding HasTranscript, Converter={StaticResource BooleanToVisibilityConverter}}">
                                                 <TextBlock Text="&#xE8A5;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource SuccessTextBrush}"
-                                                           AutomationProperties.Name="Transcript ready" />
+                                                           AutomationProperties.Name="{loc:Str TranscriptReady}" />
                                             </Border>
-                                            <Border Padding="7,2"
+                                             <Border Padding="7,2"
                                                     Margin="6,0,0,0"
                                                     Background="{DynamicResource AccentSoftBrush}"
                                                     BorderBrush="{DynamicResource AccentBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="7"
-                                                    ToolTip="Summary ready"
-                                                    Visibility="{Binding SummaryPath, Converter={StaticResource FileExistsToVisibilityConverter}}">
+                                                     ToolTip="{loc:Str SummaryReady}"
+                                                    Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                                                 <TextBlock Text="&#xE8FD;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="13"
                                                            Foreground="{DynamicResource AccentTextBrush}"
-                                                           AutomationProperties.Name="Summary ready" />
+                                                           AutomationProperties.Name="{loc:Str SummaryReady}" />
+                                            </Border>
+                                            <Border Padding="7,2"
+                                                    Margin="6,0,0,0"
+                                                    Background="{DynamicResource SuccessSoftBrush}"
+                                                    BorderBrush="{DynamicResource SuccessBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    ToolTip="{Binding RecoveryNote, Converter={StaticResource RecoveryNoteDisplayConverter}}"
+                                                    Visibility="{Binding IsRecovered, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <TextBlock Text="{loc:Str RecoveredBadge}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource SuccessTextBrush}" />
+                                            </Border>
+                                            <Border Padding="7,2"
+                                                    Margin="6,0,0,0"
+                                                    Background="{DynamicResource PanelSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrushStrong}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    ToolTip="{loc:Str ImportedTooltip}"
+                                                    Visibility="{Binding IsImported, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <TextBlock Text="{loc:Str ImportedBadge}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                                             </Border>
                                         </StackPanel>
                                     </Grid>
@@ -1046,18 +1289,135 @@
                                 BorderBrush="{DynamicResource BorderBrushMuted}"
                                 BorderThickness="1"
                                 CornerRadius="8"
+                                Padding="18">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLibraryInitializing}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel VerticalAlignment="Center">
+                                <ProgressBar IsIndeterminate="True"
+                                             Height="4"
+                                             Margin="0,0,0,14"
+                                             AutomationProperties.Name="{loc:Str LoadingRecordings}" />
+                                <TextBlock Text="{loc:Str LoadingRecordings}"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                BorderBrush="{DynamicResource DangerBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
                                 Padding="18"
-                                Visibility="{Binding HasRecordings, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                Visibility="{Binding HasLibraryUnavailableError, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Str RecordingLibraryUnavailable}"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding LibraryUnavailableMessage}"
+                                           Margin="0,7,0,0"
+                                           TextWrapping="Wrap"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                <WrapPanel Margin="0,14,0,0">
+                                    <Button Content="{loc:Str RetryLibrary}"
+                                            Command="{Binding RetryLibraryCommand}"
+                                            IsEnabled="{Binding CanRetryLibrary}"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Height="36" />
+                                    <Button Content="{loc:Str Change}"
+                                            Margin="8,0,0,0"
+                                            Height="36"
+                                            Click="OpenStorageSettingsButton_Click" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Popup x:Name="RenamePopup"
+                               PlacementTarget="{Binding ElementName=LibraryList}"
+                               Placement="Center"
+                               DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                               StaysOpen="False"
+                               AllowsTransparency="True"
+                               Opened="RenamePopup_Opened"
+                               Closed="RenamePopup_Closed">
+                            <ui:AccessibleGroupBorder Width="360"
+                                    Padding="18"
+                                    Background="{DynamicResource ElevatedSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushStrong}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    PreviewKeyDown="RenamePopup_PreviewKeyDown"
+                                    KeyboardNavigation.TabNavigation="Cycle"
+                                    AutomationProperties.Name="{loc:Str RenameRecording}">
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Str RenameRecording}"
+                                               Style="{StaticResource PanelTitle}" />
+                                    <TextBlock Text="{loc:Str RenameRecordingHelp}"
+                                               Margin="0,5,0,12"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextWrapping="Wrap" />
+                                    <TextBox x:Name="RenameTextBox"
+                                             Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="36"
+                                             AutomationProperties.Name="{loc:Str RecordingName}" />
+                                    <StackPanel Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                Margin="0,14,0,0">
+                                        <Button Content="{loc:Str Cancel}"
+                                                Height="36"
+                                                Click="RenameCancelButton_Click" />
+                                        <Button Content="{loc:Str Rename}"
+                                                Command="{Binding ApplyRenameCommand}"
+                                                IsEnabled="{Binding CanRename}"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Height="36"
+                                                Margin="8,0,0,0"
+                                                Click="RenameApplyButton_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </ui:AccessibleGroupBorder>
+                        </Popup>
+
+                        <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushMuted}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Library.HasRecordings}" Value="False" />
+                                                <Condition Binding="{Binding IsLibraryInitializing}" Value="False" />
+                                                <Condition Binding="{Binding HasLibraryUnavailableError}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock FontSize="18"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextPrimaryBrush}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="No recordings yet" />
+                                            <Setter Property="Text" Value="{loc:Str NoRecordingsYet}" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasLibraryFilter}" Value="True">
-                                                    <Setter Property="Text" Value="No matches found" />
+                                                <DataTrigger Binding="{Binding Library.HasLibraryFilter}" Value="True">
+                                                    <Setter Property="Text" Value="{loc:Str NoMatchesFound}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1069,10 +1429,10 @@
                                            Foreground="{DynamicResource TextMutedBrush}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Choose a source, press Record, then saved audio appears here." />
+                                            <Setter Property="Text" Value="{loc:Str EmptyLibraryHelp}" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasLibraryFilter}" Value="True">
-                                                    <Setter Property="Text" Value="Clear the search box to see all recordings." />
+                                                <DataTrigger Binding="{Binding Library.HasLibraryFilter}" Value="True">
+                                                    <Setter Property="Text" Value="{loc:Str ClearSearchHelp}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1091,8 +1451,8 @@
                           Background="Transparent"
                           Cursor="SizeWE"
                           Focusable="False"
-                          ToolTip="Drag to resize the library"
-                          AutomationProperties.Name="Resize library column" />
+                          ToolTip="{loc:Str ResizeLibrary}"
+                          AutomationProperties.Name="{loc:Str ResizeLibraryColumn}" />
 
             <ScrollViewer Grid.Column="1"
                           VerticalScrollBarVisibility="Auto"
@@ -1102,11 +1462,11 @@
                             Padding="28"
                             Visibility="{Binding HasSelectedRecording, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <StackPanel>
-                            <TextBlock Text="Ready to record"
+                            <TextBlock Text="{loc:Str ReadyToRecord}"
                                        FontSize="24"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="The workspace stays simple until you select a recording. Your audio stays local until Transcribe is clicked."
+                            <TextBlock Text="{loc:Str ReadyToRecordHelp}"
                                        Margin="0,8,0,20"
                                        FontSize="15"
                                        Foreground="{DynamicResource TextMutedBrush}"
@@ -1116,7 +1476,7 @@
                                         Background="{DynamicResource RedSoftBrush}"
                                         BorderBrush="{DynamicResource RedBorderBrush}"
                                         Margin="0,0,8,8">
-                                    <TextBlock Text="1. Record"
+                                    <TextBlock Text="{loc:Str StepRecord}"
                                                FontSize="13"
                                                Foreground="{DynamicResource RedTextBrush}" />
                                 </Border>
@@ -1124,7 +1484,7 @@
                                         Background="{DynamicResource SuccessSoftBrush}"
                                         BorderBrush="{DynamicResource SuccessBorderBrush}"
                                         Margin="0,0,8,8">
-                                    <TextBlock Text="2. Review"
+                                    <TextBlock Text="{loc:Str StepReview}"
                                                FontSize="13"
                                                Foreground="{DynamicResource SuccessTextBrush}" />
                                 </Border>
@@ -1132,7 +1492,7 @@
                                         Background="{DynamicResource AccentSoftBrush}"
                                         BorderBrush="{DynamicResource AccentBorderBrush}"
                                         Margin="0,0,8,8">
-                                    <TextBlock Text="3. Transcribe"
+                                    <TextBlock Text="{loc:Str StepTranscribe}"
                                                FontSize="13"
                                                Foreground="{DynamicResource AccentTextBrush}" />
                                 </Border>
@@ -1159,21 +1519,21 @@
                                     <ColumnDefinition x:Name="SelectedHeaderActionsColumn" Width="360" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel x:Name="SelectedHeaderInfoPanel">
-                                    <TextBlock Text="{Binding SelectedRecordingTitle}"
+                                    <TextBlock Text="{Binding Playback.SelectedRecordingTitle}"
                                                FontSize="24"
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding SelectedRecordingMeta}"
+                                    <TextBlock Text="{Binding Playback.SelectedRecordingMeta}"
                                                FontSize="13"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                Margin="0,5,0,0"
                                                TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding SelectedRecordingPath}"
+                                    <TextBlock Text="{Binding Playback.SelectedRecordingPath}"
                                                FontSize="12"
                                                Foreground="{DynamicResource TextMutedBrush}"
                                                Margin="0,4,0,0"
-                                               ToolTip="{Binding SelectedRecordingPath}"
+                                               ToolTip="{Binding Playback.SelectedRecordingPath}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
@@ -1190,38 +1550,40 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding TogglePlaybackCommand}"
-                                                IsEnabled="{Binding CanPlaySelected}"
+                                        <Button Command="{Binding Playback.TogglePlaybackCommand}"
+                                                IsEnabled="{Binding Playback.CanPlaySelected}"
                                                 Height="36"
-                                                ToolTip="Play or pause selected recording"
-                                                AutomationProperties.Name="Play or pause selected recording">
+                                                ToolTip="{loc:Str PlayPauseSelectedTooltip}"
+                                                AutomationProperties.Name="{loc:Str PlayPauseSelectedTooltip}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock>
+                                                 <ui:DecorativeTextBlock>
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource IconGlyph}">
                                                             <Setter Property="Text" Value="&#xE768;" />
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                                <DataTrigger Binding="{Binding Playback.IsPlaying}" Value="True">
                                                                     <Setter Property="Text" Value="&#xE769;" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </TextBlock.Style>
-                                                </TextBlock>
-                                                <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding PlayButtonText}" Margin="7,0,0,0" />
+                                                 </ui:DecorativeTextBlock>
+                                                <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding Playback.PlayButtonText}" Margin="7,0,0,0" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="1"
-                                                x:Name="TranscribePrimaryButton"
+                                         <Button Grid.Column="1"
+                                                 x:Name="TranscribePrimaryButton"
                                                 Command="{Binding TranscribeSelectedCommand}"
                                                 IsEnabled="{Binding CanTranscribe}"
                                                 Style="{StaticResource PrimaryButton}"
                                                 Height="36"
-                                                Margin="8,0,0,0"
-                                                Click="TranscribePrimaryButton_Click"
-                                                ToolTip="{Binding TranscribeHelpText}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE720;" />
+                                                 Margin="8,0,0,0"
+                                                 Click="TranscribePrimaryButton_Click"
+                                                 ToolTip="{Binding TranscribeHelpText}"
+                                                 AutomationProperties.Name="{Binding TranscribeButtonText}"
+                                                 AutomationProperties.HelpText="{Binding TranscribeHelpText}">
+                                             <StackPanel Orientation="Horizontal">
+                                                 <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE720;" />
                                                 <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding TranscribeButtonText}" Margin="7,0,0,0" />
                                             </StackPanel>
                                         </Button>
@@ -1233,40 +1595,54 @@
                                                 Height="36"
                                                 Padding="0"
                                                 Margin="8,0,0,0"
-                                                ToolTip="More recording actions"
+                                                ToolTip="{loc:Str MoreRecordingActions}"
                                                 Click="SelectedMoreButton_Click"
-                                                AutomationProperties.Name="More selected recording actions">
+                                                AutomationProperties.Name="{loc:Str MoreSelectedRecordingActions}">
                                             <Button.ContextMenu>
                                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                    <MenuItem Header="_Open in Explorer"
+                                                    <MenuItem Header="{loc:Str OpenInExplorerMenu}"
                                                               Command="{Binding OpenRecordingInExplorerCommand}" />
-                                                    <MenuItem Header="Copy _Path"
-                                                              Command="{Binding CopyRecordingPathCommand}" />
-                                                    <Separator />
-                                                    <MenuItem Header="_Delete"
+                                                     <MenuItem Header="{loc:Str CopyPathMenu}"
+                                                               Command="{Binding CopyRecordingPathCommand}" />
+                                                     <MenuItem Header="{loc:Str RenameMenu}"
+                                                               InputGestureText="F2"
+                                                               Click="RenameSelected_Click" />
+                                                     <Separator />
+                                                    <MenuItem Header="{loc:Str DeleteMenu}"
                                                               Command="{Binding DeleteSelectedCommand}" />
                                                 </ContextMenu>
                                             </Button.ContextMenu>
-                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
+                                             <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
                                         </Button>
                                     </Grid>
-                                    <TextBlock Grid.Row="1"
-                                               Text="{Binding TranscribeHelpText}"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               Margin="0,7,0,0"
-                                               TextWrapping="Wrap" />
+                                    <StackPanel Grid.Row="1"
+                                                Margin="0,7,0,0">
+                                        <TextBlock Text="{Binding TranscribeHelpText}"
+                                                   FontSize="13"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding UploadEstimateText}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,3,0,0"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </Grid>
                             </Grid>
                         </Border>
 
-                        <TabControl Grid.Row="1"
+                        <TabControl x:Name="WorkspaceTabs"
+                                    Grid.Row="1"
                                     Background="Transparent"
-                                    BorderThickness="0">
-                            <TabItem Header="Review">
-                                <Border Style="{StaticResource CardBorder}"
+                                    BorderThickness="0"
+                                    AutomationProperties.Name="{loc:Str RecordingWorkspace}">
+                            <TabItem Header="{loc:Str Review}"
+                                     AutomationProperties.Name="{loc:Str Review}"
+                                     AutomationProperties.HelpText="{loc:Str ReviewTabHelp}">
+                                <ui:AccessibleGroupBorder Style="{StaticResource CardBorder}"
                                         Padding="18"
-                                        Margin="0,12,0,0">
+                                        Margin="0,12,0,0"
+                                        AutomationProperties.Name="{loc:Str AudioReview}">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -1275,9 +1651,9 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <Grid>
-                                            <TextBlock Text="Audio Review"
+                                            <TextBlock Text="{loc:Str AudioReview}"
                                                        Style="{StaticResource PanelTitle}" />
-                                            <TextBlock Text="{Binding TrimRangeText}"
+                                            <TextBlock Text="{Binding Playback.TrimRangeText}"
                                                        HorizontalAlignment="Right"
                                                        FontSize="13"
                                                        FontFamily="Cascadia Mono, Consolas"
@@ -1295,10 +1671,9 @@
                                                   Background="Transparent"
                                                   Cursor="Hand"
                                                   SizeChanged="WaveformHost_SizeChanged"
-                                                  ToolTip="Click anywhere on the waveform to seek.">
-                                                <ItemsControl ItemsSource="{Binding WaveformPeaks}"
-                                                              AlternationCount="3"
-                                                              AutomationProperties.Name="Waveform preview">
+                                                  ToolTip="{loc:Str WaveformSeekHelp}">
+                                                 <ui:DecorativeItemsControl ItemsSource="{Binding Playback.WaveformPeaks}"
+                                                                            AlternationCount="3">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate>
                                                             <UniformGrid Rows="1" />
@@ -1314,19 +1689,19 @@
                                                                     Margin="1,0" />
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                 </ui:DecorativeItemsControl>
                                                 <Slider Minimum="0"
-                                                        Maximum="{Binding SelectedRecordingDurationSeconds}"
-                                                        Value="{Binding PlaybackPositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                        IsEnabled="{Binding CanPlaySelected}"
+                                                        Maximum="{Binding Playback.SelectedRecordingDurationSeconds}"
+                                                        Value="{Binding Playback.PlaybackPositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        IsEnabled="{Binding Playback.CanPlaySelected}"
                                                         IsMoveToPointEnabled="True"
                                                         VerticalAlignment="Stretch"
                                                         Opacity="0.01"
                                                         Cursor="Hand"
                                                         Focusable="False"
                                                         IsTabStop="False"
-                                                        AutomationProperties.Name="Waveform seek target" />
-                                                <Canvas>
+                                                        AutomationProperties.Name="{loc:Str WaveformSeekTarget}" />
+                                                 <Canvas>
                                                     <Border x:Name="WaveformPlayhead"
                                                             Width="3"
                                                             Height="66"
@@ -1342,7 +1717,7 @@
                                                             BorderThickness="1.5"
                                                             CornerRadius="5"
                                                             Cursor="SizeWE"
-                                                            ToolTip="Drag to set trim start"
+                                                            ToolTip="{loc:Str TrimStartDrag}"
                                                             MouseLeftButtonDown="TrimHandle_MouseLeftButtonDown"
                                                             MouseMove="TrimHandle_MouseMove"
                                                             MouseLeftButtonUp="TrimHandle_MouseLeftButtonUp"
@@ -1362,7 +1737,7 @@
                                                             BorderThickness="1.5"
                                                             CornerRadius="5"
                                                             Cursor="SizeWE"
-                                                            ToolTip="Drag to set trim end"
+                                                            ToolTip="{loc:Str TrimEndDrag}"
                                                             MouseLeftButtonDown="TrimHandle_MouseLeftButtonDown"
                                                             MouseMove="TrimHandle_MouseMove"
                                                             MouseLeftButtonUp="TrimHandle_MouseLeftButtonUp"
@@ -1384,26 +1759,30 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="92" />
                                             </Grid.ColumnDefinitions>
-                                            <Slider Minimum="0"
-                                                    Maximum="{Binding SelectedRecordingDurationSeconds}"
-                                                    Value="{Binding PlaybackPositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                    IsEnabled="{Binding CanPlaySelected}"
-                                                    IsMoveToPointEnabled="True"
-                                                    VerticalAlignment="Center"
-                                                    AutomationProperties.Name="Playback scrubber" />
+                                             <Slider Minimum="0"
+                                                     Maximum="{Binding Playback.SelectedRecordingDurationSeconds}"
+                                                     Value="{Binding Playback.PlaybackPositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding Playback.CanPlaySelected}"
+                                                     IsMoveToPointEnabled="True"
+                                                     SmallChange="1"
+                                                     LargeChange="10"
+                                                     VerticalAlignment="Center"
+                                                     ToolTip="{loc:Str PlaybackScrubberHelp}"
+                                                     AutomationProperties.Name="{loc:Str PlaybackScrubber}"
+                                                     AutomationProperties.HelpText="{loc:Str PlaybackScrubberHelp}" />
                                             <TextBlock Grid.Column="1"
-                                                       Text="{Binding PlaybackPositionText}"
+                                                       Text="{Binding Playback.PlaybackPositionText}"
                                                        FontSize="13"
                                                        FontFamily="Cascadia Mono, Consolas"
                                                        Foreground="{DynamicResource TextMutedBrush}"
                                                        VerticalAlignment="Center"
                                                        Margin="12,0,0,0" />
                                             <ComboBox Grid.Column="2"
-                                                      ItemsSource="{Binding PlaybackSpeeds}"
-                                                      SelectedItem="{Binding PlaybackSpeed}"
+                                                      ItemsSource="{Binding Playback.PlaybackSpeeds}"
+                                                      SelectedItem="{Binding Playback.PlaybackSpeed}"
                                                       Height="36"
                                                       Margin="8,0,0,0"
-                                                      AutomationProperties.Name="Playback speed">
+                                                      AutomationProperties.Name="{loc:Str PlaybackSpeed}">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
@@ -1414,7 +1793,7 @@
 
                                         <Expander x:Name="TrimExpander"
                                                   Grid.Row="3"
-                                                  Header="Trim audio — drag the handles on the waveform"
+                                                  Header="{loc:Str TrimAudioHeader}"
                                                   Margin="0,14,0,0">
                                             <Grid Margin="0,10,0,0">
                                                 <Grid.ColumnDefinitions>
@@ -1423,30 +1802,36 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
-                                                    <TextBlock Text="Start"
+                                                    <TextBlock Text="{loc:Str Start}"
                                                                Style="{StaticResource SectionLabel}" />
-                                                    <TextBox Text="{Binding TrimStartSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                    <TextBox Text="{Binding Playback.TrimStartSeconds, UpdateSourceTrigger=PropertyChanged}"
                                                              Height="36"
                                                              Margin="0,4,0,0"
-                                                             AutomationProperties.Name="Trim start seconds" />
+                                                             AutomationProperties.Name="{loc:Str TrimStartSeconds}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1"
                                                             Margin="8,0,0,0">
-                                                    <TextBlock Text="End"
+                                                    <TextBlock Text="{loc:Str End}"
                                                                Style="{StaticResource SectionLabel}" />
-                                                    <TextBox Text="{Binding TrimEndSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                    <TextBox Text="{Binding Playback.TrimEndSeconds, UpdateSourceTrigger=PropertyChanged}"
                                                              Height="36"
                                                              Margin="0,4,0,0"
-                                                             AutomationProperties.Name="Trim end seconds" />
+                                                             AutomationProperties.Name="{loc:Str TrimEndSeconds}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2"
                                                             Orientation="Horizontal"
                                                             Margin="12,18,0,0">
-                                                    <Button Content="Reset"
-                                                            Command="{Binding ResetTrimCommand}"
+                                                    <Button Content="{loc:Str Reset}"
+                                                            Command="{Binding Playback.ResetTrimCommand}"
                                                             Height="36" />
-                                                    <Button Content="Save Trim"
-                                                            Command="{Binding SaveTrimmedCopyCommand}"
+                                                    <Button Content="{loc:Str PreviewTrim}"
+                                                            Command="{Binding Playback.PreviewTrimRangeCommand}"
+                                                            IsEnabled="{Binding Playback.CanPreviewTrimRange}"
+                                                            Height="36"
+                                                            Margin="8,0,0,0"
+                                                            ToolTip="{loc:Str PreviewTrimTooltip}" />
+                                                    <Button Content="{loc:Str SaveTrim}"
+                                                            Command="{Binding Playback.SaveTrimmedCopyCommand}"
                                                             IsEnabled="{Binding CanUseSelectedRecordingActions}"
                                                             Height="36"
                                                             Margin="8,0,0,0" />
@@ -1454,13 +1839,16 @@
                                             </Grid>
                                         </Expander>
                                     </Grid>
-                                </Border>
+                                </ui:AccessibleGroupBorder>
                             </TabItem>
 
-                            <TabItem Header="Notes">
-                                <Border Style="{StaticResource CardBorder}"
+                            <TabItem Header="{loc:Str Notes}"
+                                     AutomationProperties.Name="{loc:Str Notes}"
+                                     AutomationProperties.HelpText="{loc:Str NotesTabHelp}">
+                                <ui:AccessibleGroupBorder Style="{StaticResource CardBorder}"
                                         Padding="18"
-                                        Margin="0,12,0,0">
+                                        Margin="0,12,0,0"
+                                        AutomationProperties.Name="{loc:Str Notes}">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -1476,7 +1864,7 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="Notes"
+                                                <TextBlock Text="{loc:Str Notes}"
                                                            Style="{StaticResource PanelTitle}" />
                                                 <TextBlock Text="{Binding ExportDestinationText}"
                                                            FontSize="13"
@@ -1486,26 +1874,34 @@
                                             </StackPanel>
                                             <WrapPanel Grid.Column="1"
                                                        HorizontalAlignment="Right">
-                                                <Button Content="Save"
+                                                <Button Content="{loc:Str Save}"
                                                         Command="{Binding SaveTranscriptCommand}"
                                                         IsEnabled="{Binding CanSaveTranscript}"
                                                         Height="36"
-                                                        ToolTip="Save transcript changes (Ctrl+S)" />
-                                                <Button Content="Copy"
+                                                        ToolTip="{loc:Str SaveTranscriptTooltip}" />
+                                                <Button Content="{loc:Str Copy}"
                                                         Command="{Binding CopyTranscriptCommand}"
                                                         IsEnabled="{Binding CanCopyTranscript}"
                                                         Height="36"
                                                         Margin="8,0,0,0"
-                                                        ToolTip="Copy transcript text" />
-                                                <Button Command="{Binding SummarizeSelectedCommand}"
-                                                        IsEnabled="{Binding CanSummarize}"
-                                                        Style="{StaticResource PrimaryButton}"
+                                                        ToolTip="{loc:Str CopyTranscriptTooltip}" />
+                                                <Button Content="{loc:Str CopyAll}"
+                                                        Command="{Binding CopyTranscriptAndSummaryCommand}"
+                                                        IsEnabled="{Binding CanCopyTranscriptAndSummary}"
                                                         Height="36"
                                                         Margin="8,0,0,0"
-                                                        ToolTip="Create a summary from the transcript">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE8FD;" />
-                                                        <TextBlock Style="{StaticResource ButtonLabel}" Text="Summarize" Margin="7,0,0,0" />
+                                                        ToolTip="{loc:Str CopyTranscriptAndSummaryTooltip}" />
+                                                 <Button Command="{Binding SummarizeSelectedCommand}"
+                                                         IsEnabled="{Binding CanSummarize}"
+                                                        Style="{StaticResource PrimaryButton}"
+                                                         Height="36"
+                                                         Margin="8,0,0,0"
+                                                         ToolTip="{loc:Str SummarizeTooltip}"
+                                                         AutomationProperties.Name="{loc:Str Summarize}"
+                                                         AutomationProperties.HelpText="{loc:Str SummarizeTooltip}">
+                                                     <StackPanel Orientation="Horizontal">
+                                                         <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE8FD;" />
+                                                        <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Summarize}" Margin="7,0,0,0" />
                                                     </StackPanel>
                                                 </Button>
                                             </WrapPanel>
@@ -1522,12 +1918,12 @@
                                                      FontSize="15"
                                                      MinHeight="260"
                                                      MaxHeight="800"
-                                                     AutomationProperties.Name="Transcript text" />
+                                                     AutomationProperties.Name="{loc:Str TranscriptText}" />
                                             <Border Background="{DynamicResource InputSurfaceBrush}"
                                                     Padding="18"
                                                     Visibility="{Binding HasTranscriptText, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="No transcript yet"
+                                                    <TextBlock Text="{loc:Str NoTranscriptYet}"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock Text="{Binding TranscribeHelpText}"
@@ -1539,46 +1935,57 @@
                                             </Border>
                                         </Grid>
 
-                                        <DataGrid Grid.Row="2"
+                                        <DataGrid x:Name="TranscriptSegmentsGrid"
+                                                  Grid.Row="2"
                                                   ItemsSource="{Binding TranscriptSegments}"
                                                   AutoGenerateColumns="False"
                                                   CanUserAddRows="False"
+                                                  IsReadOnly="True"
+                                                  MaxHeight="360"
+                                                  EnableRowVirtualization="True"
+                                                  EnableColumnVirtualization="True"
+                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                  ScrollViewer.CanContentScroll="True"
+                                                  VirtualizingPanel.IsVirtualizing="True"
+                                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                                   GridLinesVisibility="Horizontal"
                                                   HeadersVisibility="Column"
                                                   Margin="0,12,0,0"
                                                   Visibility="{Binding HasTranscriptSegments, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                  AutomationProperties.Name="Transcript segments">
+                                                  AutomationProperties.Name="{loc:Str TranscriptSegments}"
+                                                  AutomationProperties.HelpText="{loc:Str TranscriptSegmentsReadOnlyHelp}">
                                             <DataGrid.Columns>
-                                                <DataGridTextColumn Header="Speaker"
+                                                <DataGridTextColumn Header="{loc:Str Speaker}"
                                                                     Width="90"
-                                                                    Binding="{Binding Speaker, UpdateSourceTrigger=PropertyChanged}" />
-                                                <DataGridTemplateColumn Header="At" Width="64">
+                                                                    Binding="{Binding Speaker, Mode=OneWay}" />
+                                                <DataGridTemplateColumn Header="{loc:Str At}" Width="64">
                                                     <DataGridTemplateColumn.CellTemplate>
                                                         <DataTemplate>
                                                             <Button Content="{Binding StartTime, Converter={StaticResource SegmentTimestampConverter}}"
-                                                                    Command="{Binding DataContext.JumpToSegmentCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                                    Command="{Binding DataContext.Playback.JumpToSegmentCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                                     CommandParameter="{Binding}"
                                                                     Height="26"
                                                                     Padding="8,3" />
                                                         </DataTemplate>
                                                     </DataGridTemplateColumn.CellTemplate>
                                                 </DataGridTemplateColumn>
-                                                <DataGridTextColumn Header="Text"
+                                                <DataGridTextColumn Header="{loc:Str Text}"
                                                                     Width="*"
-                                                                    Binding="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+                                                                    Binding="{Binding Text, Mode=OneWay}" />
                                             </DataGrid.Columns>
                                         </DataGrid>
 
                                         <Grid Grid.Row="3"
                                               Margin="0,16,0,0">
-                                            <TextBlock Text="Summary"
+                                            <TextBlock Text="{loc:Str Summary}"
                                                        Style="{StaticResource PanelTitle}" />
-                                            <Button Content="Copy"
+                                            <Button Content="{loc:Str Copy}"
                                                     Command="{Binding CopySummaryCommand}"
                                                     IsEnabled="{Binding CanCopySummary}"
                                                     Height="36"
                                                     HorizontalAlignment="Right"
-                                                    ToolTip="Copy summary text" />
+                                                    ToolTip="{loc:Str CopySummaryTooltip}" />
                                         </Grid>
 
                                         <Grid Grid.Row="4"
@@ -1593,15 +2000,15 @@
                                                      FontSize="15"
                                                      MinHeight="190"
                                                      MaxHeight="600"
-                                                     AutomationProperties.Name="Summary text" />
+                                                     AutomationProperties.Name="{loc:Str SummaryText}" />
                                             <Border Background="{DynamicResource InputSurfaceBrush}"
                                                     Padding="18"
                                                     Visibility="{Binding HasSummaryText, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="No summary yet"
+                                                    <TextBlock Text="{loc:Str NoSummaryYet}"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                    <TextBlock Text="{Binding QueueStatusText}"
+                                                    <TextBlock Text="{Binding Queue.QueueStatusText}"
                                                                Margin="0,6,0,0"
                                                                TextWrapping="Wrap"
                                                                FontSize="13"
@@ -1611,13 +2018,16 @@
                                         </Grid>
 
                                     </Grid>
-                                </Border>
+                                </ui:AccessibleGroupBorder>
                             </TabItem>
 
-                            <TabItem Header="Export">
-                                <Border Style="{StaticResource CardBorder}"
+                            <TabItem Header="{loc:Str Export}"
+                                     AutomationProperties.Name="{loc:Str Export}"
+                                     AutomationProperties.HelpText="{loc:Str ExportTabHelp}">
+                                <ui:AccessibleGroupBorder Style="{StaticResource CardBorder}"
                                         Padding="18"
-                                        Margin="0,12,0,0">
+                                        Margin="0,12,0,0"
+                                        AutomationProperties.Name="{loc:Str ExportNotes}">
                                     <Grid x:Name="ExportGrid">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -1629,44 +2039,48 @@
                                         </Grid.ColumnDefinitions>
 
                                         <StackPanel>
-                                            <TextBlock Text="Export Notes"
+                                            <TextBlock Text="{loc:Str ExportNotes}"
                                                        Style="{StaticResource PanelTitle}" />
                                             <TextBlock Text="{Binding ExportDestinationText}"
                                                        FontSize="13"
                                                        Foreground="{DynamicResource TextMutedBrush}"
                                                        TextWrapping="Wrap"
                                                        Margin="0,6,0,16" />
-                                            <TextBlock Text="Format"
+                                            <TextBlock Text="{loc:Str Format}"
                                                        Style="{StaticResource SectionLabel}" />
                                             <ComboBox ItemsSource="{Binding ExportFormats}"
                                                       SelectedItem="{Binding SelectedExportFormat}"
                                                       Height="36"
                                                       Margin="0,5,0,12"
-                                                      AutomationProperties.Name="Notes export format">
+                                                      AutomationProperties.Name="{loc:Str NotesExportFormat}">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
-                                            <Button Command="{Binding ExportTranscriptCommand}"
+                                             <Button Command="{Binding ExportTranscriptCommand}"
                                                     IsEnabled="{Binding CanExportTranscript}"
-                                                    Style="{StaticResource PrimaryButton}"
-                                                    Height="36"
-                                                    ToolTip="Export transcript (Ctrl+E)">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE74E;" />
-                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="Export" Margin="7,0,0,0" />
+                                                     Style="{StaticResource PrimaryButton}"
+                                                     Height="36"
+                                                     ToolTip="{loc:Str ExportTranscriptTooltip}"
+                                                     AutomationProperties.Name="{loc:Str Export}"
+                                                     AutomationProperties.HelpText="{loc:Str ExportTranscriptTooltip}">
+                                                 <StackPanel Orientation="Horizontal">
+                                                     <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE74E;" />
+                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Export}" Margin="7,0,0,0" />
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding OpenRecordingInExplorerCommand}"
                                                     IsEnabled="{Binding CanUseSelectedRecordingActions}"
-                                                    Height="36"
-                                                    Margin="0,8,0,0"
-                                                    ToolTip="Open the selected recording location">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;" />
-                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="Open in Explorer" Margin="7,0,0,0" />
+                                                     Height="36"
+                                                     Margin="0,8,0,0"
+                                                     ToolTip="{loc:Str OpenRecordingLocationTooltip}"
+                                                     AutomationProperties.Name="{loc:Str OpenInExplorer}"
+                                                     AutomationProperties.HelpText="{loc:Str OpenRecordingLocationTooltip}">
+                                                 <StackPanel Orientation="Horizontal">
+                                                     <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;" />
+                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str OpenInExplorer}" Margin="7,0,0,0" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -1681,7 +2095,7 @@
                                                 Margin="18,0,0,0">
                                             <StackPanel>
                                                 <Grid>
-                                                    <TextBlock Text="Preview"
+                                                    <TextBlock Text="{loc:Str Preview}"
                                                                FontSize="18"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -1704,16 +2118,16 @@
                                                              MinHeight="220"
                                                              MaxHeight="420"
                                                              Visibility="{Binding HasExportPreview, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                             AutomationProperties.Name="Export preview" />
+                                                             AutomationProperties.Name="{loc:Str ExportPreview}" />
                                                     <Border Background="{DynamicResource InputSurfaceBrush}"
                                                             Padding="18"
                                                             MinHeight="220"
                                                             Visibility="{Binding HasExportPreview, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="Nothing to preview yet"
+                                                            <TextBlock Text="{loc:Str NothingToPreview}"
                                                                        FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                            <TextBlock Text="Transcribe the recording first, then the export preview appears here."
+                                                            <TextBlock Text="{loc:Str NothingToPreviewHelp}"
                                                                        Margin="0,6,0,0"
                                                                        TextWrapping="Wrap"
                                                                        FontSize="13"
@@ -1728,30 +2142,32 @@
                                                            TextWrapping="Wrap"
                                                            Margin="0,12,0,8" />
                                                 <WrapPanel>
-                                                    <Button Command="{Binding OpenLastExportCommand}"
-                                                            IsEnabled="{Binding CanOpenLastExport}"
-                                                            Height="36"
-                                                            Margin="0,0,8,8">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE8E5;" />
-                                                            <TextBlock Style="{StaticResource ButtonLabel}" Text="Open Export" Margin="7,0,0,0" />
+                                                     <Button Command="{Binding OpenLastExportCommand}"
+                                                             IsEnabled="{Binding CanOpenLastExport}"
+                                                             Height="36"
+                                                             Margin="0,0,8,8"
+                                                             AutomationProperties.Name="{loc:Str OpenExport}">
+                                                         <StackPanel Orientation="Horizontal">
+                                                             <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE8E5;" />
+                                                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str OpenExport}" Margin="7,0,0,0" />
                                                         </StackPanel>
                                                     </Button>
                                                     <Button Command="{Binding OpenLastExportFolderCommand}"
                                                             IsEnabled="{Binding CanOpenLastExport}"
-                                                            Style="{StaticResource QuietButton}"
-                                                            Height="36"
-                                                            Margin="0,0,8,8">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;" />
-                                                            <TextBlock Style="{StaticResource ButtonLabel}" Text="Show in Explorer" Margin="7,0,0,0" />
+                                                             Style="{StaticResource QuietButton}"
+                                                             Height="36"
+                                                             Margin="0,0,8,8"
+                                                             AutomationProperties.Name="{loc:Str ShowInExplorer}">
+                                                         <StackPanel Orientation="Horizontal">
+                                                             <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;" />
+                                                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str ShowInExplorer}" Margin="7,0,0,0" />
                                                         </StackPanel>
                                                     </Button>
                                                 </WrapPanel>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
-                                </Border>
+                                </ui:AccessibleGroupBorder>
                             </TabItem>
                         </TabControl>
                     </Grid>
@@ -1770,12 +2186,13 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE7BA;"
+                <ui:DecorativeTextBlock Text="&#xE7BA;"
                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                            FontSize="15"
                            Foreground="{DynamicResource RedTextBrush}"
                            VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1"
+                <TextBlock x:Name="ErrorLiveText"
+                           Grid.Column="1"
                            Text="{Binding ErrorBannerText}"
                            FontSize="13"
                            FontWeight="SemiBold"
@@ -1783,16 +2200,18 @@
                            VerticalAlignment="Center"
                            Margin="10,0,0,0"
                            TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding ErrorBannerText}"
+                           AutomationProperties.HelpText="{loc:Str ApplicationError}"
                            AutomationProperties.LiveSetting="Assertive" />
                 <Button Grid.Column="2"
-                        Content="Dismiss"
+                        Content="{loc:Str Dismiss}"
                         Command="{Binding DismissErrorCommand}"
                         Style="{StaticResource QuietButton}"
                         Height="28"
                         Padding="10,3"
                         MinHeight="28"
                         Margin="12,0,0,0"
-                        AutomationProperties.Name="Dismiss error" />
+                        AutomationProperties.Name="{loc:Str DismissError}" />
             </Grid>
         </Border>
 
@@ -1800,13 +2219,40 @@
                 Background="{DynamicResource PanelSurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrushMuted}"
                 BorderThickness="0,1,0,0">
-            <TextBlock Text="{Binding StatusMessage}"
-                       Margin="24,0"
-                       VerticalAlignment="Center"
-                       FontSize="13"
-                       Foreground="{DynamicResource TextMutedBrush}"
-                       AutomationProperties.Name="Application status"
-                       AutomationProperties.LiveSetting="Polite" />
+            <Grid Margin="24,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusLiveText"
+                           Text="{Binding StatusMessage}"
+                           VerticalAlignment="Center"
+                           FontSize="13"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           AutomationProperties.Name="{Binding StatusMessage}"
+                           AutomationProperties.HelpText="{loc:Str ApplicationStatus}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Command="{Binding PauseResumeRecordingCommand}"
+                            Content="{loc:Str ResumeRecording}"
+                            ToolTip="{loc:Str ResumeAfterSleepTooltip}"
+                            Style="{StaticResource QuietButton}"
+                            Height="28"
+                            MinHeight="28"
+                            Padding="10,3"
+                            Margin="0,0,8,0"
+                            Visibility="{Binding ShowSleepResumePrompt, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.Name="{loc:Str ResumeAfterSleepAutomation}" />
+                    <Button Command="{Binding RecoverRecordingsCommand}"
+                            Content="{Binding RecoveryStatusText}"
+                            Style="{StaticResource QuietButton}"
+                            Height="28"
+                            MinHeight="28"
+                            Padding="10,3"
+                            Visibility="{Binding HasPendingRecoveries, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.Name="{loc:Str RecoverInterruptedRecordings}" />
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

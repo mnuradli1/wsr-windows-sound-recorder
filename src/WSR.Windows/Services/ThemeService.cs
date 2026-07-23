@@ -13,10 +13,23 @@ public static class ThemeService
 
     public static AppThemePreference CurrentPreference { get; private set; } = AppThemePreference.System;
     public static bool IsDarkTheme { get; private set; }
+    public static bool IsHighContrast { get; private set; }
+
+    static ThemeService()
+    {
+        SystemParameters.StaticPropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SystemParameters.HighContrast))
+            {
+                Apply(CurrentPreference);
+            }
+        };
+    }
 
     public static void Apply(AppThemePreference preference)
     {
         CurrentPreference = preference;
+        IsHighContrast = SystemParameters.HighContrast;
         IsDarkTheme = preference == AppThemePreference.Dark
             || (preference == AppThemePreference.System && IsWindowsAppThemeDark());
 
@@ -26,9 +39,11 @@ public static class ThemeService
             return;
         }
 
-        var source = IsDarkTheme
-            ? new Uri("Themes/Dark.xaml", UriKind.Relative)
-            : new Uri("Themes/Light.xaml", UriKind.Relative);
+        var source = IsHighContrast
+            ? new Uri("Themes/HighContrast.xaml", UriKind.Relative)
+            : IsDarkTheme
+                ? new Uri("Themes/Dark.xaml", UriKind.Relative)
+                : new Uri("Themes/Light.xaml", UriKind.Relative);
 
         var dictionaries = application.Resources.MergedDictionaries;
         for (var index = dictionaries.Count - 1; index >= 0; index--)
@@ -71,6 +86,7 @@ public static class ThemeService
 
         var source = dictionary.Source?.OriginalString ?? "";
         return source.Contains("Themes/Light.xaml", StringComparison.OrdinalIgnoreCase)
-            || source.Contains("Themes/Dark.xaml", StringComparison.OrdinalIgnoreCase);
+            || source.Contains("Themes/Dark.xaml", StringComparison.OrdinalIgnoreCase)
+            || source.Contains("Themes/HighContrast.xaml", StringComparison.OrdinalIgnoreCase);
     }
 }

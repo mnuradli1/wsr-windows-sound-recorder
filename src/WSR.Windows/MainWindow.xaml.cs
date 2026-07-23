@@ -1,10 +1,16 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using WSR.Core.Models;
+using WSR.Core.Storage;
 using WSR.Services.AI;
 using WSR.Services.Audio;
+using WSR.Windows.Services;
 using WSR.Windows.ViewModels;
 
 namespace WSR.Windows;
@@ -14,21 +20,66 @@ public partial class MainWindow : Window
     private MainViewModel? attachedViewModel;
     private bool? lastCompactLayout;
     private Border? draggingTrimHandle;
+    private bool shutdownStarted;
+    private bool shutdownCompleted;
+    private bool powerEventsSubscribed;
+    private bool trayHintShown;
+    private IInputElement? settingsFocusBeforeOpen;
+    private bool restoreSettingsFocusOnClose;
+    private bool restoreRenameFocusOnClose;
+    private GlobalHotkeyService? globalHotkey;
+    private TrayIconService? trayIcon;
 
     public MainWindow()
+        : this(new AppSettingsStore())
     {
+    }
+
+    internal MainWindow(IAppSettingsStore settingsStore)
+    {
+        ArgumentNullException.ThrowIfNull(settingsStore);
         InitializeComponent();
-        DataContext = new MainViewModel(new WindowsAudioRecorder(), new ProviderAIService());
+        Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
+        DataContext = new MainViewModel(
+            new WindowsAudioRecorder(),
+            new ProviderAIService(),
+            new WindowsAudioDeviceCatalog(),
+            settingsStore,
+            new WindowsCredentialStore());
         Loaded += OnLoaded;
+        ContentRendered += OnContentRendered;
         SizeChanged += OnWindowSizeChanged;
         Closing += OnClosing;
         StateChanged += OnWindowStateChanged;
+        SourceInitialized += (_, _) => ConfigureShellServices();
+        try
+        {
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            powerEventsSubscribed = true;
+        }
+        catch
+        {
+            // Some locked-down Windows sessions do not expose SystemEvents.
+        }
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
         // Maximized windows extend past the screen edge by the resize border; pad the content back in.
         RootLayout.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        if (WindowState == WindowState.Minimized &&
+            DataContext is MainViewModel { Settings.MinimizeToTray: true } &&
+            trayIcon is not null)
+        {
+            Hide();
+            if (!trayHintShown)
+            {
+                trayHintShown = true;
+                trayIcon.ShowBalloon(
+                    LocalizationService.Current.Get("TrayStillRunningTitle"),
+                    LocalizationService.Current.Get("TrayStillRunningMessage"));
+            }
+        }
     }
 
     private void CaptionMinimize_Click(object sender, RoutedEventArgs e)
@@ -46,7 +97,7 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         MaxWidth = SystemParameters.WorkArea.Width;
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -57,6 +108,7 @@ public partial class MainWindow : Window
         }
 
         AttachViewModel(viewModel);
+        LanguagePreferenceBox.SelectedValue = viewModel.Settings.SelectedLanguage.ToString();
 
         if (viewModel.Settings.WindowWidth >= MinWidth)
         {
@@ -71,17 +123,266 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, MaxWidth);
         Height = Math.Min(Height, MaxHeight);
         ApplyResponsiveLayout();
+
+        await viewModel.InitializeAsync();
     }
 
-    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private async void OnContentRendered(object? sender, EventArgs e)
+    {
+        // Loaded is raised while WPF is still inside Window.Show(). Opening a
+        // modal dialog there can stop Show() before the owner gets a visible
+        // native window, which makes startup look hung. ContentRendered runs
+        // after the main window is visible and gives the recovery prompt a
+        // reliable owner in the foreground.
+        ContentRendered -= OnContentRendered;
+
+        if (DataContext is not MainViewModel { PendingRecoveryCount: > 0 } viewModel)
+        {
+            return;
+        }
+
+        Activate();
+        var answer = System.Windows.MessageBox.Show(
+            this,
+            LocalizationService.Current.Format("RecoveryPrompt", viewModel.PendingRecoveryCount),
+            LocalizationService.Current.Get("RecoverRecordings"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes)
+        {
+            await viewModel.RecoverInterruptedRecordingsAsync();
+        }
+    }
+
+    private void MainWindow_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
+                    e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files &&
+                    files.Any(IsSupportedAudioFile)
+            ? System.Windows.DragDropEffects.Copy
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void MainWindow_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel &&
+            e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
+        {
+            await viewModel.ImportAudioFilesAsync(files.Where(IsSupportedAudioFile));
+        }
+
+        e.Handled = true;
+    }
+
+    private static bool IsSupportedAudioFile(string path)
+    {
+        var extension = System.IO.Path.GetExtension(path);
+        return extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        if (SettingsPopup.IsOpen)
+        {
+            SettingsToggle.IsChecked = false;
+        }
+
+        LibrarySearchBox.Focus();
+        LibrarySearchBox.SelectAll();
+        e.Handled = true;
+    }
+
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (shutdownCompleted)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (shutdownStarted)
+        {
+            return;
+        }
+
+        shutdownStarted = true;
+        try
+        {
+            if (DataContext is MainViewModel viewModel)
+            {
+                viewModel.SaveWindowBounds(Width, Height);
+                await viewModel.ShutdownAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                LocalizationService.Current.Format("ShutdownFailureMessage", ex.Message),
+                LocalizationService.Current.Get("ShutdownTitle"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            (DataContext as IDisposable)?.Dispose();
+        }
+        finally
+        {
+            if (powerEventsSubscribed)
+            {
+                SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                powerEventsSubscribed = false;
+            }
+
+            DisposeGlobalHotkey();
+            DisposeTrayIcon();
+
+            AttachViewModel(null);
+            shutdownCompleted = true;
+            shutdownStarted = false;
+            Close();
+        }
+    }
+
+    private void ConfigureShellServices()
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (viewModel.Settings.MinimizeToTray)
+        {
+            if (trayIcon is null)
+            {
+                trayIcon = new TrayIconService();
+                trayIcon.ShowRequested += RestoreFromTray;
+                trayIcon.ToggleRecordingRequested += OnShellToggleRecordingRequested;
+                trayIcon.ExitRequested += Close;
+            }
+
+            trayIcon.UpdateRecordingState(viewModel.IsRecording);
+        }
+        else
+        {
+            DisposeTrayIcon();
+        }
+
+        if (!viewModel.Settings.EnableGlobalHotkey)
+        {
+            DisposeGlobalHotkey();
+            return;
+        }
+
+        if (globalHotkey is not null)
+        {
+            return;
+        }
+
+        var hotkey = new GlobalHotkeyService();
+        hotkey.Pressed += OnShellToggleRecordingRequested;
+        if (!hotkey.Register(this, ModifierKeys.Control | ModifierKeys.Alt, Key.R))
+        {
+            hotkey.Pressed -= OnShellToggleRecordingRequested;
+            hotkey.Dispose();
+            var title = LocalizationService.Current.Get("GlobalShortcutUnavailableTitle");
+            var message = LocalizationService.Current.Get("GlobalShortcutUnavailableMessage");
+            if (trayIcon is not null)
+            {
+                trayIcon.ShowBalloon(title, message);
+            }
+            else
+            {
+                System.Windows.MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+
+            return;
+        }
+
+        globalHotkey = hotkey;
+    }
+
+    private void DisposeGlobalHotkey()
+    {
+        if (globalHotkey is null)
+        {
+            return;
+        }
+
+        globalHotkey.Pressed -= OnShellToggleRecordingRequested;
+        globalHotkey.Dispose();
+        globalHotkey = null;
+    }
+
+    private void DisposeTrayIcon()
+    {
+        if (trayIcon is null)
+        {
+            return;
+        }
+
+        trayIcon.ShowRequested -= RestoreFromTray;
+        trayIcon.ToggleRecordingRequested -= OnShellToggleRecordingRequested;
+        trayIcon.ExitRequested -= Close;
+        trayIcon.Dispose();
+        trayIcon = null;
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    private async void OnShellToggleRecordingRequested()
     {
         if (DataContext is MainViewModel viewModel)
         {
-            viewModel.SaveWindowBounds(Width, Height);
-            viewModel.Dispose();
+            var wasRecording = viewModel.IsRecording;
+            await viewModel.ToggleRecordingFromShellAsync();
+            if (wasRecording != viewModel.IsRecording && trayIcon is not null)
+            {
+                trayIcon.ShowBalloon(
+                    LocalizationService.Current.Get(viewModel.IsRecording ? "TrayRecordingTitle" : "AppTitle"),
+                    LocalizationService.Current.Get(
+                        viewModel.IsRecording ? "TrayRecordingStartedMessage" : "TrayRecordingStoppedMessage"));
+            }
+        }
+    }
+
+    private async void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode is not (PowerModes.Suspend or PowerModes.Resume) || DataContext is not MainViewModel viewModel)
+        {
+            return;
         }
 
-        AttachViewModel(null);
+        try
+        {
+            var task = await Dispatcher.InvokeAsync(() =>
+                e.Mode == PowerModes.Suspend
+                    ? viewModel.HandleSystemSuspendAsync()
+                    : viewModel.HandleSystemResumeAsync());
+            await task;
+        }
+        catch
+        {
+            // The view model surfaces actionable capture failures itself.
+        }
     }
 
     private void AttachViewModel(MainViewModel? viewModel)
@@ -94,18 +395,35 @@ public partial class MainWindow : Window
         if (attachedViewModel is not null)
         {
             attachedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            attachedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
         }
 
         attachedViewModel = viewModel;
         if (attachedViewModel is not null)
         {
             attachedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            attachedViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
             Dispatcher.BeginInvoke(UpdateWaveformMarkers, DispatcherPriority.Background);
         }
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.StatusMessage))
+        {
+            RaiseLiveRegionChanged(StatusLiveText);
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.ErrorBannerText))
+        {
+            RaiseLiveRegionChanged(ErrorLiveText);
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsRecording) && sender is MainViewModel stateViewModel)
+        {
+            trayIcon?.UpdateRecordingState(stateViewModel.IsRecording);
+        }
+
         if (e.PropertyName is nameof(MainViewModel.PlaybackPositionSeconds)
             or nameof(MainViewModel.SelectedRecording)
             or nameof(MainViewModel.TrimStartSeconds)
@@ -115,6 +433,16 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(UpdateWaveformMarkers, DispatcherPriority.Background);
         }
+    }
+
+    private void RaiseLiveRegionChanged(UIElement element)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            var peer = UIElementAutomationPeer.FromElement(element) ??
+                       UIElementAutomationPeer.CreatePeerForElement(element);
+            peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }, DispatcherPriority.Loaded);
     }
 
     private void RecordingItem_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
@@ -128,12 +456,106 @@ public partial class MainWindow : Window
         item.Focus();
     }
 
+    private void LibrarySearchBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Down || LibraryList.Items.Count == 0)
+        {
+            return;
+        }
+
+        var item = LibraryList.SelectedItem ?? LibraryList.Items[0];
+        LibraryList.SelectedItem = item;
+        LibraryList.ScrollIntoView(item);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!ReferenceEquals(LibraryList.SelectedItem, item))
+            {
+                return;
+            }
+
+            if (LibraryList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
+            {
+                container.Focus();
+            }
+            else
+            {
+                LibraryList.Focus();
+            }
+        }, DispatcherPriority.Loaded);
+        e.Handled = true;
+    }
+
+    private void LibraryList_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.F2)
+        {
+            return;
+        }
+
+        OpenRenamePopup();
+        e.Handled = RenamePopup.IsOpen;
+    }
+
+    private void LibraryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ListBox listBox || listBox.SelectedItem is not { } item)
+        {
+            return;
+        }
+
+        // Programmatic selections (refresh, import, rename) should be visible,
+        // but scrolling must never take keyboard focus away from the current control.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (ReferenceEquals(listBox.SelectedItem, item))
+            {
+                listBox.ScrollIntoView(item);
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
     private void ProviderKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
         if (sender is PasswordBox passwordBox && DataContext is MainViewModel viewModel)
         {
-            viewModel.ApiKeyDraft = passwordBox.Password;
+            viewModel.Settings.ApiKeyDraft = passwordBox.Password;
         }
+    }
+
+    private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SettingsViewModel.EnableGlobalHotkey) or nameof(SettingsViewModel.MinimizeToTray))
+        {
+            ConfigureShellServices();
+        }
+
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedLanguage) &&
+            DataContext is MainViewModel viewModel)
+        {
+            LanguagePreferenceBox.SelectedValue = viewModel.Settings.SelectedLanguage.ToString();
+            Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
+        }
+    }
+
+    private void LanguagePreferenceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel ||
+            LanguagePreferenceBox.SelectedValue is not string selected ||
+            !Enum.TryParse<AppLanguagePreference>(selected, out var preference) ||
+            viewModel.Settings.SelectedLanguage == preference)
+        {
+            return;
+        }
+
+        viewModel.Settings.SelectedLanguage = preference;
+        Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            var context = DataContext;
+            DataContext = null;
+            DataContext = context;
+        }, DispatcherPriority.Background);
     }
 
     private void ProviderKeyUseButton_Click(object sender, RoutedEventArgs e)
@@ -151,15 +573,97 @@ public partial class MainWindow : Window
         OpenButtonContextMenu(sender);
     }
 
+    private void RenameSelected_Click(object sender, RoutedEventArgs e)
+    {
+        OpenRenamePopup();
+    }
+
+    private void OpenRenamePopup()
+    {
+        if (DataContext is not MainViewModel { SelectedRecording: not null } viewModel || RenamePopup.IsOpen)
+        {
+            return;
+        }
+
+        viewModel.RenameDraft = viewModel.SelectedRecording.DisplayName;
+        restoreRenameFocusOnClose = true;
+        RenamePopup.IsOpen = true;
+    }
+
+    private void RenamePopup_Opened(object sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            RenameTextBox.Focus();
+            RenameTextBox.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void RenamePopup_Closed(object sender, EventArgs e)
+    {
+        if (!restoreRenameFocusOnClose)
+        {
+            return;
+        }
+
+        restoreRenameFocusOnClose = false;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (LibraryList.SelectedItem is { } item &&
+                LibraryList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
+            {
+                container.Focus();
+                return;
+            }
+
+            LibraryList.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void RenamePopup_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            RenamePopup.IsOpen = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Enter &&
+            DataContext is MainViewModel viewModel &&
+            viewModel.ApplyRenameCommand.CanExecute(null))
+        {
+            viewModel.ApplyRenameCommand.Execute(null);
+            RenamePopup.IsOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void RenameCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        RenamePopup.IsOpen = false;
+    }
+
+    private void RenameApplyButton_Click(object sender, RoutedEventArgs e)
+    {
+        RenamePopup.IsOpen = false;
+    }
+
     private void TranscribePrimaryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel viewModel || viewModel.HasApiKeyForSelectedProvider)
+        if (DataContext is not MainViewModel viewModel || viewModel.Settings.HasApiKeyForSelectedProvider)
         {
             return;
         }
 
         SettingsToggle.IsChecked = true;
         Dispatcher.BeginInvoke(() => ProviderKeyBox.Focus(), DispatcherPriority.Loaded);
+    }
+
+    private void OpenStorageSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsToggle.IsChecked = true;
+        Dispatcher.BeginInvoke(() => RecordingsFolderChangeButton.Focus(), DispatcherPriority.Loaded);
     }
 
     private static void OpenButtonContextMenu(object sender)
@@ -176,7 +680,50 @@ public partial class MainWindow : Window
 
     private void SettingsPopup_Opened(object sender, EventArgs e)
     {
-        Dispatcher.BeginInvoke(ApplyResponsiveLayout, DispatcherPriority.Loaded);
+        settingsFocusBeforeOpen = Keyboard.FocusedElement;
+        Dispatcher.BeginInvoke(() =>
+        {
+            ApplyResponsiveLayout();
+            if (!ProviderKeyBox.IsKeyboardFocusWithin)
+            {
+                ThemePreferenceBox.Focus();
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void SettingsFlyoutPanel_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape)
+        {
+            return;
+        }
+
+        restoreSettingsFocusOnClose = true;
+        SettingsToggle.IsChecked = false;
+        e.Handled = true;
+    }
+
+    private void SettingsPopup_Closed(object sender, EventArgs e)
+    {
+        var focusTarget = settingsFocusBeforeOpen;
+        settingsFocusBeforeOpen = null;
+        if (!restoreSettingsFocusOnClose)
+        {
+            return;
+        }
+
+        restoreSettingsFocusOnClose = false;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (focusTarget is UIElement { IsVisible: true, IsEnabled: true } element)
+            {
+                element.Focus();
+            }
+            else
+            {
+                SettingsToggle.Focus();
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
@@ -214,7 +761,7 @@ public partial class MainWindow : Window
 
         CaptureSourceColumn.Width = new GridLength(compact ? 220 : 240);
         CaptureMetersColumn.Width = new GridLength(1, GridUnitType.Star);
-        CaptureTimerColumn.Width = new GridLength(compact ? 140 : 160);
+        CaptureTimerColumn.Width = new GridLength(compact ? 140 : 224);
         CaptureControlsColumn.Width = new GridLength(150);
         CaptureStatusColumn.Width = GridLength.Auto;
 

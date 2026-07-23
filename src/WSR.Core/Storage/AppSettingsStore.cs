@@ -1,9 +1,14 @@
-using System.Text.Json;
 using WSR.Core.Models;
 
 namespace WSR.Core.Storage;
 
-public sealed class AppSettingsStore
+public interface IAppSettingsStore
+{
+    AppSettings Load();
+    void Save(AppSettings settings);
+}
+
+public sealed class AppSettingsStore : IAppSettingsStore
 {
     private const string AppFolderName = "WSR Windows Sound Recorder";
 
@@ -16,26 +21,15 @@ public sealed class AppSettingsStore
 
     public AppSettings Load()
     {
-        if (!File.Exists(SettingsPath))
-        {
-            return new AppSettings();
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), JsonDefaults.Options) ?? new AppSettings();
-        }
-        catch
-        {
-            return new AppSettings();
-        }
+        return StorageFile.TryReadJson<AppSettings>(SettingsPath, out var settings)
+            ? settings!
+            : new AppSettings();
     }
 
     public void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath) ?? ".");
-        var json = JsonSerializer.Serialize(settings, JsonDefaults.Options);
-        File.WriteAllText(SettingsPath, json);
+        ArgumentNullException.ThrowIfNull(settings);
+        StorageFile.WriteJson(SettingsPath, settings);
     }
 
     public static string DefaultSettingsPath()

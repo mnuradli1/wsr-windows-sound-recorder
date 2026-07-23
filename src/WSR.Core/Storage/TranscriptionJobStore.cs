@@ -1,67 +1,132 @@
-using System.Text.Json;
 using WSR.Core.Models;
 
 namespace WSR.Core.Storage;
 
 public sealed class TranscriptionJobStore
 {
+    private const string FilePrefix = ".transcription-";
+    private const string FileSuffix = ".json";
+
     public TranscriptionJobStore(string folderPath)
     {
-        FolderPath = folderPath;
+        FolderPath = StoragePath.NormalizeRoot(folderPath);
     }
 
     public string FolderPath { get; }
 
-    public string PathFor(Guid recordingId) => Path.Combine(FolderPath, $".transcription-{recordingId}.json");
+    /// <summary>
+    /// Returns the persistence path for a job ID. Older WSR releases used the
+    /// recording ID in this position; those files are migrated by LoadAll.
+    /// </summary>
+    public string PathFor(Guid jobId) => Path.Combine(FolderPath, $"{FilePrefix}{jobId}{FileSuffix}");
 
     public void Save(TranscriptionJob job)
     {
-        Directory.CreateDirectory(FolderPath);
-        var json = JsonSerializer.Serialize(job, JsonDefaults.Options);
-        File.WriteAllText(PathFor(job.RecordingID), json);
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Id == Guid.Empty)
+        {
+            job.Id = Guid.NewGuid();
+        }
+
+        if (!IsValidJob(job))
+        {
+            throw new InvalidDataException("The transcription job contains an invalid recording file name.");
+        }
+
+        StorageFile.WriteJson(PathFor(job.Id), job);
     }
 
     public TranscriptionJob? LoadIfExists(Guid recordingId)
     {
-        var path = PathFor(recordingId);
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        return JsonSerializer.Deserialize<TranscriptionJob>(File.ReadAllText(path), JsonDefaults.Options);
+        return LoadAll()
+            .Where(job => job.RecordingID == recordingId)
+            .OrderByDescending(job => job.UpdatedAt)
+            .FirstOrDefault();
     }
 
     public IReadOnlyList<TranscriptionJob> LoadAll()
     {
         Directory.CreateDirectory(FolderPath);
-        return Directory
-            .EnumerateFiles(FolderPath, ".transcription-*.json", SearchOption.TopDirectoryOnly)
+        var persistedJobs = Directory
+            .EnumerateFiles(FolderPath, $"{FilePrefix}*{FileSuffix}", SearchOption.TopDirectoryOnly)
+            .ToList()
             .Select(ReadOrNull)
-            .OfType<TranscriptionJob>()
+            .OfType<PersistedJob>()
+            .ToList();
+
+        var jobGroups = persistedJobs
+            .GroupBy(item => item.Job.Id)
+            .ToList();
+        var canonicalJobs = new List<TranscriptionJob>(jobGroups.Count);
+        foreach (var group in jobGroups)
+        {
+            var winner = group
+                .OrderByDescending(item => item.Job.UpdatedAt)
+                .First();
+            MigrateToJobIdPath(group, winner);
+            canonicalJobs.Add(winner.Job);
+        }
+
+        return canonicalJobs
             .OrderByDescending(job => job.UpdatedAt)
             .ToList();
     }
 
     public void Delete(Guid recordingId)
     {
-        var path = PathFor(recordingId);
-        if (File.Exists(path))
+        Directory.CreateDirectory(FolderPath);
+        var matchingJobs = Directory
+            .EnumerateFiles(FolderPath, $"{FilePrefix}*{FileSuffix}", SearchOption.TopDirectoryOnly)
+            .ToList()
+            .Select(ReadOrNull)
+            .OfType<PersistedJob>()
+            .Where(item => item.Job.RecordingID == recordingId)
+            .ToList();
+
+        foreach (var item in matchingJobs)
         {
-            File.Delete(path);
+            StorageFile.Delete(item.Path);
+            var canonicalPath = PathFor(item.Job.Id);
+            if (!StoragePath.PathsEqual(item.Path, canonicalPath))
+            {
+                StorageFile.Delete(canonicalPath);
+            }
         }
     }
 
-    private static TranscriptionJob? ReadOrNull(string path)
+    private static PersistedJob? ReadOrNull(string path)
     {
-        try
+        return StorageFile.TryReadJson<TranscriptionJob>(path, out var job, IsValidJob)
+            ? new PersistedJob(path, job!)
+            : null;
+    }
+
+    private void MigrateToJobIdPath(IEnumerable<PersistedJob> copies, PersistedJob winner)
+    {
+        var canonicalPath = PathFor(winner.Job.Id);
+        var copyList = copies.ToList();
+        if (!StoragePath.PathsEqual(winner.Path, canonicalPath))
         {
-            return JsonSerializer.Deserialize<TranscriptionJob>(File.ReadAllText(path), JsonDefaults.Options);
+            // Write first and only then remove the legacy file. A crash at either
+            // point leaves at least one complete copy, and duplicate IDs are folded
+            // during the next load.
+            StorageFile.WriteJson(canonicalPath, winner.Job);
         }
-        catch
+
+        foreach (var copy in copyList.Where(copy => !StoragePath.PathsEqual(copy.Path, canonicalPath)))
         {
-            return null;
+            StorageFile.Delete(copy.Path);
         }
     }
-}
 
+    private static bool IsValidJob(TranscriptionJob job)
+    {
+        return job.Id != Guid.Empty &&
+               job.RecordingID != Guid.Empty &&
+               StoragePath.IsSimpleName(job.AudioFileName) &&
+               (string.IsNullOrWhiteSpace(job.TranscriptFileName) ||
+                StoragePath.IsSimpleName(job.TranscriptFileName));
+    }
+
+    private sealed record PersistedJob(string Path, TranscriptionJob Job);
+}

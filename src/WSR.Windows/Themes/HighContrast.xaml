@@ -1,0 +1,46 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System.Windows;assembly=PresentationFramework">
+    <SolidColorBrush x:Key="WindowBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlColorKey}}" />
+    <SolidColorBrush x:Key="ElevatedSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="PanelSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlColorKey}}" />
+    <SolidColorBrush x:Key="InputSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="InputHoverBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlLightColorKey}}" />
+    <SolidColorBrush x:Key="InputPressedBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlDarkColorKey}}" />
+    <SolidColorBrush x:Key="TabShellBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlColorKey}}" />
+    <SolidColorBrush x:Key="SelectedSurfaceBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="BorderBrushMuted" Color="{DynamicResource {x:Static system:SystemColors.ActiveBorderColorKey}}" />
+    <SolidColorBrush x:Key="BorderBrushStrong" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{DynamicResource {x:Static system:SystemColors.GrayTextColorKey}}" />
+    <SolidColorBrush x:Key="TextOnAccentBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightTextColorKey}}" />
+    <SolidColorBrush x:Key="FocusBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="{DynamicResource {x:Static system:SystemColors.HotTrackColorKey}}" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="AccentBorderBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="{DynamicResource {x:Static system:SystemColors.HotTrackColorKey}}" />
+    <SolidColorBrush x:Key="RedBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="RedHoverBrush" Color="{DynamicResource {x:Static system:SystemColors.HotTrackColorKey}}" />
+    <SolidColorBrush x:Key="RedPressedBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="RedSoftBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="RedBorderBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="RedTextBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="GreenBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="WaveformPanelBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="WaveformTrackBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="DataGridHeaderBrush" Color="{DynamicResource {x:Static system:SystemColors.ControlColorKey}}" />
+</ResourceDictionary>

@@ -1,12 +1,18 @@
-name: Windows release
+name: Windows CI and release
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches:
       - main
     tags:
       - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -27,15 +33,118 @@ jobs:
       - name: Build
         run: dotnet build wsr-windows-sound-recorder.sln --configuration Release --no-restore
 
+      - name: Unit tests
+        run: dotnet test tests/WSR.Core.Tests/WSR.Core.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=core-tests.trx"
+
+      - name: Audio service tests
+        run: dotnet test tests/WSR.Services.Tests/WSR.Services.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=services-tests.trx"
+
+      - name: Windows presentation tests
+        run: dotnet test tests/WSR.Windows.Tests/WSR.Windows.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=windows-tests.trx"
+
       - name: E2E
-        run: dotnet run --configuration Release --project tests/WSR.E2E/WSR.E2E.csproj
+        run: dotnet run --configuration Release --no-build --project tests/WSR.E2E/WSR.E2E.csproj
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn
 
       - name: Publish portable app
+        if: github.event_name != 'pull_request'
         shell: pwsh
+        env:
+          WSR_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WSR_SIGNING_CERTIFICATE_BASE64 }}
+          WSR_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WSR_SIGNING_CERTIFICATE_PASSWORD }}
+          WSR_SIGNING_TIMESTAMP_URL: ${{ vars.WSR_SIGNING_TIMESTAMP_URL }}
         run: ./scripts/package-windows.ps1 -Configuration Release -Runtime win-x64
 
+      - name: Smoke-test packaged app
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: ./scripts/test-packaged-app.ps1 -ExpectedVersion "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
+
       - name: Upload portable artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: wsr-windows-sound-recorder-win-x64
-          path: artifacts/release/wsr-windows-sound-recorder-win-x64.zip
+          path: |
+            artifacts/release/wsr-windows-sound-recorder-win-x64.zip
+            artifacts/release/wsr-windows-sound-recorder-win-x64.zip.sha256
+          if-no-files-found: error
+
+      - name: Attest portable release provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/release/wsr-windows-sound-recorder-win-x64.zip
+
+      - name: Generate WinGet manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: ./scripts/generate-winget-manifests.ps1 -Version $env:GITHUB_REF_NAME
+
+      - name: Upload WinGet manifest artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests-${{ github.ref_name }}
+          path: |
+            artifacts/release/winget/manifests/**/*.yaml
+            artifacts/release/winget-manifests-*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wsr-windows-sound-recorder-win-x64
+          path: artifacts/release
+
+      - name: Download WinGet manifest artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: winget-manifests-${{ github.ref_name }}
+          path: artifacts/release/winget-artifact
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/release/wsr-windows-sound-recorder-win-x64.zip
+            artifacts/release/wsr-windows-sound-recorder-win-x64.zip.sha256
+            artifacts/release/winget-artifact/winget-manifests-*.zip
+
+  submit-winget-update:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: windows-latest
+    env:
+      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+
+    steps:
+      - name: Submit WinGet update
+        if: env.WINGET_CREATE_GITHUB_TOKEN != ''
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $installerUrl = "https://github.com/${{ github.repository }}/releases/download/$env:GITHUB_REF_NAME/wsr-windows-sound-recorder-win-x64.zip"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe update mnuradli1.WSR -u $installerUrl -v $version -t $env:WINGET_CREATE_GITHUB_TOKEN --submit
+
+      - name: Explain skipped WinGet submission
+        if: env.WINGET_CREATE_GITHUB_TOKEN == ''
+        shell: pwsh
+        run: Write-Host "WinGet manifests were generated, but automatic submission is disabled until WINGET_CREATE_GITHUB_TOKEN is configured and the first package version has been accepted."

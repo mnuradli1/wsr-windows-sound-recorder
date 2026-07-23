@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>WSR Windows Sound Recorder</value></data>
+  <data name="BrandShort" xml:space="preserve"><value>WSR</value></data>
+  <data name="BrandSubtitle" xml:space="preserve"><value>Perekam Suara Windows</value></data>
+  <data name="Settings" xml:space="preserve"><value>Pengaturan</value></data>
+  <data name="SettingsTooltip" xml:space="preserve"><value>Atur perangkat perekaman dan kunci AI</value></data>
+  <data name="Minimize" xml:space="preserve"><value>Minimalkan</value></data>
+  <data name="MinimizeWindow" xml:space="preserve"><value>Minimalkan jendela</value></data>
+  <data name="MaximizeRestore" xml:space="preserve"><value>Maksimalkan atau pulihkan</value></data>
+  <data name="MaximizeRestoreWindow" xml:space="preserve"><value>Maksimalkan atau pulihkan jendela</value></data>
+  <data name="Close" xml:space="preserve"><value>Tutup</value></data>
+  <data name="CloseWindow" xml:space="preserve"><value>Tutup jendela</value></data>
+  <data name="Source" xml:space="preserve"><value>Sumber</value></data>
+  <data name="RecordingSource" xml:space="preserve"><value>Sumber rekaman</value></data>
+  <data name="StartRecordingShortcut" xml:space="preserve"><value>Mulai merekam (Ctrl+R)</value></data>
+  <data name="StartRecording" xml:space="preserve"><value>Mulai merekam</value></data>
+  <data name="MicrophoneShort" xml:space="preserve"><value>Mik</value></data>
+  <data name="SystemShort" xml:space="preserve"><value>Sistem</value></data>
+  <data name="MicrophoneLevel" xml:space="preserve"><value>Level mikrofon</value></data>
+  <data name="SystemAudioLevel" xml:space="preserve"><value>Level audio sistem</value></data>
+  <data name="Elapsed" xml:space="preserve"><value>Durasi</value></data>
+  <data name="RecordingTimer" xml:space="preserve"><value>Penghitung waktu rekaman</value></data>
+  <data name="StartStopRecordingShortcut" xml:space="preserve"><value>Mulai atau hentikan rekaman (Ctrl+R)</value></data>
+  <data name="RecordStopRecording" xml:space="preserve"><value>Rekam atau hentikan rekaman</value></data>
+  <data name="PauseResumeRecording" xml:space="preserve"><value>Jeda atau lanjutkan rekaman</value></data>
+  <data name="Appearance" xml:space="preserve"><value>Tampilan</value></data>
+  <data name="AppearanceHelp" xml:space="preserve"><value>Teks lebih besar dengan tema Terang, Gelap, atau Sistem Windows.</value></data>
+  <data name="ThemePreference" xml:space="preserve"><value>Preferensi tema</value></data>
+  <data name="Language" xml:space="preserve"><value>Bahasa</value></data>
+  <data name="LanguageHelp" xml:space="preserve"><value>Gunakan bahasa Windows atau pilih Inggris maupun Indonesia.</value></data>
+  <data name="LanguagePreference" xml:space="preserve"><value>Preferensi bahasa</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>Sistem</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>Inggris</value></data>
+  <data name="LanguageIndonesian" xml:space="preserve"><value>Indonesia</value></data>
+  <data name="Devices" xml:space="preserve"><value>Perangkat</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
+  <data name="SystemOutput" xml:space="preserve"><value>Output sistem</value></data>
+  <data name="MicrophoneDevice" xml:space="preserve"><value>Perangkat mikrofon</value></data>
+  <data name="SystemOutputDevice" xml:space="preserve"><value>Perangkat output sistem</value></data>
+  <data name="Storage" xml:space="preserve"><value>Penyimpanan</value></data>
+  <data name="Open" xml:space="preserve"><value>Buka</value></data>
+  <data name="Change" xml:space="preserve"><value>Ubah</value></data>
+  <data name="ProviderKeyTooltip" xml:space="preserve"><value>Kunci penyedia. Disimpan di Windows Credential Manager hanya jika Ingat dicentang.</value></data>
+  <data name="ProviderKey" xml:space="preserve"><value>Kunci penyedia</value></data>
+  <data name="UseKey" xml:space="preserve"><value>Gunakan Kunci</value></data>
+  <data name="Advanced" xml:space="preserve"><value>Lanjutan</value></data>
+  <data name="CompressAudioBeforeUpload" xml:space="preserve"><value>Kompres audio sebelum diunggah</value></data>
+  <data name="AutoNameRecordings" xml:space="preserve"><value>Buat judul untuk transkripsi OpenAI</value></data>
+  <data name="EnableGlobalHotkey" xml:space="preserve"><value>Pintasan rekaman global (Ctrl+Alt+R)</value></data>
+  <data name="MinimizeToTray" xml:space="preserve"><value>Minimalkan ke area notifikasi</value></data>
+  <data name="AIProvider" xml:space="preserve"><value>Penyedia AI</value></data>
+  <data name="SilenceDetection" xml:space="preserve"><value>Deteksi keheningan</value></data>
+  <data name="RememberKey" xml:space="preserve"><value>Ingat kunci</value></data>
+  <data name="ForgetKey" xml:space="preserve"><value>Lupakan kunci</value></data>
+  <data name="AI" xml:space="preserve"><value>AI</value></data>
+  <data name="Failed" xml:space="preserve"><value>Gagal</value></data>
+  <data name="TranscriptionQueueStatus" xml:space="preserve"><value>Status antrean transkripsi</value></data>
+  <data name="TranscriptionProgress" xml:space="preserve"><value>Progres transkripsi</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Batal</value></data>
+  <data name="CancelTranscription" xml:space="preserve"><value>Batalkan transkripsi</value></data>
+  <data name="RetryFailed" xml:space="preserve"><value>Coba Lagi yang Gagal</value></data>
+  <data name="RetryFailedTranscription" xml:space="preserve"><value>Coba ulang transkripsi yang gagal</value></data>
+  <data name="Library" xml:space="preserve"><value>Pustaka</value></data>
+  <data name="RefreshMenu" xml:space="preserve"><value>_Segarkan</value></data>
+  <data name="OpenRecordingsFolderMenu" xml:space="preserve"><value>_Buka folder rekaman</value></data>
+  <data name="ImportAudioMenu" xml:space="preserve"><value>_Impor audio...</value></data>
+  <data name="MoreLibraryActions" xml:space="preserve"><value>Tindakan pustaka lainnya</value></data>
+  <data name="SearchRecordings" xml:space="preserve"><value>Cari rekaman</value></data>
+  <data name="SortRecordings" xml:space="preserve"><value>Urutkan rekaman</value></data>
+  <data name="RecordingHistory" xml:space="preserve"><value>Riwayat rekaman</value></data>
+  <data name="RecordingHistoryHelp" xml:space="preserve"><value>Gunakan tombol Panah untuk berpindah, F2 untuk mengubah nama, atau Shift+F10 untuk tindakan berkas.</value></data>
+  <data name="NoRecordingsYet" xml:space="preserve"><value>Belum ada rekaman</value></data>
+  <data name="NoMatchesFound" xml:space="preserve"><value>Tidak ada hasil</value></data>
+  <data name="EmptyLibraryHelp" xml:space="preserve"><value>Pilih sumber, tekan Rekam, lalu audio tersimpan akan muncul di sini.</value></data>
+  <data name="ClearSearchHelp" xml:space="preserve"><value>Kosongkan kotak pencarian untuk melihat semua rekaman.</value></data>
+  <data name="OpenInExplorerMenu" xml:space="preserve"><value>_Buka di Explorer</value></data>
+  <data name="PlayPauseMenu" xml:space="preserve"><value>_Putar / Jeda</value></data>
+  <data name="TranscribeMenu" xml:space="preserve"><value>_Transkripsikan</value></data>
+  <data name="CopyPathMenu" xml:space="preserve"><value>Salin _Lokasi</value></data>
+  <data name="DeleteMenu" xml:space="preserve"><value>_Hapus</value></data>
+  <data name="TranscriptReady" xml:space="preserve"><value>Transkrip siap</value></data>
+  <data name="SummaryReady" xml:space="preserve"><value>Ringkasan siap</value></data>
+  <data name="RecoveredBadge" xml:space="preserve"><value>Dipulihkan</value></data>
+  <data name="RecoveredTooltip" xml:space="preserve"><value>Dipulihkan setelah sesi rekaman terputus</value></data>
+  <data name="ImportedBadge" xml:space="preserve"><value>Diimpor</value></data>
+  <data name="ImportedTooltip" xml:space="preserve"><value>Berkas audio yang diimpor</value></data>
+  <data name="ResizeLibrary" xml:space="preserve"><value>Seret untuk mengubah ukuran pustaka</value></data>
+  <data name="ResizeLibraryColumn" xml:space="preserve"><value>Ubah ukuran kolom pustaka</value></data>
+  <data name="ReadyToRecord" xml:space="preserve"><value>Siap merekam</value></data>
+  <data name="ReadyToRecordHelp" xml:space="preserve"><value>Ruang kerja tetap sederhana sampai Anda memilih rekaman. Audio tetap lokal hingga Transkripsikan diklik.</value></data>
+  <data name="StepRecord" xml:space="preserve"><value>1. Rekam</value></data>
+  <data name="StepReview" xml:space="preserve"><value>2. Tinjau</value></data>
+  <data name="StepTranscribe" xml:space="preserve"><value>3. Transkripsikan</value></data>
+  <data name="PlayPauseSelectedTooltip" xml:space="preserve"><value>Putar atau jeda rekaman terpilih</value></data>
+  <data name="MoreRecordingActions" xml:space="preserve"><value>Tindakan rekaman lainnya</value></data>
+  <data name="MoreSelectedRecordingActions" xml:space="preserve"><value>Tindakan lain untuk rekaman terpilih</value></data>
+  <data name="Review" xml:space="preserve"><value>Tinjau</value></data>
+  <data name="AudioReview" xml:space="preserve"><value>Tinjau Audio</value></data>
+  <data name="WaveformSeekHelp" xml:space="preserve"><value>Klik di mana saja pada gelombang untuk berpindah posisi.</value></data>
+  <data name="WaveformSeekTarget" xml:space="preserve"><value>Target posisi gelombang</value></data>
+  <data name="TrimStartDrag" xml:space="preserve"><value>Seret untuk mengatur awal potongan</value></data>
+  <data name="TrimEndDrag" xml:space="preserve"><value>Seret untuk mengatur akhir potongan</value></data>
+  <data name="PlaybackScrubber" xml:space="preserve"><value>Penggeser pemutaran</value></data>
+  <data name="PlaybackSpeed" xml:space="preserve"><value>Kecepatan pemutaran</value></data>
+  <data name="TrimAudioHeader" xml:space="preserve"><value>Potong audio — seret gagang pada gelombang</value></data>
+  <data name="Start" xml:space="preserve"><value>Awal</value></data>
+  <data name="End" xml:space="preserve"><value>Akhir</value></data>
+  <data name="TrimStartSeconds" xml:space="preserve"><value>Detik awal potongan</value></data>
+  <data name="TrimEndSeconds" xml:space="preserve"><value>Detik akhir potongan</value></data>
+  <data name="Reset" xml:space="preserve"><value>Atur Ulang</value></data>
+  <data name="SaveTrim" xml:space="preserve"><value>Simpan Potongan</value></data>
+  <data name="Notes" xml:space="preserve"><value>Catatan</value></data>
+  <data name="Save" xml:space="preserve"><value>Simpan</value></data>
+  <data name="SaveTranscriptTooltip" xml:space="preserve"><value>Simpan perubahan transkrip (Ctrl+S)</value></data>
+  <data name="Copy" xml:space="preserve"><value>Salin</value></data>
+  <data name="CopyTranscriptTooltip" xml:space="preserve"><value>Salin teks transkrip</value></data>
+  <data name="Summarize" xml:space="preserve"><value>Ringkas</value></data>
+  <data name="SummarizeTooltip" xml:space="preserve"><value>Buat ringkasan dari transkrip</value></data>
+  <data name="TranscriptText" xml:space="preserve"><value>Teks transkrip</value></data>
+  <data name="NoTranscriptYet" xml:space="preserve"><value>Belum ada transkrip</value></data>
+  <data name="TranscriptSegments" xml:space="preserve"><value>Segmen transkrip</value></data>
+  <data name="Speaker" xml:space="preserve"><value>Pembicara</value></data>
+  <data name="At" xml:space="preserve"><value>Waktu</value></data>
+  <data name="Text" xml:space="preserve"><value>Teks</value></data>
+  <data name="Summary" xml:space="preserve"><value>Ringkasan</value></data>
+  <data name="CopySummaryTooltip" xml:space="preserve"><value>Salin teks ringkasan</value></data>
+  <data name="SummaryText" xml:space="preserve"><value>Teks ringkasan</value></data>
+  <data name="NoSummaryYet" xml:space="preserve"><value>Belum ada ringkasan</value></data>
+  <data name="Export" xml:space="preserve"><value>Ekspor</value></data>
+  <data name="ExportNotes" xml:space="preserve"><value>Ekspor Catatan</value></data>
+  <data name="Format" xml:space="preserve"><value>Format</value></data>
+  <data name="NotesExportFormat" xml:space="preserve"><value>Format ekspor catatan</value></data>
+  <data name="ExportTranscriptTooltip" xml:space="preserve"><value>Ekspor transkrip (Ctrl+E)</value></data>
+  <data name="OpenInExplorer" xml:space="preserve"><value>Buka di Explorer</value></data>
+  <data name="OpenRecordingLocationTooltip" xml:space="preserve"><value>Buka lokasi rekaman terpilih</value></data>
+  <data name="Preview" xml:space="preserve"><value>Pratinjau</value></data>
+  <data name="ExportPreview" xml:space="preserve"><value>Pratinjau ekspor</value></data>
+  <data name="NothingToPreview" xml:space="preserve"><value>Belum ada yang dapat dipratinjau</value></data>
+  <data name="NothingToPreviewHelp" xml:space="preserve"><value>Transkripsikan rekaman terlebih dahulu, lalu pratinjau ekspor akan muncul di sini.</value></data>
+  <data name="OpenExport" xml:space="preserve"><value>Buka Ekspor</value></data>
+  <data name="ShowInExplorer" xml:space="preserve"><value>Tampilkan di Explorer</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Tutup</value></data>
+  <data name="DismissError" xml:space="preserve"><value>Tutup pesan kesalahan</value></data>
+  <data name="ApplicationStatus" xml:space="preserve"><value>Status aplikasi</value></data>
+  <data name="RecoverInterruptedRecordings" xml:space="preserve"><value>Pulihkan rekaman yang terputus</value></data>
+  <data name="ResumeRecording" xml:space="preserve"><value>Lanjutkan rekaman</value></data>
+  <data name="ResumeAfterSleepTooltip" xml:space="preserve"><value>Lanjutkan rekaman yang dijeda saat Windows tidur</value></data>
+  <data name="ResumeAfterSleepAutomation" xml:space="preserve"><value>Lanjutkan rekaman setelah mode tidur</value></data>
+  <data name="AudioSourceMicrophone" xml:space="preserve"><value>Mikrofon</value></data>
+  <data name="AudioSourceSystem" xml:space="preserve"><value>Audio sistem</value></data>
+  <data name="AudioSourceMicrophoneSystem" xml:space="preserve"><value>Mikrofon + sistem</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>Sistem</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Terang</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Gelap</value></data>
+  <data name="SortNewest" xml:space="preserve"><value>Terbaru</value></data>
+  <data name="SortOldest" xml:space="preserve"><value>Terlama</value></data>
+  <data name="SortNameAscending" xml:space="preserve"><value>Nama A-Z</value></data>
+  <data name="SortNameDescending" xml:space="preserve"><value>Nama Z-A</value></data>
+  <data name="SortDurationLongest" xml:space="preserve"><value>Terpanjang</value></data>
+  <data name="SortDurationShortest" xml:space="preserve"><value>Terpendek</value></data>
+  <data name="ExportMarkdown" xml:space="preserve"><value>Markdown</value></data>
+  <data name="ExportText" xml:space="preserve"><value>Teks</value></data>
+  <data name="ExportSrt" xml:space="preserve"><value>Subtitel SRT</value></data>
+  <data name="ExportDocx" xml:space="preserve"><value>Dokumen Word</value></data>
+  <data name="AlreadyRunningMessage" xml:space="preserve"><value>WSR sudah berjalan. Periksa bilah tugas atau area notifikasi.</value></data>
+  <data name="TrayStillRunningTitle" xml:space="preserve"><value>WSR masih berjalan</value></data>
+  <data name="TrayStillRunningMessage" xml:space="preserve"><value>Gunakan Ctrl+Alt+R untuk mulai atau berhenti merekam, atau buka WSR dari area notifikasi.</value></data>
+  <data name="RecoveryPrompt" xml:space="preserve"><value>WSR menemukan {0} sesi rekaman yang terputus. Pulihkan audio yang tersedia sekarang?</value></data>
+  <data name="RecoverRecordings" xml:space="preserve"><value>Pulihkan rekaman</value></data>
+  <data name="ShutdownFailureMessage" xml:space="preserve"><value>WSR mempertahankan berkas pemulihan, tetapi tidak dapat menyelesaikan penutupan dengan baik.&#xA;&#xA;{0}</value></data>
+  <data name="ShutdownTitle" xml:space="preserve"><value>Penutupan WSR</value></data>
+  <data name="GlobalShortcutUnavailableTitle" xml:space="preserve"><value>Pintasan global tidak tersedia</value></data>
+  <data name="GlobalShortcutUnavailableMessage" xml:space="preserve"><value>Ctrl+Alt+R sudah digunakan aplikasi lain. Anda tetap dapat memakai kontrol rekaman di WSR.</value></data>
+  <data name="TrayShowWsr" xml:space="preserve"><value>Tampilkan WSR</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Keluar</value></data>
+  <data name="TrayStopRecording" xml:space="preserve"><value>Hentikan rekaman</value></data>
+  <data name="TrayRecordingTitle" xml:space="preserve"><value>WSR — Merekam</value></data>
+  <!-- String presentasi dinamis yang digunakan lapisan view-model. -->
+  <data name="ActionStop" xml:space="preserve"><value>Berhenti</value></data>
+  <data name="ActionRecord" xml:space="preserve"><value>Rekam</value></data>
+  <data name="ActionResume" xml:space="preserve"><value>Lanjutkan</value></data>
+  <data name="ActionPause" xml:space="preserve"><value>Jeda</value></data>
+  <data name="ActionPlay" xml:space="preserve"><value>Putar</value></data>
+  <data name="ActionAddAIKey" xml:space="preserve"><value>Tambahkan kunci AI</value></data>
+  <data name="ActionTranscribe" xml:space="preserve"><value>Transkripsikan</value></data>
+  <data name="StatusReady" xml:space="preserve"><value>Siap</value></data>
+  <data name="StatusRecording" xml:space="preserve"><value>Merekam</value></data>
+  <data name="StatusPaused" xml:space="preserve"><value>Dijeda</value></data>
+  <data name="StatusAIQueue" xml:space="preserve"><value>Antrean AI</value></data>
+  <data name="StatusWorking" xml:space="preserve"><value>Memproses</value></data>
+  <data name="StatusSaving" xml:space="preserve"><value>Menyimpan</value></data>
+  <data name="StatusUnsaved" xml:space="preserve"><value>Belum disimpan</value></data>
+  <data name="StatusSaved" xml:space="preserve"><value>Tersimpan</value></data>
+  <data name="StatusQueued" xml:space="preserve"><value>Dalam antrean</value></data>
+  <data name="StatusSummarizing" xml:space="preserve"><value>Meringkas</value></data>
+  <data name="StatusMutedInWindows" xml:space="preserve"><value>Dibisukan di Windows</value></data>
+  <data name="StatusPausedLower" xml:space="preserve"><value>Dijeda</value></data>
+  <data name="StatusNoSignal" xml:space="preserve"><value>Tidak ada sinyal</value></data>
+  <data name="StatusSignalDetected" xml:space="preserve"><value>Sinyal terdeteksi</value></data>
+  <data name="StatusIdle" xml:space="preserve"><value>Siaga</value></data>
+  <data name="StatusCapturingAudio" xml:space="preserve"><value>Menangkap audio</value></data>
+  <data name="SilenceDetectionOff" xml:space="preserve"><value>Deteksi keheningan nonaktif</value></data>
+  <data name="ListeningForSilence" xml:space="preserve"><value>Mendeteksi keheningan</value></data>
+  <data name="SignalActive" xml:space="preserve"><value>Sinyal aktif</value></data>
+  <data name="SilenceDetectedSeconds" xml:space="preserve"><value>Keheningan terdeteksi selama {0:0} detik</value></data>
+  <data name="LanguageChangedStatus" xml:space="preserve"><value>Bahasa diubah</value></data>
+
+  <!-- Pilihan rekaman, kesiapan, dan label turunan. -->
+  <data name="PausedSourceFormat" xml:space="preserve"><value>Dijeda · {0}</value></data>
+  <data name="RecordingSourceFormat" xml:space="preserve"><value>Merekam · {0}</value></data>
+  <data name="NextRecordingSourceFormat" xml:space="preserve"><value>Rekaman berikutnya · {0}</value></data>
+  <data name="RecordingCountOne" xml:space="preserve"><value>{0} rekaman</value></data>
+  <data name="RecordingCountMany" xml:space="preserve"><value>{0} rekaman</value></data>
+  <data name="ProviderKeyReady" xml:space="preserve"><value>Kunci {0} siap</value></data>
+  <data name="ProviderKeyMissing" xml:space="preserve"><value>Kunci {0} belum ada</value></data>
+  <data name="ProviderKeyTitle" xml:space="preserve"><value>Kunci {0}</value></data>
+  <data name="TranscriptionReadyHelp" xml:space="preserve"><value>Transkripsi siap digunakan.</value></data>
+  <data name="AddProviderKeyHelp" xml:space="preserve"><value>Tambahkan kunci {0} untuk mengaktifkan transkripsi.</value></data>
+  <data name="FolderReady" xml:space="preserve"><value>Folder siap</value></data>
+  <data name="FolderWillBeCreated" xml:space="preserve"><value>Folder akan dibuat</value></data>
+  <data name="AIReady" xml:space="preserve"><value>AI siap</value></data>
+  <data name="AIKeyMissing" xml:space="preserve"><value>Kunci AI belum ada</value></data>
+  <data name="LocalUntilTranscribe" xml:space="preserve"><value>Audio tetap lokal sampai Anda memilih Transkripsikan.</value></data>
+  <data name="AudioSavedLocally" xml:space="preserve"><value>Audio tersimpan secara lokal</value></data>
+  <data name="SelectOrRecordActionHint" xml:space="preserve"><value>Pilih rekaman atau buat rekaman baru.</value></data>
+  <data name="ReviewBeforeUploadHint" xml:space="preserve"><value>Tinjau rekaman sebelum mengirimnya untuk ditranskripsikan.</value></data>
+  <data name="ReviewAddKeyHint" xml:space="preserve"><value>Tambahkan kunci penyedia AI saat Anda siap mentranskripsikan.</value></data>
+  <data name="SelectBeforeTranscribing" xml:space="preserve"><value>Pilih rekaman sebelum mentranskripsikan.</value></data>
+  <data name="WaitForCurrentTask" xml:space="preserve"><value>Tunggu sampai tugas saat ini selesai.</value></data>
+  <data name="OpenSettingsAddProviderKey" xml:space="preserve"><value>Buka Pengaturan dan tambahkan kunci {0}.</value></data>
+  <data name="UploadsOnlyRange" xml:space="preserve"><value>Hanya {0} yang akan diunggah.</value></data>
+  <data name="UploadsSelectedWhenClicked" xml:space="preserve"><value>Rekaman yang dipilih hanya diunggah saat Anda mengeklik Transkripsikan.</value></data>
+  <data name="ExportsSavedNextToSelection" xml:space="preserve"><value>Hasil ekspor disimpan di samping rekaman yang dipilih.</value></data>
+  <data name="ExportsSaveNextToFile" xml:space="preserve"><value>Hasil ekspor untuk “{0}” akan disimpan di folder rekaman.</value></data>
+  <data name="LastExportFile" xml:space="preserve"><value>Ekspor terakhir: {0}</value></data>
+  <data name="NoExportForSelection" xml:space="preserve"><value>Belum ada ekspor untuk pilihan ini</value></data>
+  <data name="NoActiveSystemOutput" xml:space="preserve"><value>Tidak ada keluaran sistem aktif</value></data>
+  <data name="DevicesReady" xml:space="preserve"><value>Perangkat siap</value></data>
+  <data name="RecoverInterruptedRecordingOne" xml:space="preserve"><value>{0} rekaman terputus dapat dipulihkan</value></data>
+  <data name="RecoverInterruptedRecordingMany" xml:space="preserve"><value>{0} rekaman terputus dapat dipulihkan</value></data>
+
+  <!-- Pemutaran dan pemangkasan. -->
+  <data name="TrimRangeBetween" xml:space="preserve"><value>{0}–{1}</value></data>
+  <data name="FullRecording" xml:space="preserve"><value>Rekaman penuh</value></data>
+  <data name="AiTrimFormat" xml:space="preserve"><value>Bagian yang digunakan AI: {0}</value></data>
+  <data name="NoRecordingSelected" xml:space="preserve"><value>Tidak ada rekaman yang dipilih</value></data>
+  <data name="SelectRecordingPathHint" xml:space="preserve"><value>Pilih rekaman untuk melihat lokasi lokalnya.</value></data>
+  <data name="NextRecordingSavedLocally" xml:space="preserve"><value>Rekaman berikutnya akan disimpan secara lokal.</value></data>
+  <data name="SelectedRecordingMetaFormat" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="JumpedToPosition" xml:space="preserve"><value>Berpindah ke {0}</value></data>
+  <data name="PlaybackPaused" xml:space="preserve"><value>Pemutaran dijeda</value></data>
+  <data name="NoRecordingIsSelected" xml:space="preserve"><value>Tidak ada rekaman yang dipilih.</value></data>
+  <data name="NoPlayableRecordingIsSelected" xml:space="preserve"><value>Tidak ada rekaman yang dapat diputar yang dipilih.</value></data>
+  <data name="TrimRangeEmpty" xml:space="preserve"><value>Rentang pangkas yang dipilih kosong.</value></data>
+  <data name="TrimCannotReplaceSource" xml:space="preserve"><value>Salinan hasil pangkas tidak dapat menggantikan rekaman sumber.</value></data>
+  <data name="SavedFile" xml:space="preserve"><value>Menyimpan {0}</value></data>
+  <data name="NoPlayableRecordingSelected" xml:space="preserve"><value>Tidak ada rekaman yang dapat diputar</value></data>
+  <data name="PlayingRecording" xml:space="preserve"><value>Memutar {0}</value></data>
+  <data name="CouldNotPlayRecording" xml:space="preserve"><value>Tidak dapat memutar rekaman: {0}</value></data>
+  <data name="TrimReset" xml:space="preserve"><value>Rentang pangkas direset</value></data>
+  <data name="CouldNotReadWaveform" xml:space="preserve"><value>Tidak dapat membaca bentuk gelombang: {0}</value></data>
+  <data name="PlaybackFinished" xml:space="preserve"><value>Pemutaran selesai</value></data>
+  <data name="AudioFileCouldNotBePlayed" xml:space="preserve"><value>File audio tidak dapat diputar.</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>Pemutaran gagal: {0}</value></data>
+
+  <!-- Antrean transkripsi. -->
+  <data name="QueueIdle" xml:space="preserve"><value>Antrean siaga</value></data>
+  <data name="NoFailedTranscriptionToRetry" xml:space="preserve"><value>Tidak ada transkripsi gagal untuk dicoba ulang.</value></data>
+  <data name="TranscriptionJobNoLongerActive" xml:space="preserve"><value>Tugas transkripsi sudah tidak aktif.</value></data>
+  <data name="QueueOperationFailed" xml:space="preserve"><value>Operasi antrean gagal: {0}</value></data>
+  <data name="QueueJobStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="QueueInterruptedJobsRequeued" xml:space="preserve"><value>Tugas transkripsi yang terputus telah direkonsiliasi</value></data>
+  <data name="QueueRefreshed" xml:space="preserve"><value>Antrean diperbarui</value></data>
+  <data name="QueueQueuedRecording" xml:space="preserve"><value>{0} dimasukkan ke antrean</value></data>
+  <data name="QueueWaitingForCredentials" xml:space="preserve"><value>Menunggu kunci {0}</value></data>
+  <data name="QueuePreparingAudio" xml:space="preserve"><value>Menyiapkan audio untuk {0}</value></data>
+  <data name="QueueTranscribingRecording" xml:space="preserve"><value>Mentranskripsikan {0}</value></data>
+  <data name="QueueTranscribingWavFallback" xml:space="preserve"><value>Mentranskripsikan {0}. Kompresi audio tidak tersedia, jadi WSR mengunggah WAV yang sudah disiapkan.</value></data>
+  <data name="QueueGeneratingTitle" xml:space="preserve"><value>Membuat judul untuk {0}</value></data>
+  <data name="QueueCancellingRecording" xml:space="preserve"><value>Membatalkan {0}</value></data>
+  <data name="QueueCancelledRecording" xml:space="preserve"><value>{0} dibatalkan</value></data>
+  <data name="QueueRequeuedRecording" xml:space="preserve"><value>{0} dimasukkan kembali ke antrean</value></data>
+  <data name="QueueHistoryRemoved" xml:space="preserve"><value>Riwayat antrean dihapus</value></data>
+  <data name="QueueTranscriptReady" xml:space="preserve"><value>Transkrip {0} siap</value></data>
+  <data name="QueueTranscriptionFailed" xml:space="preserve"><value>Transkripsi {0} gagal: {1}</value></data>
+  <data name="RecordingGeneric" xml:space="preserve"><value>rekaman</value></data>
+  <data name="JobStatusQueued" xml:space="preserve"><value>Dalam antrean</value></data>
+  <data name="JobStatusRunning" xml:space="preserve"><value>Berjalan</value></data>
+  <data name="JobStatusCompleted" xml:space="preserve"><value>Selesai</value></data>
+  <data name="JobStatusFailed" xml:space="preserve"><value>Gagal</value></data>
+  <data name="JobStatusCancelled" xml:space="preserve"><value>Dibatalkan</value></data>
+  <data name="JobStatusUnknown" xml:space="preserve"><value>Tidak diketahui</value></data>
+
+  <!-- Perintah utama, dialog, pemulihan, dan tindakan file. -->
+  <data name="RecordingResumed" xml:space="preserve"><value>Perekaman dilanjutkan</value></data>
+  <data name="RecordingPaused" xml:space="preserve"><value>Perekaman dijeda</value></data>
+  <data name="RecordingWasStopped" xml:space="preserve"><value>Perekaman dihentikan</value></data>
+  <data name="HistoryRefreshed" xml:space="preserve"><value>Riwayat diperbarui</value></data>
+  <data name="ImportAudioDialogTitle" xml:space="preserve"><value>Impor audio</value></data>
+  <data name="AudioFileDialogFilter" xml:space="preserve"><value>File audio|*.wav;*.mp3;*.m4a;*.aac;*.flac|Semua file|*.*</value></data>
+  <data name="StopBeforeImportingAudio" xml:space="preserve"><value>Hentikan perekaman sebelum mengimpor audio.</value></data>
+  <data name="ChooseAudioFilesToImport" xml:space="preserve"><value>Pilih satu atau beberapa file audio untuk diimpor.</value></data>
+  <data name="ImportedAudioFileOne" xml:space="preserve"><value>Mengimpor {0} file audio</value></data>
+  <data name="ImportedAudioFileMany" xml:space="preserve"><value>Mengimpor {0} file audio</value></data>
+  <data name="ImportFailureOne" xml:space="preserve"><value>{0} file tidak dapat diimpor: {1}</value></data>
+  <data name="ImportFailureMany" xml:space="preserve"><value>{0} file tidak dapat diimpor: {1}</value></data>
+  <data name="StopBeforeChangingFolder" xml:space="preserve"><value>Hentikan perekaman sebelum mengganti folder rekaman.</value></data>
+  <data name="ChooseRecordingsFolderDescription" xml:space="preserve"><value>Pilih folder tempat WSR menyimpan rekaman</value></data>
+  <data name="RecordingsFolderChanged" xml:space="preserve"><value>Folder rekaman diubah</value></data>
+  <data name="RecordingsFolderChangedWithWarning" xml:space="preserve"><value>Folder rekaman diubah. {0}</value></data>
+  <data name="PasteProviderKeyFirst" xml:space="preserve"><value>Tempel kunci {0} terlebih dahulu.</value></data>
+  <data name="ProviderKeyLoaded" xml:space="preserve"><value>Kunci {0} dimuat untuk sesi ini</value></data>
+  <data name="ProviderKeyRemoved" xml:space="preserve"><value>Kunci {0} dihapus</value></data>
+  <data name="AddProviderKeyToTranscribe" xml:space="preserve"><value>Tambahkan kunci {0} sebelum mentranskripsikan.</value></data>
+  <data name="RecordingAlreadyQueued" xml:space="preserve"><value>{0} sudah berada dalam antrean.</value></data>
+  <data name="QueuedRecordingWithRange" xml:space="preserve"><value>{0} dimasukkan ke antrean ({1})</value></data>
+  <data name="NoQueuedTranscriptionToCancel" xml:space="preserve"><value>Tidak ada transkripsi dalam antrean untuk dibatalkan.</value></data>
+  <data name="CancellationRequested" xml:space="preserve"><value>Pembatalan diminta</value></data>
+  <data name="NoFailedJobSelected" xml:space="preserve"><value>Tidak ada tugas transkripsi gagal yang dipilih.</value></data>
+  <data name="QueuedRetry" xml:space="preserve"><value>Percobaan ulang {0} dimasukkan ke antrean</value></data>
+  <data name="JobCouldNotBeRetried" xml:space="preserve"><value>Tugas transkripsi tidak dapat dicoba ulang.</value></data>
+  <data name="TranscriptIsEmpty" xml:space="preserve"><value>Transkrip kosong</value></data>
+  <data name="OpenAIKeyRequiredForSummary" xml:space="preserve"><value>Kunci OpenAI diperlukan untuk membuat ringkasan.</value></data>
+  <data name="ProviderReturnedEmptySummary" xml:space="preserve"><value>Penyedia mengembalikan ringkasan kosong.</value></data>
+  <data name="TranscriptSaved" xml:space="preserve"><value>Transkrip disimpan</value></data>
+  <data name="TranscriptSaving" xml:space="preserve"><value>Menyimpan transkrip…</value></data>
+  <data name="TranscriptUnsaved" xml:space="preserve"><value>Perubahan belum disimpan</value></data>
+  <data name="ExportedFile" xml:space="preserve"><value>Mengekspor {0}</value></data>
+  <data name="NoExportFileFound" xml:space="preserve"><value>File ekspor tidak ditemukan</value></data>
+  <data name="OpenedExport" xml:space="preserve"><value>Ekspor dibuka</value></data>
+  <data name="OpenedExportInExplorer" xml:space="preserve"><value>Ekspor dibuka di File Explorer</value></data>
+  <data name="TranscriptCopied" xml:space="preserve"><value>Transkrip disalin</value></data>
+  <data name="SummaryCopied" xml:space="preserve"><value>Ringkasan disalin</value></data>
+  <data name="SummaryIsEmpty" xml:space="preserve"><value>Ringkasan kosong</value></data>
+  <data name="RecordingPathCopied" xml:space="preserve"><value>Lokasi rekaman disalin</value></data>
+  <data name="RenamedRecording" xml:space="preserve"><value>Diubah namanya menjadi {0}</value></data>
+  <data name="CancelTranscriptionBeforeDelete" xml:space="preserve"><value>Batalkan transkripsi sebelum menghapus rekaman ini.</value></data>
+  <data name="DeleteRecordingPrompt" xml:space="preserve"><value>Hapus “{0}”, audio sumber, transkrip, dan ringkasannya? Salinan ekspor atau hasil trim yang sudah ada tetap disimpan.</value></data>
+  <data name="DeleteRecordingTitle" xml:space="preserve"><value>Hapus rekaman</value></data>
+  <data name="DeleteCancelled" xml:space="preserve"><value>Penghapusan dibatalkan</value></data>
+  <data name="RecordingDeleted" xml:space="preserve"><value>Rekaman dihapus</value></data>
+  <data name="OpenedRecordingsFolder" xml:space="preserve"><value>Folder rekaman dibuka</value></data>
+  <data name="RecordingFolderNotFound" xml:space="preserve"><value>Folder rekaman tidak ditemukan</value></data>
+  <data name="OpenedRecordingInExplorer" xml:space="preserve"><value>Rekaman dibuka di File Explorer</value></data>
+  <data name="OpenedRecordingFolder" xml:space="preserve"><value>Folder rekaman dibuka</value></data>
+  <data name="RecordingSourceActive" xml:space="preserve"><value>Merekam {0}</value></data>
+  <data name="RecordingCouldNotStart" xml:space="preserve"><value>Perekaman tidak dapat dimulai</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Rekaman disimpan</value></data>
+  <data name="RecordingSavedCleanupWarning" xml:space="preserve"><value>Rekaman disimpan, tetapi pembersihan perlu diperiksa: {0}</value></data>
+  <data name="RecordingCouldNotBeFinalized" xml:space="preserve"><value>Perekaman tidak dapat diselesaikan</value></data>
+  <data name="TranscriptSearchFailed" xml:space="preserve"><value>Pencarian transkrip gagal: {0}</value></data>
+  <data name="RecordingPausedForSleep" xml:space="preserve"><value>Perekaman dijeda saat Windows bersiap untuk tidur</value></data>
+  <data name="RecordingStoppedPreparingForSleep" xml:space="preserve"><value>Perekaman dihentikan saat Windows bersiap untuk tidur</value></data>
+  <data name="RecordingPausedAfterWake" xml:space="preserve"><value>Perekaman dijeda setelah perangkat bangun. Lanjutkan saat siap.</value></data>
+  <data name="RecoveryPartialFailure" xml:space="preserve"><value>Memulihkan {0} rekaman; {1} gagal. {2}</value></data>
+  <data name="RecoveredRecordingOne" xml:space="preserve"><value>Memulihkan {0} rekaman</value></data>
+  <data name="RecoveredRecordingMany" xml:space="preserve"><value>Memulihkan {0} rekaman</value></data>
+  <data name="AudioPreservedForRecovery" xml:space="preserve"><value>Audio yang tersedia telah disimpan untuk pemulihan.</value></data>
+  <data name="RecoveryFilesNeedAttention" xml:space="preserve"><value>File pemulihan perlu diperiksa: {0}</value></data>
+  <data name="RecordingFailureWithRecoveryDetail" xml:space="preserve"><value>{0}. {1} Kesalahan: {2}</value></data>
+  <data name="CouldNotCopy" xml:space="preserve"><value>Tidak dapat menyalin: {0}</value></data>
+
+  <!-- Presentasi LibraryViewModel. -->
+  <data name="LibraryReady" xml:space="preserve"><value>Pustaka siap</value></data>
+  <data name="LibraryRefreshed" xml:space="preserve"><value>Pustaka diperbarui</value></data>
+  <data name="ImportedRecording" xml:space="preserve"><value>Mengimpor {0}</value></data>
+  <data name="AudioImportFailed" xml:space="preserve"><value>Impor audio gagal</value></data>
+  <data name="RecordingRenameFailed" xml:space="preserve"><value>Perubahan nama rekaman gagal</value></data>
+  <data name="DeletedRecording" xml:space="preserve"><value>Menghapus {0}</value></data>
+  <data name="RecordingDeleteFailed" xml:space="preserve"><value>Penghapusan rekaman gagal</value></data>
+  <data name="AutomaticLibraryRefreshUnavailable" xml:space="preserve"><value>Pembaruan pustaka otomatis tidak tersedia</value></data>
+  <data name="LibrarySearchFailed" xml:space="preserve"><value>Pencarian pustaka gagal</value></data>
+  <data name="AutomaticLibraryRefreshError" xml:space="preserve"><value>Pembaruan pustaka otomatis melaporkan kesalahan</value></data>
+  <data name="AutomaticLibraryRefreshFailed" xml:space="preserve"><value>Pembaruan pustaka otomatis gagal</value></data>
+  <data name="ContextWithError" xml:space="preserve"><value>{0}. {1}</value></data>
+
+  <!-- Presentasi SettingsViewModel. -->
+  <data name="SettingsReady" xml:space="preserve"><value>Pengaturan siap</value></data>
+  <data name="SettingsRepaired" xml:space="preserve"><value>Pengaturan diperbaiki</value></data>
+  <data name="ProviderKeyActiveThisSession" xml:space="preserve"><value>Kunci {0} aktif untuk sesi ini.</value></data>
+  <data name="AddProviderKeySettingsHelp" xml:space="preserve"><value>Tambahkan kunci {0} untuk mengaktifkan transkripsi.</value></data>
+  <data name="ThemeApplyFailed" xml:space="preserve"><value>Tema tidak dapat diterapkan</value></data>
+  <data name="ThemeSaved" xml:space="preserve"><value>Tema disimpan</value></data>
+  <data name="LanguageApplyFailed" xml:space="preserve"><value>Bahasa tidak dapat diterapkan</value></data>
+  <data name="LanguageSaved" xml:space="preserve"><value>Bahasa disimpan</value></data>
+  <data name="AIProviderSaved" xml:space="preserve"><value>Penyedia AI disimpan</value></data>
+  <data name="RecordingSourceSaved" xml:space="preserve"><value>Sumber rekaman disimpan</value></data>
+  <data name="MicrophoneSaved" xml:space="preserve"><value>Mikrofon disimpan</value></data>
+  <data name="SystemOutputSaved" xml:space="preserve"><value>Keluaran sistem disimpan</value></data>
+  <data name="SilenceDetectionSaved" xml:space="preserve"><value>Deteksi keheningan disimpan</value></data>
+  <data name="UploadCompressionSaved" xml:space="preserve"><value>Kompresi unggahan disimpan</value></data>
+  <data name="AutomaticNamingSaved" xml:space="preserve"><value>Penamaan otomatis disimpan</value></data>
+  <data name="GlobalHotkeySaved" xml:space="preserve"><value>Tombol pintas global disimpan</value></data>
+  <data name="TrayPreferenceSaved" xml:space="preserve"><value>Preferensi area notifikasi disimpan</value></data>
+  <data name="ApiKeyPreferenceSaved" xml:space="preserve"><value>Preferensi kunci API disimpan</value></data>
+  <data name="ProviderKeyLoadedRemembered" xml:space="preserve"><value>Kunci {0} dimuat dan diingat</value></data>
+  <data name="ProviderKeyLoadedSession" xml:space="preserve"><value>Kunci {0} dimuat untuk sesi ini</value></data>
+  <data name="ApiKeyActivationFailed" xml:space="preserve"><value>Kunci API tidak dapat diaktifkan</value></data>
+  <data name="ApiKeyRemovalIncomplete" xml:space="preserve"><value>Kunci API tidak dapat dihapus sepenuhnya</value></data>
+  <data name="AudioDevicesRefreshed" xml:space="preserve"><value>Perangkat audio diperbarui</value></data>
+  <data name="RecordingsFolderSaved" xml:space="preserve"><value>Folder rekaman disimpan</value></data>
+  <data name="DefaultMicrophone" xml:space="preserve"><value>Mikrofon default</value></data>
+  <data name="DefaultSystemOutput" xml:space="preserve"><value>Keluaran sistem default</value></data>
+  <data name="AudioDevicesLoadFailed" xml:space="preserve"><value>Perangkat audio tidak dapat dimuat</value></data>
+  <data name="MicrophoneReadinessCheckFailedSentence" xml:space="preserve"><value>Kesiapan mikrofon tidak dapat diperiksa.</value></data>
+  <data name="MicrophoneReadinessCheckFailed" xml:space="preserve"><value>Kesiapan mikrofon tidak dapat diperiksa</value></data>
+  <data name="RememberedProviderKeyLoadFailed" xml:space="preserve"><value>Kunci {0} yang diingat tidak dapat dimuat</value></data>
+  <data name="ActiveApiKeysRemembered" xml:space="preserve"><value>Kunci API aktif akan diingat dengan aman</value></data>
+  <data name="RememberedApiKeysRemoved" xml:space="preserve"><value>Kunci API yang diingat dihapus; kunci sesi aktif tidak berubah</value></data>
+  <data name="RememberedApiKeysUpdateFailed" xml:space="preserve"><value>Kunci API yang diingat tidak dapat diperbarui</value></data>
+  <data name="SavedThemeApplyFailed" xml:space="preserve"><value>Tema tersimpan tidak dapat diterapkan</value></data>
+  <data name="SavedLanguageApplyFailed" xml:space="preserve"><value>Bahasa tersimpan tidak dapat diterapkan</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Pengaturan tidak dapat disimpan</value></data>
+  <data name="MicrophoneMutedWindowsHelp" xml:space="preserve"><value>Mikrofon yang dipilih dibisukan di Windows. Aktifkan suaranya di Pengaturan &gt; Sistem &gt; Suara &gt; Input, lalu coba lagi.</value></data>
+  <data name="MicrophoneUnavailableWindowsHelp" xml:space="preserve"><value>Mikrofon yang dipilih tidak tersedia di Windows. Sambungkan kembali atau aktifkan di Pengaturan &gt; Sistem &gt; Suara &gt; Input, lalu pilih kembali.</value></data>
+  <data name="RecordingSortSaved" xml:space="preserve"><value>Urutan rekaman disimpan</value></data>
+  <data name="PlaybackSpeedSaved" xml:space="preserve"><value>Kecepatan pemutaran disimpan</value></data>
+  <data name="WindowBoundsSaved" xml:space="preserve"><value>Ukuran jendela disimpan</value></data>
+  <data name="RecoveryCompletedWithWarning" xml:space="preserve"><value>{0} rekaman dipulihkan, tetapi pembersihan perlu diperiksa: {1}</value></data>
+  <data name="TrayRecordingStartedMessage" xml:space="preserve"><value>Perekaman dimulai dengan Ctrl+Alt+R.</value></data>
+  <data name="TrayRecordingStoppedMessage" xml:space="preserve"><value>Perekaman dihentikan dan disimpan.</value></data>
+  <data name="CopyAll" xml:space="preserve"><value>Salin semua</value></data>
+  <data name="Transcript" xml:space="preserve"><value>Transkrip</value></data>
+  <data name="CopyTranscriptAndSummaryTooltip" xml:space="preserve"><value>Salin transkrip dan ringkasan sekaligus</value></data>
+  <data name="TranscriptAndSummaryCopied" xml:space="preserve"><value>Transkrip dan ringkasan disalin</value></data>
+  <data name="TranscriptAndSummaryEmpty" xml:space="preserve"><value>Transkrip dan ringkasan kosong</value></data>
+  <data name="EstimatedUploadCompressed" xml:space="preserve"><value>Perkiraan unggahan: {0} selama {1} pada 96 kbps.</value></data>
+  <data name="EstimatedUploadOriginal" xml:space="preserve"><value>Perkiraan unggahan: {0} selama {1} dari audio asli.</value></data>
+  <data name="PreviewTrim" xml:space="preserve"><value>Pratinjau rentang</value></data>
+  <data name="PreviewTrimTooltip" xml:space="preserve"><value>Putar hanya rentang trim yang dipilih</value></data>
+  <data name="TrimPreviewStarted" xml:space="preserve"><value>Mempratinjau rentang trim yang dipilih</value></data>
+  <data name="TrimPreviewFinished" xml:space="preserve"><value>Pratinjau rentang trim selesai</value></data>
+  <data name="QueueDetails" xml:space="preserve"><value>Antrean transkripsi</value></data>
+  <data name="RecordingWorkspace" xml:space="preserve"><value>Ruang kerja rekaman terpilih</value></data>
+  <data name="ReviewTabHelp" xml:space="preserve"><value>Putar, cari posisi, dan pangkas rekaman terpilih.</value></data>
+  <data name="NotesTabHelp" xml:space="preserve"><value>Baca atau edit transkrip dan tinjau ringkasannya.</value></data>
+  <data name="ExportTabHelp" xml:space="preserve"><value>Pratinjau dan ekspor transkrip rekaman terpilih.</value></data>
+  <data name="TranscriptSegmentsReadOnlyHelp" xml:space="preserve"><value>Navigasi transkrip bertanda waktu. Edit transkrip utama pada kotak teks di atas.</value></data>
+  <data name="PlaybackScrubberHelp" xml:space="preserve"><value>Gunakan Panah Kiri dan Kanan untuk berpindah satu detik, atau Page Up dan Page Down untuk sepuluh detik.</value></data>
+  <data name="RenameMenu" xml:space="preserve"><value>_Ubah nama</value></data>
+  <data name="RenameRecording" xml:space="preserve"><value>Ubah nama rekaman</value></data>
+  <data name="RenameRecordingHelp" xml:space="preserve"><value>Masukkan nama baru untuk rekaman terpilih.</value></data>
+  <data name="RecordingName" xml:space="preserve"><value>Nama rekaman</value></data>
+  <data name="Rename" xml:space="preserve"><value>Ubah nama</value></data>
+  <data name="ApplicationError" xml:space="preserve"><value>Kesalahan aplikasi</value></data>
+  <data name="SearchRecordingsShortcut" xml:space="preserve"><value>Cari rekaman (Ctrl+F)</value></data>
+  <data name="About" xml:space="preserve"><value>Tentang</value></data>
+  <data name="VersionFormat" xml:space="preserve"><value>Versi {0}</value></data>
+  <data name="Repository" xml:space="preserve"><value>Repositori</value></data>
+  <data name="Support" xml:space="preserve"><value>Dukungan</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Privasi</value></data>
+  <data name="CheckForUpdates" xml:space="preserve"><value>Periksa pembaruan</value></data>
+  <data name="CouldNotOpenLink" xml:space="preserve"><value>Tautan tidak dapat dibuka.</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Tidak diketahui</value></data>
+  <data name="LoadingRecordings" xml:space="preserve"><value>Memuat rekaman…</value></data>
+  <data name="RecordingLibraryUnavailable" xml:space="preserve"><value>Pustaka rekaman tidak tersedia.</value></data>
+  <data name="RecordingsFolderUnavailable" xml:space="preserve"><value>WSR tidak dapat membaca dan menulis folder rekaman “{0}”. {1} Pilih folder lain di Pengaturan atau coba lagi.</value></data>
+  <data name="TranscriptionQueueOperation" xml:space="preserve"><value>Operasi antrean transkripsi gagal</value></data>
+  <data name="RecordingsFolderChangeOperation" xml:space="preserve"><value>Perubahan folder rekaman gagal</value></data>
+  <data name="RecordingRecoveryOperation" xml:space="preserve"><value>Pemeriksaan pemulihan rekaman gagal</value></data>
+  <data name="RecordingCaptureFailureOperation" xml:space="preserve"><value>Penanganan kegagalan rekaman gagal</value></data>
+  <data name="RecordingLibraryOperation" xml:space="preserve"><value>Operasi pustaka rekaman gagal</value></data>
+  <data name="RetryLibrary" xml:space="preserve"><value>Coba lagi pustaka</value></data>
+  <data name="InsufficientRecordingSpace" xml:space="preserve"><value>Ruang kosong tidak cukup untuk memulai atau melanjutkan perekaman. Tersedia {0}; diperlukan setidaknya {1}.</value></data>
+  <data name="Recorded" xml:space="preserve"><value>Direkam</value></data>
+  <data name="Duration" xml:space="preserve"><value>Durasi</value></data>
+  <data name="AudioDevicesLoading" xml:space="preserve"><value>Memuat perangkat audio…</value></data>
+</root>

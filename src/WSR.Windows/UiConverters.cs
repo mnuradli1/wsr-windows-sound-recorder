@@ -1,24 +1,10 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using WSR.Core.Models;
 using WSR.Windows.Services;
 
 namespace WSR.Windows;
-
-public sealed class InverseBooleanConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        return value is bool flag && !flag;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        return System.Windows.Data.Binding.DoNothing;
-    }
-}
 
 public sealed class InverseBooleanToVisibilityConverter : IValueConverter
 {
@@ -58,10 +44,11 @@ public sealed class DateTimeDisplayConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
+        culture = LocalizationService.Current.Culture;
         return value switch
         {
-            DateTimeOffset date => date.LocalDateTime.ToString("MMM d, ", culture) + date.LocalDateTime.ToString("t", culture),
-            DateTime date => date.ToString("MMM d, ", culture) + date.ToString("t", culture),
+            DateTimeOffset date => date.LocalDateTime.ToString("g", culture),
+            DateTime date => date.ToString("g", culture),
             _ => ""
         };
     }
@@ -78,11 +65,12 @@ public sealed class DisplayNameConverter : IValueConverter
     {
         return value switch
         {
-            AudioSource source => source.ToDisplayName(),
+            AudioSource source => LocalizedDisplayNames.AudioSource(source),
             AIProvider provider => provider.ToDisplayName(),
-            RecordingSortOption sort => sort.ToDisplayName(),
-            TranscriptExportFormat format => format.ToDisplayName(),
-            AppThemePreference theme => theme.ToDisplayName(),
+            RecordingSortOption sort => LocalizedDisplayNames.Sort(sort),
+            TranscriptExportFormat format => LocalizedDisplayNames.ExportFormat(format),
+            AppThemePreference theme => LocalizedDisplayNames.Theme(theme),
+            AppLanguagePreference language => LocalizedDisplayNames.Language(language),
             double speed => $"{speed:0.##}x",
             _ => value?.ToString() ?? ""
         };
@@ -197,38 +185,84 @@ public sealed class SegmentTimestampConverter : IValueConverter
     }
 }
 
-public sealed class DateGroupConverter : IValueConverter
+internal static class LocalizedDisplayNames
+{
+    private const string DevicesReadyMessage = "Devices ready";
+    private const string MicrophoneMutedMessage = "The selected microphone is muted in Windows. Unmute it in Settings > System > Sound > Input, then try again.";
+    private const string MicrophoneUnavailableMessage = "The selected microphone is not available in Windows. Reconnect or enable it in Settings > System > Sound > Input, then select it again.";
+    private const string MicrophoneReadinessFailedMessage = "Microphone readiness could not be checked.";
+
+    public static string AudioSource(AudioSource source) => LocalizationService.Current.Get(source switch
+    {
+        WSR.Core.Models.AudioSource.Microphone => "AudioSourceMicrophone",
+        WSR.Core.Models.AudioSource.System => "AudioSourceSystem",
+        WSR.Core.Models.AudioSource.MicAndSystem => "AudioSourceMicrophoneSystem",
+        _ => throw new ArgumentOutOfRangeException(nameof(source), source, null)
+    });
+
+    public static string Theme(AppThemePreference theme) => LocalizationService.Current.Get(theme switch
+    {
+        AppThemePreference.System => "ThemeSystem",
+        AppThemePreference.Light => "ThemeLight",
+        AppThemePreference.Dark => "ThemeDark",
+        _ => throw new ArgumentOutOfRangeException(nameof(theme), theme, null)
+    });
+
+    public static string Language(AppLanguagePreference language) => LocalizationService.Current.Get(language switch
+    {
+        AppLanguagePreference.System => "LanguageSystem",
+        AppLanguagePreference.English => "LanguageEnglish",
+        AppLanguagePreference.Indonesian => "LanguageIndonesian",
+        _ => throw new ArgumentOutOfRangeException(nameof(language), language, null)
+    });
+
+    public static string Sort(RecordingSortOption sort) => LocalizationService.Current.Get(sort switch
+    {
+        RecordingSortOption.NewestFirst => "SortNewest",
+        RecordingSortOption.OldestFirst => "SortOldest",
+        RecordingSortOption.NameAscending => "SortNameAscending",
+        RecordingSortOption.NameDescending => "SortNameDescending",
+        RecordingSortOption.DurationLongest => "SortDurationLongest",
+        RecordingSortOption.DurationShortest => "SortDurationShortest",
+        _ => throw new ArgumentOutOfRangeException(nameof(sort), sort, null)
+    });
+
+    public static string ExportFormat(TranscriptExportFormat format) => LocalizationService.Current.Get(format switch
+    {
+        TranscriptExportFormat.Markdown => "ExportMarkdown",
+        TranscriptExportFormat.Text => "ExportText",
+        TranscriptExportFormat.Srt => "ExportSrt",
+        TranscriptExportFormat.Docx => "ExportDocx",
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
+    });
+
+    public static string TranscriptionJobStatus(TranscriptionJobStatus status) => LocalizationService.Current.Get(status switch
+    {
+        WSR.Core.Models.TranscriptionJobStatus.Queued => "JobStatusQueued",
+        WSR.Core.Models.TranscriptionJobStatus.Running => "JobStatusRunning",
+        WSR.Core.Models.TranscriptionJobStatus.Completed => "JobStatusCompleted",
+        WSR.Core.Models.TranscriptionJobStatus.Failed => "JobStatusFailed",
+        WSR.Core.Models.TranscriptionJobStatus.Cancelled => "JobStatusCancelled",
+        _ => "JobStatusUnknown"
+    });
+
+    public static string AudioDeviceReadiness(string message) => message switch
+    {
+        DevicesReadyMessage => LocalizationService.Current.Get("DevicesReady"),
+        MicrophoneMutedMessage => LocalizationService.Current.Get("MicrophoneMutedWindowsHelp"),
+        MicrophoneUnavailableMessage => LocalizationService.Current.Get("MicrophoneUnavailableWindowsHelp"),
+        MicrophoneReadinessFailedMessage => LocalizationService.Current.Get("MicrophoneReadinessCheckFailedSentence"),
+        _ => message
+    };
+}
+
+public sealed class TranscriptionJobStatusDisplayConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not DateTimeOffset date)
-        {
-            return "Earlier";
-        }
-
-        var today = DateTime.Today;
-        var local = date.LocalDateTime.Date;
-        if (local == today)
-        {
-            return "Today";
-        }
-
-        if (local == today.AddDays(-1))
-        {
-            return "Yesterday";
-        }
-
-        if (local > today.AddDays(-7))
-        {
-            return "This Week";
-        }
-
-        if (local.Year == today.Year && local.Month == today.Month)
-        {
-            return "This Month";
-        }
-
-        return local.ToString("MMMM yyyy", culture);
+        return value is TranscriptionJobStatus status
+            ? LocalizedDisplayNames.TranscriptionJobStatus(status)
+            : LocalizationService.Current.Get("JobStatusUnknown");
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -237,11 +271,13 @@ public sealed class DateGroupConverter : IValueConverter
     }
 }
 
-public sealed class FileExistsToVisibilityConverter : IValueConverter
+public sealed class RecoveryNoteDisplayConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return value is string path && File.Exists(path) ? Visibility.Visible : Visibility.Collapsed;
+        return value is string note && !string.IsNullOrWhiteSpace(note)
+            ? note
+            : LocalizationService.Current.Get("RecoveredTooltip");
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

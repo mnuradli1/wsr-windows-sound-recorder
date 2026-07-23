@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -10,6 +11,8 @@ using WSR.Core.Models;
 using WSR.Core.Storage;
 using WSR.Services.AI;
 using WSR.Services.Audio;
+using WSR.Services.Library;
+using WSR.Services.Recording;
 using WSR.Windows.Services;
 using Forms = System.Windows.Forms;
 
@@ -17,138 +20,58 @@ namespace WSR.Windows.ViewModels;
 
 public partial class MainViewModel : ObservableObject, IDisposable
 {
+    private enum StatusPillState
+    {
+        Ready,
+        Recording,
+        Paused,
+        Queue,
+        Working,
+        Saving,
+        Unsaved,
+        Saved
+    }
+
     private readonly IAudioRecorder recorder;
     private readonly IAIService aiService;
-    private readonly IAudioDeviceCatalog deviceCatalog;
-    private readonly AppSettingsStore settingsStore;
-    private readonly WindowsCredentialStore credentialStore;
-    private readonly DispatcherTimer elapsedTimer;
-    private readonly DispatcherTimer playbackTimer;
-    private readonly DispatcherTimer libraryRefreshTimer;
     private readonly DispatcherTimer errorBannerTimer;
-    private readonly Stopwatch activeSegmentStopwatch = new();
-    private readonly MediaPlayer mediaPlayer = new();
-    private readonly List<string> completedSegmentPaths = [];
-    private readonly SemaphoreSlim queueGate = new(1, 1);
-    private readonly List<string> temporaryTranscriptionFiles = [];
-    private AppSettings settings;
+    private readonly DispatcherTimer transcriptAutosaveTimer;
+    private readonly SemaphoreSlim recordingLifecycleGate = new(1, 1);
+    private readonly SemaphoreSlim initializationGate = new(1, 1);
+    private readonly CancellationTokenSource lifetimeCancellation = new();
+    private CancellationTokenSource? sidecarLoadCancellation;
+    private Task sidecarLoadTask = Task.CompletedTask;
+    private long sidecarLoadVersion;
+    private RecordingItem? transcriptDraftRecording;
+    private RecordingLibrary? transcriptDraftLibrary;
+    private bool suppressTranscriptChangeTracking;
+    private bool isTranscriptDirty;
+    private bool isTranscriptSaving;
+    private bool isTranscriptLoading;
     private RecordingLibrary library;
     private RecordingSessionManifestStore sessionStore;
+    private RecordingRecoveryService recoveryService;
     private TranscriptionJobStore jobStore;
-    private FileSystemWatcher? libraryWatcher;
-    private RecordingSessionManifest? activeManifest;
-    private string? activeSegmentPath;
-    private DateTimeOffset activeSegmentStartedAt;
-    private DateTimeOffset recordingStartedAt;
-    private TimeSpan accumulatedActiveDuration = TimeSpan.Zero;
-    private DateTimeOffset lastSignalAt = DateTimeOffset.UtcNow;
-    private bool updatingPlaybackPosition;
-    private bool processingQueue;
-
-    [ObservableProperty]
-    private ObservableCollection<RecordingItem> recordings = [];
+    private bool shuttingDown;
+    private bool disposed;
+    private int handlingCaptureFault;
+    private TaskCompletionSource? busyCompletion;
+    private Exception? configuredFolderInitializationError;
+    private bool queueStorageInitialized;
+    private bool isExportPreviewInvalidated = true;
+    private string exportPreviewTextCache = "";
 
     [ObservableProperty]
     private ObservableCollection<TranscriptSegment> transcriptSegments = [];
 
     [ObservableProperty]
-    private ObservableCollection<TranscriptionJob> transcriptionJobs = [];
-
-    [ObservableProperty]
-    private ObservableCollection<AudioCaptureDevice> microphoneDevices = [];
-
-    [ObservableProperty]
-    private ObservableCollection<AudioCaptureDevice> systemDevices = [];
-
-    [ObservableProperty]
-    private ObservableCollection<double> waveformPeaks = [];
-
-    [ObservableProperty]
-    private ObservableCollection<double> liveWaveformPeaks = [];
-
-    [ObservableProperty]
-    private RecordingItem? selectedRecording;
-
-    [ObservableProperty]
-    private TranscriptionJob? selectedJob;
-
-    [ObservableProperty]
-    private AudioSource selectedSource = AudioSource.Microphone;
-
-    [ObservableProperty]
-    private AudioCaptureDevice? selectedMicrophoneDevice;
-
-    [ObservableProperty]
-    private AudioCaptureDevice? selectedSystemDevice;
-
-    [ObservableProperty]
-    private AIProvider selectedProvider = AIProvider.ElevenLabs;
-
-    [ObservableProperty]
-    private RecordingSortOption selectedSort = RecordingSortOption.NewestFirst;
-
-    [ObservableProperty]
     private TranscriptExportFormat selectedExportFormat = TranscriptExportFormat.Markdown;
 
     [ObservableProperty]
-    private AppThemePreference selectedTheme = AppThemePreference.System;
-
-    [ObservableProperty]
-    private string searchText = "";
-
-    [ObservableProperty]
-    private string statusMessage = "Ready";
-
-    [ObservableProperty]
-    private string queueStatusText = "Queue idle";
-
-    [ObservableProperty]
-    private string silenceStatusText = "Silence detection off";
-
-    [ObservableProperty]
-    private bool isRecording;
-
-    [ObservableProperty]
-    private bool isRecordingPaused;
+    private string statusMessage = LocalizationService.Current.Get("StatusReady");
 
     [ObservableProperty]
     private bool isBusy;
-
-    [ObservableProperty]
-    private bool isPlaying;
-
-    [ObservableProperty]
-    private bool isQueueRunning;
-
-    [ObservableProperty]
-    private bool enableSilenceDetection;
-
-    [ObservableProperty]
-    private bool rememberApiKeys;
-
-    [ObservableProperty]
-    private float microphoneLevel;
-
-    [ObservableProperty]
-    private float systemLevel;
-
-    [ObservableProperty]
-    private double playbackSpeed = 1;
-
-    [ObservableProperty]
-    private double playbackPositionSeconds;
-
-    [ObservableProperty]
-    private double trimStartSeconds;
-
-    [ObservableProperty]
-    private double trimEndSeconds;
-
-    [ObservableProperty]
-    private double aiProgress;
-
-    [ObservableProperty]
-    private string elapsedText = "00:00";
 
     [ObservableProperty]
     private string transcriptText = "";
@@ -160,15 +83,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string renameDraft = "";
 
     [ObservableProperty]
-    private string apiKeyDraft = "";
-
-    [ObservableProperty]
     private string lastExportPath = "";
 
     [ObservableProperty]
     private string errorBannerText = "";
 
-    private List<RecordingItem> allRecordings = [];
+    [ObservableProperty]
+    private int pendingRecoveryCount;
+
+    [ObservableProperty]
+    private bool showSleepResumePrompt;
+
+    [ObservableProperty]
+    private bool isLibraryAvailable;
+
+    [ObservableProperty]
+    private bool isLibraryInitializing;
+
+    [ObservableProperty]
+    private string libraryUnavailableMessage = "";
 
     public MainViewModel(IAudioRecorder recorder, IAIService aiService)
         : this(recorder, aiService, new WindowsAudioDeviceCatalog(), new AppSettingsStore(), new WindowsCredentialStore())
@@ -179,140 +112,268 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IAudioRecorder recorder,
         IAIService aiService,
         IAudioDeviceCatalog deviceCatalog,
-        AppSettingsStore settingsStore,
-        WindowsCredentialStore credentialStore)
+        IAppSettingsStore settingsStore,
+        IApiCredentialStore credentialStore)
     {
         this.recorder = recorder;
         this.aiService = aiService;
-        this.deviceCatalog = deviceCatalog;
-        this.settingsStore = settingsStore;
-        this.credentialStore = credentialStore;
-        settings = settingsStore.Load();
-        ThemeService.Apply(settings.ThemePreference);
-
-        var folder = settings.RecordingsFolderPath;
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            var music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            folder = Path.Combine(string.IsNullOrWhiteSpace(music) ? home : music, "WSR Recordings");
-            settings.RecordingsFolderPath = folder;
-        }
-
+        Settings = new SettingsViewModel(
+            settingsStore,
+            credentialStore,
+            new ProcessApiKeyEnvironment(),
+            new WindowsSettingsAppearanceService(),
+            deviceCatalog,
+            deferAudioDeviceLoad: true);
+        Settings.PropertyChanged += OnSettingsPropertyChanged;
+        Settings.RecordingsFolderChangeRequested += OnRecordingsFolderChangeRequested;
+        StatusMessage = L("StatusReady");
+        var folder = ResolveConfiguredFolder(Settings.RecordingsFolderPath);
         library = new RecordingLibrary(folder);
+        Library = CreateLibraryViewModel(
+            new RecordingLibraryWorkspace(library, loadImmediately: false),
+            watchFileSystem: false);
+        Library.SelectedSort = Settings.RecordingSort;
         sessionStore = new RecordingSessionManifestStore(folder);
+        Recording = CreateRecordingViewModel(library, sessionStore);
+        Recording.PropertyChanged += OnRecordingStateChanged;
+        recoveryService = new RecordingRecoveryService(library, sessionStore);
         jobStore = new TranscriptionJobStore(folder);
-
-        Sources = Enum.GetValues<AudioSource>();
-        Providers = Enum.GetValues<AIProvider>();
-        SortOptions = Enum.GetValues<RecordingSortOption>();
-        ExportFormats = Enum.GetValues<TranscriptExportFormat>();
-        ThemeOptions = Enum.GetValues<AppThemePreference>();
-        PlaybackSpeeds = [0.75, 1, 1.25, 1.5, 2];
-
-        SelectedSource = settings.SelectedSource;
-        SelectedProvider = settings.Provider;
-        SelectedSort = settings.RecordingSort;
-        SelectedTheme = settings.ThemePreference;
-        EnableSilenceDetection = settings.EnableSilenceDetection;
-        RememberApiKeys = settings.RememberApiKeys;
-        PlaybackSpeed = settings.PlaybackSpeed <= 0 ? 1 : settings.PlaybackSpeed;
-        SilenceStatusText = EnableSilenceDetection ? "Listening for silence" : "Silence detection off";
-
-        LoadDevices();
-        LoadSavedCredentials();
-
-        recorder.SourceLevelUpdated += OnSourceLevelUpdated;
-        elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        elapsedTimer.Tick += (_, _) => UpdateElapsedText();
-        playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        playbackTimer.Tick += (_, _) => UpdatePlaybackPositionFromPlayer();
-        libraryRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        libraryRefreshTimer.Tick += (_, _) =>
+        Queue = CreateQueueViewModel(CreateQueueService(reconcileInterruptedJobs: false));
+        Playback = new PlaybackViewModel(Settings.PlaybackSpeed);
+        Playback.PropertyChanged += OnPlaybackPropertyChanged;
+        Playback.NotificationRaised += OnPlaybackNotificationRaised;
+        Playback.PlaybackSpeedPreferenceChanged += OnPlaybackSpeedPreferenceChanged;
+        transcriptAutosaveTimer = new DispatcherTimer
         {
-            libraryRefreshTimer.Stop();
-            LoadRecordings();
-            LoadJobs();
+            Interval = TimeSpan.FromMilliseconds(750)
         };
+        transcriptAutosaveTimer.Tick += OnTranscriptAutosaveTick;
+        TranscriptSegments.CollectionChanged += OnTranscriptSegmentsCollectionChanged;
+        ApplyLibrarySelection(Library.SelectedRecording);
+
+        ExportFormats = Enum.GetValues<TranscriptExportFormat>();
+
+        CleanupStaleTranscriptionFiles();
+
+        recorder.CaptureFaulted += OnCaptureFaulted;
         errorBannerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         errorBannerTimer.Tick += (_, _) =>
         {
             errorBannerTimer.Stop();
             ErrorBannerText = "";
         };
-        mediaPlayer.MediaEnded += (_, _) =>
-        {
-            IsPlaying = false;
-            playbackTimer.Stop();
-            StatusMessage = "Playback finished";
-            RefreshDerivedState();
-        };
-
-        LoadRecordings();
-        LoadJobs();
-        StartLibraryWatcher();
-        SaveSettings();
     }
 
-    public IReadOnlyList<AudioSource> Sources { get; }
-    public IReadOnlyList<AIProvider> Providers { get; }
-    public IReadOnlyList<RecordingSortOption> SortOptions { get; }
     public IReadOnlyList<TranscriptExportFormat> ExportFormats { get; }
-    public IReadOnlyList<AppThemePreference> ThemeOptions { get; }
-    public IReadOnlyList<double> PlaybackSpeeds { get; }
-    public AppSettings Settings => settings;
+    public IReadOnlyList<double> PlaybackSpeeds => Playback.PlaybackSpeeds;
+    public SettingsViewModel Settings { get; }
+    public LibraryViewModel Library { get; private set; }
+    public RecordingSessionViewModel Recording { get; private set; }
+    public QueueViewModel Queue { get; private set; }
+    public PlaybackViewModel Playback { get; }
+
+    /// <summary>
+    /// Loads the existing library after the window has started rendering. The
+    /// workspace intentionally skips synchronous disk I/O in the constructor,
+    /// so startup must perform this first asynchronous refresh explicitly.
+    /// </summary>
+    public async Task InitializeAsync()
+    {
+        await initializationGate.WaitAsync(lifetimeCancellation.Token);
+        try
+        {
+            if (disposed || shuttingDown)
+            {
+                return;
+            }
+
+            IsLibraryInitializing = true;
+            LibraryUnavailableMessage = "";
+            var deviceInitialization = Settings.InitializeAudioDevicesAsync(
+                lifetimeCancellation.Token);
+            var pathError = configuredFolderInitializationError;
+            if (pathError is not null)
+            {
+                await deviceInitialization;
+                throw new IOException(
+                    $"The configured recordings folder path is invalid: {Settings.RecordingsFolderPath}",
+                    pathError);
+            }
+
+            var storageValidation = ValidateRecordingFolderAsync(
+                library.FolderPath,
+                lifetimeCancellation.Token);
+            await Task.WhenAll(deviceInitialization, storageValidation);
+            if (!queueStorageInitialized)
+            {
+                await Task.Run(
+                    () => Queue.ReconcileInterruptedJobs(),
+                    lifetimeCancellation.Token);
+                queueStorageInitialized = true;
+            }
+            else
+            {
+                await Task.Run(
+                    () => Queue.RefreshFromStore(),
+                    lifetimeCancellation.Token);
+            }
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            Library.StartWatching();
+            await RefreshPendingRecoveryCountAsync(lifetimeCancellation.Token);
+            SetLibraryAvailable();
+
+            if (Queue.AllJobs.Any(job => job.Status == TranscriptionJobStatus.Queued))
+            {
+                ObserveBackgroundTask(
+                    Queue.ProcessAsync(),
+                    L("TranscriptionQueueOperation"),
+                    markLibraryUnavailableOnStorageFailure: true);
+            }
+        }
+        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            SetLibraryUnavailable(exception);
+        }
+        finally
+        {
+            IsLibraryInitializing = false;
+            initializationGate.Release();
+            RefreshDerivedState();
+        }
+    }
+
+    public RecordingItem? SelectedRecording
+    {
+        get => Library.SelectedRecording;
+        set => Library.SelectedRecording = value;
+    }
+    public bool IsRecording => Recording.IsRecording;
+    public bool IsRecordingPaused => Recording.IsPaused;
+    public ObservableCollection<TranscriptionJob> TranscriptionJobs => Queue.TranscriptionJobs;
+    public TranscriptionJob? SelectedJob
+    {
+        get => Queue.SelectedJob;
+        set => Queue.SelectedJob = value;
+    }
+    public string QueueStatusText => Queue.QueueStatusText;
+    public double AiProgress => Queue.AiProgress;
+    public bool IsQueueRunning => Queue.IsQueueRunning;
+    public ObservableCollection<double> WaveformPeaks => Playback.WaveformPeaks;
+    public bool IsPlaying => Playback.IsPlaying;
+    public double PlaybackSpeed
+    {
+        get => Playback.PlaybackSpeed;
+        set => Playback.PlaybackSpeed = value;
+    }
+    public double PlaybackPositionSeconds
+    {
+        get => Playback.PlaybackPositionSeconds;
+        set => Playback.PlaybackPositionSeconds = value;
+    }
+    public double TrimStartSeconds
+    {
+        get => Playback.TrimStartSeconds;
+        set => Playback.TrimStartSeconds = value;
+    }
+    public double TrimEndSeconds
+    {
+        get => Playback.TrimEndSeconds;
+        set => Playback.TrimEndSeconds = value;
+    }
     public string FolderPath => library.FolderPath;
-    public string RecordingButtonText => IsRecording ? "Stop" : "Record";
-    public string PauseButtonText => IsRecordingPaused ? "Resume" : "Pause";
+    public string RecordingButtonText => L(IsRecording ? "ActionStop" : "ActionRecord");
+    public string PauseButtonText => L(IsRecordingPaused ? "ActionResume" : "ActionPause");
     public System.Windows.Media.Brush RecordingButtonBrush => IsRecording
         ? ThemeBrush("RedPressedBrush")
         : ThemeBrush("RedBrush");
-    public string StatusPillText => IsRecordingPaused ? "Paused" : IsRecording ? "Recording" : IsQueueRunning ? "AI Queue" : IsBusy ? "Working" : SelectedRecording is null ? "Ready" : "Saved";
-    public System.Windows.Media.Brush StatusPillBackgroundBrush => StatusPillText switch
+    private StatusPillState CurrentStatusPillState => IsRecordingPaused
+        ? StatusPillState.Paused
+        : IsRecording
+            ? StatusPillState.Recording
+            : IsQueueRunning
+                ? StatusPillState.Queue
+                : IsBusy
+                    ? StatusPillState.Working
+                    : IsTranscriptSaving
+                        ? StatusPillState.Saving
+                        : IsTranscriptDirty
+                            ? StatusPillState.Unsaved
+                            : SelectedRecording is null
+                                ? StatusPillState.Ready
+                                : StatusPillState.Saved;
+    public string StatusPillText => L(CurrentStatusPillState switch
     {
-        "Recording" => ThemeBrush("RedSoftBrush"),
-        "Paused" => ThemeBrush("WarningSoftBrush"),
-        "AI Queue" => ThemeBrush("AccentSoftBrush"),
-        "Working" => ThemeBrush("AccentSoftBrush"),
-        "Saved" => ThemeBrush("SuccessSoftBrush"),
+        StatusPillState.Recording => "StatusRecording",
+        StatusPillState.Paused => "StatusPaused",
+        StatusPillState.Queue => "StatusAIQueue",
+        StatusPillState.Working => "StatusWorking",
+        StatusPillState.Saving => "StatusSaving",
+        StatusPillState.Unsaved => "StatusUnsaved",
+        StatusPillState.Saved => "StatusSaved",
+        _ => "StatusReady"
+    });
+    public System.Windows.Media.Brush StatusPillBackgroundBrush => CurrentStatusPillState switch
+    {
+        StatusPillState.Recording => ThemeBrush("RedSoftBrush"),
+        StatusPillState.Paused => ThemeBrush("WarningSoftBrush"),
+        StatusPillState.Queue => ThemeBrush("AccentSoftBrush"),
+        StatusPillState.Working => ThemeBrush("AccentSoftBrush"),
+        StatusPillState.Saving => ThemeBrush("AccentSoftBrush"),
+        StatusPillState.Unsaved => ThemeBrush("WarningSoftBrush"),
+        StatusPillState.Saved => ThemeBrush("SuccessSoftBrush"),
         _ => ThemeBrush("PanelSurfaceBrush")
     };
-    public System.Windows.Media.Brush StatusPillBorderBrush => StatusPillText switch
+    public System.Windows.Media.Brush StatusPillBorderBrush => CurrentStatusPillState switch
     {
-        "Recording" => ThemeBrush("RedBorderBrush"),
-        "Paused" => ThemeBrush("WarningBorderBrush"),
-        "AI Queue" => ThemeBrush("AccentBorderBrush"),
-        "Working" => ThemeBrush("AccentBorderBrush"),
-        "Saved" => ThemeBrush("SuccessBorderBrush"),
+        StatusPillState.Recording => ThemeBrush("RedBorderBrush"),
+        StatusPillState.Paused => ThemeBrush("WarningBorderBrush"),
+        StatusPillState.Queue => ThemeBrush("AccentBorderBrush"),
+        StatusPillState.Working => ThemeBrush("AccentBorderBrush"),
+        StatusPillState.Saving => ThemeBrush("AccentBorderBrush"),
+        StatusPillState.Unsaved => ThemeBrush("WarningBorderBrush"),
+        StatusPillState.Saved => ThemeBrush("SuccessBorderBrush"),
         _ => ThemeBrush("BorderBrushMuted")
     };
-    public System.Windows.Media.Brush StatusPillForegroundBrush => StatusPillText switch
+    public System.Windows.Media.Brush StatusPillForegroundBrush => CurrentStatusPillState switch
     {
-        "Recording" => ThemeBrush("RedTextBrush"),
-        "Paused" => ThemeBrush("WarningTextBrush"),
-        "AI Queue" => ThemeBrush("AccentTextBrush"),
-        "Working" => ThemeBrush("AccentTextBrush"),
-        "Saved" => ThemeBrush("SuccessTextBrush"),
+        StatusPillState.Recording => ThemeBrush("RedTextBrush"),
+        StatusPillState.Paused => ThemeBrush("WarningTextBrush"),
+        StatusPillState.Queue => ThemeBrush("AccentTextBrush"),
+        StatusPillState.Working => ThemeBrush("AccentTextBrush"),
+        StatusPillState.Saving => ThemeBrush("AccentTextBrush"),
+        StatusPillState.Unsaved => ThemeBrush("WarningTextBrush"),
+        StatusPillState.Saved => ThemeBrush("SuccessTextBrush"),
         _ => ThemeBrush("TextSecondaryBrush")
     };
-    public string SelectedRecordingTitle => SelectedRecording?.DisplayName ?? "No recording selected";
-    public string SelectedRecordingPath => SelectedRecording?.AudioPath ?? "Record something or choose an item from history.";
-    public string SelectedRecordingMeta => SelectedRecording is null
-        ? "The next recording will be saved locally."
-        : $"{SelectedRecording.Source.ToDisplayName()} | {FormatDuration(TimeSpan.FromSeconds(SelectedRecording.DurationSeconds))} | {SelectedRecording.StartedAt.LocalDateTime:MMM d, yyyy} {SelectedRecording.StartedAt.LocalDateTime:t}";
+    public string SelectedRecordingTitle => Playback.SelectedRecordingTitle;
+    public string SelectedRecordingPath => Playback.SelectedRecordingPath;
+    public string SelectedRecordingMeta => Playback.SelectedRecordingMeta;
     public string SourceHintText => IsRecording
-        ? IsRecordingPaused ? $"Paused: {SelectedSource.ToDisplayName()}" : $"Recording source: {SelectedSource.ToDisplayName()}"
-        : $"Next recording: {SelectedSource.ToDisplayName()}";
-    public string RecordingCountText => Recordings.Count == 1 ? "1 recording" : $"{Recordings.Count} recordings";
-    public string PlayButtonText => IsPlaying ? "Pause" : "Play";
-    public string TranscribeButtonText => IsQueueRunning ? "Queued" : SelectedRecording is not null && !HasApiKeyForSelectedProvider ? "Add AI Key" : "Transcribe";
-    public string ApiKeyStatus => HasApiKeyForSelectedProvider ? $"{SelectedProvider.ToDisplayName()} key ready" : $"{SelectedProvider.ToDisplayName()} key missing";
-    public string AiSettingsTitle => $"{SelectedProvider.ToDisplayName()} key";
+        ? IsRecordingPaused
+            ? F("PausedSourceFormat", LocalizedDisplayNames.AudioSource(Settings.SelectedSource))
+            : F("RecordingSourceFormat", LocalizedDisplayNames.AudioSource(Settings.SelectedSource))
+        : F("NextRecordingSourceFormat", LocalizedDisplayNames.AudioSource(Settings.SelectedSource));
+    public string RecordingCountText => F(
+        Library.Recordings.Count == 1 ? "RecordingCountOne" : "RecordingCountMany",
+        Library.Recordings.Count);
+    public string PlayButtonText => Playback.PlayButtonText;
+    public string TranscribeButtonText => L(HasPendingJobForSelectedRecording
+        ? "StatusQueued"
+        : SelectedRecording is not null && !HasApiKeyForSelectedProvider
+            ? "ActionAddAIKey"
+            : "ActionTranscribe");
+    public string ApiKeyStatus => F(
+        HasApiKeyForSelectedProvider ? "ProviderKeyReady" : "ProviderKeyMissing",
+        Settings.SelectedProvider.ToDisplayName());
+    public string AiSettingsTitle => F("ProviderKeyTitle", Settings.SelectedProvider.ToDisplayName());
     public string AiSettingsHelpText => HasApiKeyForSelectedProvider
-        ? "Transcription is ready. Audio uploads only when you press Transcribe."
-        : $"Add a {SelectedProvider.ToDisplayName()} key to enable Transcribe.";
-    public string FolderReadinessText => Directory.Exists(library.FolderPath) ? "Folder ready" : "Folder will be created";
-    public string AiReadinessText => HasApiKeyForSelectedProvider ? "AI ready" : "AI key missing";
+        ? L("TranscriptionReadyHelp")
+        : F("AddProviderKeyHelp", Settings.SelectedProvider.ToDisplayName());
+    public string FolderReadinessText => L(Directory.Exists(library.FolderPath) ? "FolderReady" : "FolderWillBeCreated");
+    public string AiReadinessText => L(HasApiKeyForSelectedProvider ? "AIReady" : "AIKeyMissing");
     public System.Windows.Media.Brush AiReadinessBackgroundBrush => HasApiKeyForSelectedProvider
         ? ThemeBrush("SuccessSoftBrush")
         : ThemeBrush("WarningSoftBrush");
@@ -322,135 +383,503 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public System.Windows.Media.Brush AiReadinessForegroundBrush => HasApiKeyForSelectedProvider
         ? ThemeBrush("SuccessTextBrush")
         : ThemeBrush("WarningTextBrush");
-    public string PrivacyBoundaryText => "Local until Transcribe";
-    public string SelectedRecordingStatusText => SelectedRecording is null ? "No recording selected" : "Audio saved locally";
+    public string PrivacyBoundaryText => L("LocalUntilTranscribe");
+    public string SelectedRecordingStatusText => L(SelectedRecording is null ? "NoRecordingSelected" : "AudioSavedLocally");
     public string SelectedRecordingActionHint => SelectedRecording is null
-        ? "Record a new session or choose a recording from the local history."
+        ? L("SelectOrRecordActionHint")
         : HasApiKeyForSelectedProvider
-            ? "Review locally first. Audio uploads only when you press Transcribe."
-            : "Review locally first. Add an AI key when you are ready to transcribe.";
+            ? L("ReviewBeforeUploadHint")
+            : L("ReviewAddKeyHint");
     public string TranscribeHelpText => SelectedRecording is null
-        ? "Select a recording before transcribing."
+        ? L("SelectBeforeTranscribing")
         : IsBusy
-            ? "Wait for the current task to finish."
+            ? L("WaitForCurrentTask")
             : !HasApiKeyForSelectedProvider
-                ? $"Opens Settings to add a {SelectedProvider.ToDisplayName()} key."
+                ? F("OpenSettingsAddProviderKey", Settings.SelectedProvider.ToDisplayName())
                 : HasActiveTrim
-                    ? $"Uploads only {TrimRangeText.Replace("AI trim: ", "", StringComparison.Ordinal)}."
-                    : "Uploads the selected recording only when clicked.";
+                    ? F("UploadsOnlyRange", Playback.TrimRangeValueText)
+                    : L("UploadsSelectedWhenClicked");
+    public string UploadEstimateText
+    {
+        get
+        {
+            if (SelectedRecording is null)
+            {
+                return "";
+            }
+
+            var estimate = AudioUploadEstimator.Estimate(
+                SelectedRecording,
+                Playback.CurrentTrimRange,
+                Settings.CompressAudioBeforeUpload);
+            return F(
+                estimate.IsCompressed ? "EstimatedUploadCompressed" : "EstimatedUploadOriginal",
+                FormatByteSize(estimate.EstimatedBytes),
+                FormatDuration(estimate.SelectedDuration));
+        }
+    }
     public string ExportDestinationText => SelectedRecording is null
-        ? "Exports are saved next to the selected recording."
-        : $"Exports save next to {Path.GetFileName(SelectedRecording.AudioPath)}.";
+        ? L("ExportsSavedNextToSelection")
+        : F("ExportsSaveNextToFile", SelectedRecording.DisplayName);
     public bool HasLastExport => !string.IsNullOrWhiteSpace(LastExportPath) && File.Exists(LastExportPath);
     public bool CanOpenLastExport => HasLastExport;
     public string LastExportFileText => HasLastExport
-        ? $"Last export: {Path.GetFileName(LastExportPath)}"
-        : "No export yet for this selection.";
-    public string DeviceStatusText => SystemDevices.Count <= 1 && SelectedSource != AudioSource.Microphone
-        ? "No active system output was found; Windows default may fail."
-        : "Devices ready";
-    public string PlaybackPositionText => $"{FormatDuration(TimeSpan.FromSeconds(PlaybackPositionSeconds))} / {FormatDuration(TimeSpan.FromSeconds(SelectedRecordingDurationSeconds))}";
-    public string TrimRangeText => TrimEndSeconds > 0 && SelectedRecordingDurationSeconds > 0
-        ? $"AI trim: {FormatDuration(TimeSpan.FromSeconds(TrimStartSeconds))} to {FormatDuration(TimeSpan.FromSeconds(TrimEndSeconds))}"
-        : "AI trim: full recording";
-    public double MeterOpacity => IsRecording ? 1 : 0.58;
-    public double SelectedRecordingDurationSeconds => SelectedRecording?.DurationSeconds ?? 0;
-    public bool HasApiKeyForSelectedProvider => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ApiKeyEnvironmentVariable(SelectedProvider)));
-    public bool HasRecordings => Recordings.Count > 0;
+        ? F("LastExportFile", Path.GetFileName(LastExportPath))
+        : L("NoExportForSelection");
+    public string DeviceStatusText => Settings.SelectedSource is AudioSource.Microphone or AudioSource.MicAndSystem && !Settings.MicrophoneReadiness.CanRecord
+        ? LocalizedDisplayNames.AudioDeviceReadiness(Settings.MicrophoneReadiness.Message)
+        : Settings.SystemDevices.Count <= 1 && Settings.SelectedSource != AudioSource.Microphone
+            ? L("NoActiveSystemOutput")
+            : L("DevicesReady");
+    public string PlaybackPositionText => Playback.PlaybackPositionText;
+    public string TrimRangeText => Playback.TrimRangeText;
+    public double SelectedRecordingDurationSeconds => Playback.SelectedRecordingDurationSeconds;
+    public bool HasApiKeyForSelectedProvider => Settings.HasApiKeyForSelectedProvider;
+    public bool HasRecordings => Library.HasRecordings;
     public bool HasSelectedRecording => SelectedRecording is not null;
     public bool HasTranscriptText => !string.IsNullOrWhiteSpace(TranscriptText);
     public bool HasSummaryText => !string.IsNullOrWhiteSpace(SummaryText);
     public bool HasTranscriptSegments => TranscriptSegments.Count > 0;
-    public bool HasQueueJobs => TranscriptionJobs.Count > 0;
-    public bool HasFailedJobs => TranscriptionJobs.Any(job => job.Status == TranscriptionJobStatus.Failed);
-    public bool ShowQueueBanner => IsQueueRunning || HasFailedJobs;
-    public bool HasErrorBanner => !string.IsNullOrWhiteSpace(ErrorBannerText);
-    public bool HasLibraryFilter => !string.IsNullOrWhiteSpace(SearchText);
-    public string ExportPreviewText => SelectedRecording is null || string.IsNullOrWhiteSpace(TranscriptText)
+    public bool IsTranscriptDirty => isTranscriptDirty;
+    public bool IsTranscriptSaving => isTranscriptSaving;
+    public bool IsTranscriptLoading => isTranscriptLoading;
+    public string TranscriptSaveStatusText => SelectedRecording is null
         ? ""
-        : TranscriptExporter.PreviewText(SelectedRecording, TranscriptText, TranscriptSegments, SelectedExportFormat);
+        : L(IsTranscriptSaving
+            ? "TranscriptSaving"
+            : IsTranscriptDirty
+                ? "TranscriptUnsaved"
+                : "TranscriptSaved");
+    public bool HasQueueJobs => Queue.HasQueueJobs;
+    public bool HasFailedJobs => Queue.HasFailedJobs;
+    public bool HasPendingJobs => Queue.HasPendingJobs;
+    public bool HasPendingRecoveries => PendingRecoveryCount > 0;
+    public string RecoveryStatusText => PendingRecoveryCount == 1
+        ? F("RecoverInterruptedRecordingOne", PendingRecoveryCount)
+        : F("RecoverInterruptedRecordingMany", PendingRecoveryCount);
+    public bool HasCancelableJob => Queue.HasCancelableJob;
+    public bool ShowQueueBanner => HasPendingJobs || HasFailedJobs;
+    public bool HasErrorBanner => !string.IsNullOrWhiteSpace(ErrorBannerText);
+    public bool HasLibraryFilter => Library.HasLibraryFilter;
+    public string ExportPreviewText
+    {
+        get
+        {
+            if (!isExportPreviewInvalidated)
+            {
+                return exportPreviewTextCache;
+            }
+
+            exportPreviewTextCache = SelectedRecording is null || !HasContentForSelectedExportFormat
+                ? ""
+                : TranscriptExporter.PreviewText(
+                    SelectedRecording,
+                    TranscriptText,
+                    TranscriptSegments,
+                    SelectedExportFormat,
+                    CurrentTranscriptExportLabels(SelectedRecording.Source));
+            isExportPreviewInvalidated = false;
+            return exportPreviewTextCache;
+        }
+    }
     public bool HasExportPreview => !string.IsNullOrWhiteSpace(ExportPreviewText);
-    public bool HasActiveTrim => SelectedRecording is not null
-        && (TrimStartSeconds > 0.01 || (TrimEndSeconds > 0 && TrimEndSeconds < SelectedRecordingDurationSeconds - 0.1));
-    public bool CanSelectRecordings => !IsRecording && !IsBusy;
-    public bool CanUseSelectedRecordingActions => HasSelectedRecording && !IsRecording && !IsBusy;
+    public bool HasActiveTrim => Playback.HasActiveTrim;
+    public bool HasLibraryUnavailableError =>
+        !IsLibraryAvailable && !string.IsNullOrWhiteSpace(LibraryUnavailableMessage);
+    public bool CanRetryLibrary => HasLibraryUnavailableError && !IsLibraryInitializing && !shuttingDown;
+    public bool CanSelectRecordings => IsLibraryAvailable && !IsRecording && !IsBusy;
+    public bool HasPendingJobForSelectedRecording =>
+        SelectedRecording is not null && Queue.HasPendingJobForRecording(SelectedRecording.Id);
+    public bool CanUseSelectedRecordingActions =>
+        IsLibraryAvailable && HasSelectedRecording && !IsRecording && !IsBusy;
+    public bool CanMutateSelectedRecording => CanUseSelectedRecordingActions && !HasPendingJobForSelectedRecording;
+    public bool CanChangeLibraryFolder =>
+        !IsRecording && !IsBusy && !IsLibraryInitializing && !HasPendingJobs;
     public bool CanPauseRecording => IsRecording;
-    public bool CanRename => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(RenameDraft);
-    public bool CanPlaySelected => CanUseSelectedRecordingActions && SelectedRecording is not null && File.Exists(SelectedRecording.AudioPath);
-    public bool CanTranscribe => CanUseSelectedRecordingActions;
-    public bool CanSummarize => CanUseSelectedRecordingActions && !string.IsNullOrWhiteSpace(TranscriptText);
+    public bool CanRename => CanMutateSelectedRecording && !string.IsNullOrWhiteSpace(RenameDraft);
+    public bool CanPlaySelected => Playback.CanPlaySelected;
+    public bool CanTranscribe => CanUseSelectedRecordingActions && !HasPendingJobForSelectedRecording;
+    public bool CanSummarize => CanMutateSelectedRecording && !string.IsNullOrWhiteSpace(TranscriptText) && Settings.HasApiKey(AIProvider.OpenAI);
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopySummary => !string.IsNullOrWhiteSpace(SummaryText);
-    public bool CanExportTranscript => CanUseSelectedRecordingActions && (!string.IsNullOrWhiteSpace(TranscriptText) || TranscriptSegments.Count > 0);
-    public bool CanSaveTranscript => CanUseSelectedRecordingActions;
-    public string MicrophoneStatus => IsRecordingPaused ? "paused" : IsRecording && MicrophoneLevel < 0.02f ? "no signal" : IsRecording ? "signal detected" : "idle";
-    public string SystemStatus => IsRecordingPaused ? "paused" : IsRecording && SystemLevel < 0.02f ? "no signal" : IsRecording ? "capturing audio" : "idle";
-
-    partial void OnSelectedRecordingChanged(RecordingItem? value)
+    public bool CanCopyTranscriptAndSummary => CanCopyTranscript || CanCopySummary;
+    public bool CanExportTranscript => CanUseSelectedRecordingActions && HasContentForSelectedExportFormat;
+    public bool CanSaveTranscript => CanMutateSelectedRecording && IsTranscriptDirty && !IsTranscriptLoading;
+    private bool HasContentForSelectedExportFormat => SelectedExportFormat == TranscriptExportFormat.Srt
+        ? TranscriptSegments.Any(segment => !string.IsNullOrWhiteSpace(segment.Text))
+        : !string.IsNullOrWhiteSpace(TranscriptText);
+    partial void OnTranscriptSegmentsChanged(
+        ObservableCollection<TranscriptSegment>? oldValue,
+        ObservableCollection<TranscriptSegment> newValue)
     {
-        LoadSelectedSidecars();
-        RenameDraft = value?.DisplayName ?? "";
-        LastExportPath = "";
-        StopPlayback();
-        LoadWaveform();
-        ResetTrimToSelection();
-        RefreshDerivedState();
+        if (oldValue is not null)
+        {
+            oldValue.CollectionChanged -= OnTranscriptSegmentsCollectionChanged;
+        }
+        newValue.CollectionChanged += OnTranscriptSegmentsCollectionChanged;
+        RefreshTranscriptSegmentDependentState();
     }
 
-    partial void OnSearchTextChanged(string value)
+    private void OnTranscriptSegmentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        ApplyLibraryFilter();
-        OnPropertyChanged(nameof(HasLibraryFilter));
+        RefreshTranscriptSegmentDependentState();
     }
 
-    partial void OnTranscriptSegmentsChanged(ObservableCollection<TranscriptSegment> value)
+    private void RefreshTranscriptSegmentDependentState()
     {
         OnPropertyChanged(nameof(HasTranscriptSegments));
         OnPropertyChanged(nameof(CanExportTranscript));
-        OnPropertyChanged(nameof(ExportPreviewText));
-        OnPropertyChanged(nameof(HasExportPreview));
+        InvalidateExportPreview();
     }
 
     partial void OnSelectedExportFormatChanged(TranscriptExportFormat value)
     {
+        OnPropertyChanged(nameof(CanExportTranscript));
+        InvalidateExportPreview();
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (value)
+        {
+            busyCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        else
+        {
+            busyCompletion?.TrySetResult();
+            busyCompletion = null;
+        }
+
+        RefreshDerivedState();
+    }
+
+    partial void OnTranscriptTextChanged(string value)
+    {
+        RefreshTranscriptDependentState();
+        if (suppressTranscriptChangeTracking || shuttingDown || disposed)
+        {
+            return;
+        }
+
+        var recording = transcriptDraftRecording;
+        if (recording is null || SelectedRecording?.Id != recording.Id)
+        {
+            return;
+        }
+
+        if (IsTranscriptLoading)
+        {
+            // A keystroke is authoritative. Prevent the asynchronous sidecar read
+            // that was started for this selection from overwriting the user's edit.
+            Interlocked.Increment(ref sidecarLoadVersion);
+            sidecarLoadCancellation?.Cancel();
+            SetTranscriptLoading(false);
+        }
+
+        SetTranscriptSaveState(dirty: true, saving: false);
+        transcriptAutosaveTimer.Stop();
+        transcriptAutosaveTimer.Start();
+    }
+    partial void OnSummaryTextChanged(string value) => RefreshSummaryDependentState();
+
+    private void RefreshTranscriptDependentState()
+    {
+        OnPropertyChanged(nameof(HasTranscriptText));
+        OnPropertyChanged(nameof(CanSummarize));
+        OnPropertyChanged(nameof(CanCopyTranscript));
+        OnPropertyChanged(nameof(CanCopyTranscriptAndSummary));
+        OnPropertyChanged(nameof(CanExportTranscript));
+        InvalidateExportPreview();
+    }
+
+    private void RefreshSummaryDependentState()
+    {
+        OnPropertyChanged(nameof(HasSummaryText));
+        OnPropertyChanged(nameof(CanCopySummary));
+        OnPropertyChanged(nameof(CanCopyTranscriptAndSummary));
+    }
+
+    private void InvalidateExportPreview()
+    {
+        isExportPreviewInvalidated = true;
         OnPropertyChanged(nameof(ExportPreviewText));
         OnPropertyChanged(nameof(HasExportPreview));
     }
 
-    partial void OnTranscriptionJobsChanged(ObservableCollection<TranscriptionJob> value)
+    partial void OnIsLibraryAvailableChanged(bool value)
     {
-        OnPropertyChanged(nameof(HasQueueJobs));
-        OnPropertyChanged(nameof(HasFailedJobs));
-        OnPropertyChanged(nameof(ShowQueueBanner));
-    }
-
-    partial void OnSelectedSortChanged(RecordingSortOption value)
-    {
-        settings.RecordingSort = value;
-        SaveSettings();
-        ApplyLibraryFilter();
-    }
-
-    partial void OnSelectedThemeChanged(AppThemePreference value)
-    {
-        settings.ThemePreference = value;
-        ThemeService.Apply(value);
-        SaveSettings();
+        OnPropertyChanged(nameof(HasLibraryUnavailableError));
+        OnPropertyChanged(nameof(CanRetryLibrary));
+        RetryLibraryCommand.NotifyCanExecuteChanged();
         RefreshDerivedState();
     }
 
-    partial void OnIsBusyChanged(bool value) => RefreshDerivedState();
-    partial void OnIsRecordingChanged(bool value) => RefreshDerivedState();
-    partial void OnIsRecordingPausedChanged(bool value) => RefreshDerivedState();
-    partial void OnIsQueueRunningChanged(bool value) => RefreshDerivedState();
-    partial void OnTranscriptTextChanged(string value) => RefreshDerivedState();
-    partial void OnSummaryTextChanged(string value) => RefreshDerivedState();
+    partial void OnIsLibraryInitializingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRetryLibrary));
+        RetryLibraryCommand.NotifyCanExecuteChanged();
+        RefreshDerivedState();
+    }
 
-    partial void OnLastExportPathChanged(string value) => RefreshDerivedState();
+    partial void OnLibraryUnavailableMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasLibraryUnavailableError));
+        OnPropertyChanged(nameof(CanRetryLibrary));
+        RetryLibraryCommand.NotifyCanExecuteChanged();
+    }
+
+    private void OnRecordingStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RecordingSessionViewModel.IsRecording))
+        {
+            OnPropertyChanged(nameof(IsRecording));
+        }
+
+        if (e.PropertyName == nameof(RecordingSessionViewModel.IsPaused))
+        {
+            OnPropertyChanged(nameof(IsRecordingPaused));
+        }
+
+        if (e.PropertyName is nameof(RecordingSessionViewModel.IsRecording) or
+            nameof(RecordingSessionViewModel.IsPaused))
+        {
+            RefreshDerivedState();
+        }
+    }
+
+    private LibraryViewModel CreateLibraryViewModel(
+        RecordingLibraryWorkspace workspace,
+        bool attachEvents = true,
+        bool watchFileSystem = true)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        var viewModel = dispatcher is null
+            ? new LibraryViewModel(workspace, watchFileSystem: watchFileSystem)
+            : new LibraryViewModel(workspace, dispatcher, watchFileSystem: watchFileSystem);
+        if (attachEvents)
+        {
+            AttachLibraryViewModel(viewModel);
+        }
+        return viewModel;
+    }
+
+    private void AttachLibraryViewModel(LibraryViewModel viewModel)
+    {
+        viewModel.SelectionChanged += OnLibrarySelectionChanged;
+        viewModel.StatusChanged += OnLibraryStatusChanged;
+        viewModel.ErrorOccurred += OnLibraryErrorOccurred;
+        viewModel.PropertyChanged += OnLibraryPropertyChanged;
+    }
+
+    private RecordingSessionViewModel CreateRecordingViewModel(
+        RecordingLibrary targetLibrary,
+        RecordingSessionManifestStore targetSessionStore)
+    {
+        var viewModel = new RecordingSessionViewModel(
+            new RecordingSessionCoordinator(recorder, targetLibrary, targetSessionStore),
+            recorder);
+        viewModel.ConfigurePresentation(
+            Settings.EnableSilenceDetection,
+            Settings.SilenceThreshold,
+            Settings.MicrophoneReadiness);
+        return viewModel;
+    }
+
+    private void DetachLibraryViewModel(LibraryViewModel viewModel)
+    {
+        viewModel.SelectionChanged -= OnLibrarySelectionChanged;
+        viewModel.StatusChanged -= OnLibraryStatusChanged;
+        viewModel.ErrorOccurred -= OnLibraryErrorOccurred;
+        viewModel.PropertyChanged -= OnLibraryPropertyChanged;
+    }
+
+    private void OnLibrarySelectionChanged(object? sender, LibrarySelectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(SelectedRecording));
+        ApplyLibrarySelection(e.Selection);
+    }
+
+    private void ApplyLibrarySelection(RecordingItem? recording)
+    {
+        FlushTranscriptEdits();
+        LoadSelectedSidecars(recording);
+        RenameDraft = recording?.DisplayName ?? "";
+        LastExportPath = "";
+        Playback.LoadRecording(recording);
+        InvalidateExportPreview();
+        RefreshDerivedState();
+    }
+
+    private void OnLibraryStatusChanged(object? sender, LibraryStatusChangedEventArgs e)
+    {
+        if (e.IsError)
+        {
+            ShowError(e.Message);
+        }
+        else if (!string.IsNullOrWhiteSpace(e.Message))
+        {
+            StatusMessage = e.Message;
+        }
+    }
+
+    private void OnLibraryErrorOccurred(object? sender, LibraryErrorEventArgs e) => ShowError(e.Message);
+
+    private void OnLibraryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LibraryViewModel.SelectedSort))
+        {
+            Settings.UpdateRecordingSort(Library.SelectedSort);
+        }
+
+        if (e.PropertyName is nameof(LibraryViewModel.HasRecordings) or
+            nameof(LibraryViewModel.VisibleRecordingCount) or
+            nameof(LibraryViewModel.HasLibraryFilter) or
+            nameof(LibraryViewModel.IsBusy))
+        {
+            OnPropertyChanged(nameof(RecordingCountText));
+            OnPropertyChanged(nameof(HasRecordings));
+            OnPropertyChanged(nameof(HasLibraryFilter));
+        }
+    }
+
+    private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedLanguage))
+        {
+            Playback.RefreshLocalization();
+            Queue.RefreshLocalization();
+            Library.RefreshLocalization();
+            Settings.RefreshLocalization();
+            Recording.RefreshLocalization();
+            StatusMessage = L("LanguageChangedStatus");
+            RefreshLocalizedPresentation();
+        }
+        else if (e.PropertyName == nameof(SettingsViewModel.ErrorMessage) && Settings.HasError)
+        {
+            ShowError(Settings.ErrorMessage);
+        }
+        else if (e.PropertyName == nameof(SettingsViewModel.StatusMessage) && !string.IsNullOrWhiteSpace(Settings.StatusMessage))
+        {
+            StatusMessage = Settings.StatusMessage;
+        }
+
+        switch (e.PropertyName)
+        {
+            case nameof(SettingsViewModel.SelectedTheme):
+                RefreshThemeDependentPresentation();
+                break;
+            case nameof(SettingsViewModel.SelectedProvider):
+            case nameof(SettingsViewModel.HasApiKeyForSelectedProvider):
+                RefreshAiSettingsDependentState();
+                break;
+            case nameof(SettingsViewModel.SelectedSource):
+                OnPropertyChanged(nameof(SourceHintText));
+                OnPropertyChanged(nameof(DeviceStatusText));
+                break;
+            case nameof(SettingsViewModel.SelectedMicrophoneDevice):
+            case nameof(SettingsViewModel.SelectedSystemDevice):
+            case nameof(SettingsViewModel.MicrophoneReadiness):
+                OnPropertyChanged(nameof(DeviceStatusText));
+                break;
+            case nameof(SettingsViewModel.CompressAudioBeforeUpload):
+                OnPropertyChanged(nameof(UploadEstimateText));
+                break;
+        }
+
+        if (e.PropertyName is nameof(SettingsViewModel.EnableSilenceDetection) or
+            nameof(SettingsViewModel.MicrophoneReadiness))
+        {
+            Recording.ConfigurePresentation(
+                Settings.EnableSilenceDetection,
+                Settings.SilenceThreshold,
+                Settings.MicrophoneReadiness);
+        }
+
+        if (e.PropertyName == nameof(SettingsViewModel.HasApiKeyForSelectedProvider) &&
+            Settings.HasApiKeyForSelectedProvider)
+        {
+            ObserveBackgroundTask(
+                Queue.ProcessAsync(),
+                L("TranscriptionQueueOperation"),
+                markLibraryUnavailableOnStorageFailure: true);
+        }
+    }
+
+    private void OnRecordingsFolderChangeRequested(object? sender, RecordingsFolderChangeRequestedEventArgs e)
+    {
+        ObserveBackgroundTask(
+            ChooseRecordingsFolderAsync(e.CurrentFolderPath),
+            L("RecordingsFolderChangeOperation"));
+    }
+
+    private void OnQueuePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(QueueViewModel.SelectedJob):
+                OnPropertyChanged(nameof(SelectedJob));
+                break;
+            case nameof(QueueViewModel.QueueStatusText):
+                OnPropertyChanged(nameof(QueueStatusText));
+                break;
+            case nameof(QueueViewModel.AiProgress):
+                OnPropertyChanged(nameof(AiProgress));
+                break;
+            case nameof(QueueViewModel.IsQueueRunning):
+                OnPropertyChanged(nameof(IsQueueRunning));
+                NotifyStatusPillPresentation();
+                break;
+            case nameof(QueueViewModel.HasQueueJobs):
+                OnPropertyChanged(nameof(HasQueueJobs));
+                break;
+            case nameof(QueueViewModel.HasFailedJobs):
+                OnPropertyChanged(nameof(HasFailedJobs));
+                break;
+            case nameof(QueueViewModel.HasPendingJobs):
+                OnPropertyChanged(nameof(HasPendingJobs));
+                break;
+            case nameof(QueueViewModel.HasCancelableJob):
+                OnPropertyChanged(nameof(HasCancelableJob));
+                break;
+            case nameof(QueueViewModel.ShowQueueBanner):
+                OnPropertyChanged(nameof(ShowQueueBanner));
+                RefreshQueueActionState();
+                break;
+        }
+    }
+
+    private void NotifyQueueForwardingProperties()
+    {
+        OnPropertyChanged(nameof(TranscriptionJobs));
+        OnPropertyChanged(nameof(SelectedJob));
+        OnPropertyChanged(nameof(QueueStatusText));
+        OnPropertyChanged(nameof(AiProgress));
+        OnPropertyChanged(nameof(IsQueueRunning));
+        OnPropertyChanged(nameof(HasQueueJobs));
+        OnPropertyChanged(nameof(HasFailedJobs));
+        OnPropertyChanged(nameof(HasPendingJobs));
+        OnPropertyChanged(nameof(HasCancelableJob));
+        OnPropertyChanged(nameof(ShowQueueBanner));
+        NotifyStatusPillPresentation();
+        RefreshQueueActionState();
+    }
+
+    partial void OnLastExportPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasLastExport));
+        OnPropertyChanged(nameof(CanOpenLastExport));
+        OnPropertyChanged(nameof(LastExportFileText));
+    }
 
     partial void OnErrorBannerTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasErrorBanner));
+    }
+
+    partial void OnPendingRecoveryCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasPendingRecoveries));
+        OnPropertyChanged(nameof(RecoveryStatusText));
     }
 
     partial void OnRenameDraftChanged(string value)
@@ -458,148 +887,269 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanRename));
     }
 
-    partial void OnSelectedSourceChanged(AudioSource value)
+    private void OnPlaybackSpeedPreferenceChanged(object? sender, PlaybackSpeedChangedEventArgs e)
     {
-        settings.SelectedSource = value;
-        SaveSettings();
-        RefreshDerivedState();
+        Settings.UpdatePlaybackSpeed(e.Speed);
     }
 
-    partial void OnSelectedProviderChanged(AIProvider value)
+    private void OnPlaybackNotificationRaised(object? sender, PlaybackNotificationEventArgs e)
     {
-        settings.Provider = value;
-        SaveSettings();
-        RefreshDerivedState();
-    }
-
-    partial void OnSelectedMicrophoneDeviceChanged(AudioCaptureDevice? value)
-    {
-        settings.MicrophoneDeviceId = value?.Id;
-        SaveSettings();
-    }
-
-    partial void OnSelectedSystemDeviceChanged(AudioCaptureDevice? value)
-    {
-        settings.SystemDeviceId = value?.Id;
-        SaveSettings();
-        OnPropertyChanged(nameof(DeviceStatusText));
-    }
-
-    partial void OnEnableSilenceDetectionChanged(bool value)
-    {
-        settings.EnableSilenceDetection = value;
-        SilenceStatusText = value ? "Listening for silence" : "Silence detection off";
-        SaveSettings();
-    }
-
-    partial void OnRememberApiKeysChanged(bool value)
-    {
-        settings.RememberApiKeys = value;
-        SaveSettings();
-    }
-
-    partial void OnPlaybackSpeedChanged(double value)
-    {
-        if (value <= 0)
+        if (e.Kind == PlaybackNotificationKind.Error)
         {
-            return;
+            ShowError(e.Message);
+        }
+        else
+        {
+            StatusMessage = e.Message;
+        }
+    }
+
+    private void OnPlaybackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PlaybackViewModel.WaveformPeaks):
+                OnPropertyChanged(nameof(WaveformPeaks));
+                break;
+            case nameof(PlaybackViewModel.IsPlaying):
+                OnPropertyChanged(nameof(IsPlaying));
+                break;
+            case nameof(PlaybackViewModel.PlaybackSpeed):
+                OnPropertyChanged(nameof(PlaybackSpeed));
+                break;
+            case nameof(PlaybackViewModel.PlaybackPositionSeconds):
+                OnPropertyChanged(nameof(PlaybackPositionSeconds));
+                break;
+            case nameof(PlaybackViewModel.TrimStartSeconds):
+                OnPropertyChanged(nameof(TrimStartSeconds));
+                break;
+            case nameof(PlaybackViewModel.TrimEndSeconds):
+                OnPropertyChanged(nameof(TrimEndSeconds));
+                break;
+            case nameof(PlaybackViewModel.PlayButtonText):
+                OnPropertyChanged(nameof(PlayButtonText));
+                break;
+            case nameof(PlaybackViewModel.PlaybackPositionText):
+                OnPropertyChanged(nameof(PlaybackPositionText));
+                break;
+            case nameof(PlaybackViewModel.TrimRangeText):
+                OnPropertyChanged(nameof(TrimRangeText));
+                break;
+            case nameof(PlaybackViewModel.HasActiveTrim):
+                OnPropertyChanged(nameof(HasActiveTrim));
+                break;
+            case nameof(PlaybackViewModel.SelectedRecordingDurationSeconds):
+                OnPropertyChanged(nameof(SelectedRecordingDurationSeconds));
+                break;
+            case nameof(PlaybackViewModel.SelectedRecordingTitle):
+                OnPropertyChanged(nameof(SelectedRecordingTitle));
+                break;
+            case nameof(PlaybackViewModel.SelectedRecordingPath):
+                OnPropertyChanged(nameof(SelectedRecordingPath));
+                break;
+            case nameof(PlaybackViewModel.SelectedRecordingMeta):
+                OnPropertyChanged(nameof(SelectedRecordingMeta));
+                break;
+            case nameof(PlaybackViewModel.CanPlaySelected):
+                OnPropertyChanged(nameof(CanPlaySelected));
+                break;
         }
 
-        mediaPlayer.SpeedRatio = value;
-        settings.PlaybackSpeed = value;
-        SaveSettings();
-    }
-
-    partial void OnPlaybackPositionSecondsChanged(double value)
-    {
-        if (updatingPlaybackPosition || SelectedRecording is null)
+        if (e.PropertyName is nameof(PlaybackViewModel.TrimStartSeconds) or
+            nameof(PlaybackViewModel.TrimEndSeconds) or
+            nameof(PlaybackViewModel.HasActiveTrim))
         {
-            return;
+            OnPropertyChanged(nameof(TranscribeHelpText));
+            OnPropertyChanged(nameof(UploadEstimateText));
         }
-
-        mediaPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(value, 0, SelectedRecordingDurationSeconds));
-        RefreshDerivedState();
-    }
-
-    partial void OnTrimStartSecondsChanged(double value)
-    {
-        if (TrimEndSeconds > 0 && value > TrimEndSeconds)
-        {
-            TrimEndSeconds = value;
-        }
-
-        OnPropertyChanged(nameof(TrimRangeText));
-        OnPropertyChanged(nameof(HasActiveTrim));
-        OnPropertyChanged(nameof(TranscribeHelpText));
-    }
-
-    partial void OnTrimEndSecondsChanged(double value)
-    {
-        OnPropertyChanged(nameof(TrimRangeText));
-        OnPropertyChanged(nameof(HasActiveTrim));
-        OnPropertyChanged(nameof(TranscribeHelpText));
     }
 
     [RelayCommand]
     private async Task ToggleRecordingAsync()
     {
-        if (IsBusy)
+        if (IsBusy || shuttingDown || !await recordingLifecycleGate.WaitAsync(0))
         {
             return;
         }
 
-        if (IsRecording)
+        try
         {
-            await StopRecordingSessionAsync();
+            if (IsRecording)
+            {
+                await StopRecordingSessionAsync();
+            }
+            else
+            {
+                await StartRecordingSessionAsync();
+            }
         }
-        else
+        finally
         {
-            await StartRecordingSessionAsync();
+            recordingLifecycleGate.Release();
         }
     }
 
     [RelayCommand]
     private async Task PauseResumeRecordingAsync()
     {
-        if (!IsRecording || IsBusy)
+        if (!IsRecording || IsBusy || shuttingDown || !await recordingLifecycleGate.WaitAsync(0))
         {
             return;
         }
 
-        if (IsRecordingPaused)
+        try
         {
-            await StartActiveSegmentAsync();
-            IsRecordingPaused = false;
-            elapsedTimer.Start();
-            StatusMessage = "Recording resumed";
+            if (IsRecordingPaused)
+            {
+                await Recording.ResumeAsync(lifetimeCancellation.Token);
+                ShowSleepResumePrompt = false;
+                StatusMessage = L("RecordingResumed");
+            }
+            else
+            {
+                await Recording.PauseAsync(
+                    RecordingPauseReason.Manual,
+                    lifetimeCancellation.Token);
+                ShowSleepResumePrompt = false;
+                StatusMessage = L("RecordingPaused");
+            }
         }
-        else
+        catch (InsufficientRecordingSpaceException exception)
         {
-            await FinishActiveSegmentAsync(RecordingPauseReason.Manual);
-            IsRecordingPaused = true;
-            elapsedTimer.Stop();
-            MicrophoneLevel = 0;
-            SystemLevel = 0;
-            StatusMessage = "Recording paused";
+            ShowError(FormatInsufficientRecordingSpace(exception));
+            RefreshDerivedState();
+        }
+        catch (Exception ex)
+        {
+            await PreserveFailedRecordingSessionAsync(ex, "Recording was stopped", "RecordingWasStopped");
+        }
+        finally
+        {
+            recordingLifecycleGate.Release();
         }
     }
 
     [RelayCommand]
-    private void Refresh()
+    private async Task RefreshAsync()
     {
-        LoadRecordings();
-        LoadJobs();
-        StatusMessage = "History refreshed";
+        if (Settings.RefreshAudioDevicesCommand.CanExecute(null))
+        {
+            Settings.RefreshAudioDevicesCommand.Execute(null);
+        }
+
+        await InitializeAsync();
+        if (IsLibraryAvailable)
+        {
+            StatusMessage = L("HistoryRefreshed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRetryLibrary))]
+    private Task RetryLibraryAsync()
+    {
+        return InitializeAsync();
     }
 
     [RelayCommand]
-    private void ChooseRecordingsFolder()
+    private async Task ImportAudioAsync()
     {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L("ImportAudioDialogTitle"),
+            Filter = L("AudioFileDialogFilter"),
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        await ImportAudioFilesAsync(dialog.FileNames);
+    }
+
+    public async Task ImportAudioFilesAsync(IEnumerable<string> sourcePaths)
+    {
+        if (IsRecording || IsBusy)
+        {
+            ShowError(L("StopBeforeImportingAudio"));
+            return;
+        }
+
+        var paths = sourcePaths
+            .Where(File.Exists)
+            .Where(path => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase) ||
+                           Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+                           Path.GetExtension(path).Equals(".m4a", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (paths.Count == 0)
+        {
+            ShowError(L("ChooseAudioFilesToImport"));
+            return;
+        }
+
+        IsBusy = true;
+        var importedIds = new List<Guid>();
+        var failures = new List<string>();
+        try
+        {
+            foreach (var path in paths)
+            {
+                try
+                {
+                    lifetimeCancellation.Token.ThrowIfCancellationRequested();
+                    var imported = await Library.ImportAudioAsync(
+                        path,
+                        Path.GetFileNameWithoutExtension(path),
+                        lifetimeCancellation.Token);
+                    importedIds.Add(imported.Id);
+                }
+                catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{Path.GetFileName(path)}: {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        if (importedIds.Count > 0)
+        {
+            SelectedRecording = Library.Recordings.FirstOrDefault(item => item.Id == importedIds[^1]);
+            StatusMessage = F(
+                importedIds.Count == 1 ? "ImportedAudioFileOne" : "ImportedAudioFileMany",
+                importedIds.Count);
+        }
+
+        if (failures.Count > 0)
+        {
+            ShowError(F(
+                failures.Count == 1 ? "ImportFailureOne" : "ImportFailureMany",
+                failures.Count,
+                failures[0]));
+        }
+    }
+
+    private async Task ChooseRecordingsFolderAsync(string currentFolderPath)
+    {
+        if (!CanChangeLibraryFolder)
+        {
+            ShowError(L("StopBeforeChangingFolder"));
+            return;
+        }
+
         using var dialog = new Forms.FolderBrowserDialog
         {
-            Description = "Choose where WSR saves recordings",
+            Description = L("ChooseRecordingsFolderDescription"),
             UseDescriptionForTitle = true,
-            SelectedPath = library.FolderPath
+            SelectedPath = currentFolderPath
         };
 
         if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
@@ -607,46 +1157,137 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        settings.RecordingsFolderPath = dialog.SelectedPath;
-        SaveSettings();
-        library = new RecordingLibrary(dialog.SelectedPath);
-        sessionStore = new RecordingSessionManifestStore(dialog.SelectedPath);
-        jobStore = new TranscriptionJobStore(dialog.SelectedPath);
-        StartLibraryWatcher();
-        LoadRecordings();
-        LoadJobs();
-        RefreshDerivedState();
-        StatusMessage = "Recordings folder changed";
-    }
-
-    [RelayCommand]
-    private void ApplySessionKey()
-    {
-        var normalized = ApiKeyDraft.Trim();
-        if (string.IsNullOrWhiteSpace(normalized))
+        if (Path.GetFullPath(dialog.SelectedPath).Equals(
+                Path.GetFullPath(library.FolderPath),
+                StringComparison.OrdinalIgnoreCase))
         {
-            StatusMessage = $"Paste a {SelectedProvider.ToDisplayName()} key first.";
             return;
         }
 
-        Environment.SetEnvironmentVariable(ApiKeyEnvironmentVariable(SelectedProvider), normalized);
-        if (RememberApiKeys)
+        TranscriptionQueueService? candidateQueue = null;
+        QueueViewModel? candidateQueueViewModel = null;
+        LibraryViewModel? candidateLibraryViewModel = null;
+        RecordingSessionViewModel? candidateRecordingSession = null;
+        try
         {
-            credentialStore.WriteApiKey(SelectedProvider, normalized);
+            // Fully initialize and preflight the candidate folder before
+            // shutting down the live queue. A bad/offline folder therefore
+            // cannot leave this view model pointing at disposed services.
+            await ValidateRecordingFolderAsync(dialog.SelectedPath, lifetimeCancellation.Token);
+            var candidateLibrary = new RecordingLibrary(dialog.SelectedPath);
+            var candidateWorkspace = new RecordingLibraryWorkspace(candidateLibrary, loadImmediately: false);
+            candidateLibraryViewModel = CreateLibraryViewModel(
+                candidateWorkspace,
+                attachEvents: false,
+                watchFileSystem: false);
+            candidateLibraryViewModel.SelectedSort = Settings.RecordingSort;
+            await candidateLibraryViewModel.RefreshAsync(lifetimeCancellation.Token);
+            var candidateSessionStore = new RecordingSessionManifestStore(dialog.SelectedPath);
+            candidateRecordingSession = CreateRecordingViewModel(
+                candidateLibrary,
+                candidateSessionStore);
+            var candidateRecoveryService = new RecordingRecoveryService(
+                candidateLibrary,
+                candidateSessionStore);
+            var candidateJobStore = new TranscriptionJobStore(dialog.SelectedPath);
+            candidateQueue = CreateQueueService(
+                candidateLibrary,
+                candidateJobStore,
+                reconcileInterruptedJobs: false);
+            await Task.Run(
+                () => candidateQueue.ReconcileInterruptedJobs(),
+                lifetimeCancellation.Token);
+            candidateQueueViewModel = CreateQueueViewModel(candidateQueue);
+
+            var oldQueue = Queue;
+            var oldLibraryViewModel = Library;
+            var queueShutdownWarning = await ShutdownQueueWithTimeoutAsync(oldQueue);
+            oldQueue.PropertyChanged -= OnQueuePropertyChanged;
+            oldQueue.StateApplied -= OnQueueStateApplied;
+            DetachLibraryViewModel(oldLibraryViewModel);
+
+            library = candidateLibrary;
+            AttachLibraryViewModel(candidateLibraryViewModel);
+            Library = candidateLibraryViewModel;
+            Library.StartWatching();
+            candidateLibraryViewModel = null;
+            OnPropertyChanged(nameof(Library));
+            OnPropertyChanged(nameof(SelectedRecording));
+            ApplyLibrarySelection(Library.SelectedRecording);
+            sessionStore = candidateSessionStore;
+            Recording.PropertyChanged -= OnRecordingStateChanged;
+            Recording.Dispose();
+            Recording = candidateRecordingSession;
+            candidateRecordingSession = null;
+            Recording.PropertyChanged += OnRecordingStateChanged;
+            OnPropertyChanged(nameof(Recording));
+            OnPropertyChanged(nameof(IsRecording));
+            OnPropertyChanged(nameof(IsRecordingPaused));
+            recoveryService = candidateRecoveryService;
+            jobStore = candidateJobStore;
+            candidateQueue = null;
+            Queue = candidateQueueViewModel;
+            candidateQueueViewModel = null;
+            queueStorageInitialized = true;
+            OnPropertyChanged(nameof(Queue));
+            NotifyQueueForwardingProperties();
+
+            Settings.CommitRecordingsFolderChange(dialog.SelectedPath);
+            configuredFolderInitializationError = null;
+            SetLibraryAvailable();
+            LoadJobs();
+            await RefreshPendingRecoveryCountAsync(lifetimeCancellation.Token);
+            RefreshDerivedState();
+            await oldLibraryViewModel.DisposeAsync();
+            await oldQueue.DisposeAsync();
+            if (Queue.AllJobs.Any(job => job.Status == TranscriptionJobStatus.Queued))
+            {
+                ObserveBackgroundTask(
+                    Queue.ProcessAsync(),
+                    L("TranscriptionQueueOperation"),
+                    markLibraryUnavailableOnStorageFailure: true);
+            }
+            StatusMessage = string.IsNullOrWhiteSpace(queueShutdownWarning)
+                ? L("RecordingsFolderChanged")
+                : F("RecordingsFolderChangedWithWarning", queueShutdownWarning);
         }
+        catch (Exception ex)
+        {
+            candidateRecordingSession?.Dispose();
+            if (candidateLibraryViewModel is not null)
+            {
+                DetachLibraryViewModel(candidateLibraryViewModel);
+                await candidateLibraryViewModel.DisposeAsync();
+            }
 
-        ApiKeyDraft = "";
-        RefreshDerivedState();
-        StatusMessage = $"{SelectedProvider.ToDisplayName()} key loaded";
-    }
+            if (candidateQueueViewModel is not null)
+            {
+                try
+                {
+                    await candidateQueueViewModel.DisposeAsync();
+                }
+                catch
+                {
+                    // Candidate cleanup must not hide the actionable folder error.
+                }
+            }
+            else if (candidateQueue is not null)
+            {
+                try
+                {
+                    await candidateQueue.DisposeAsync();
+                }
+                catch
+                {
+                    // Candidate cleanup must not hide the actionable folder error.
+                }
+            }
 
-    [RelayCommand]
-    private void ForgetSelectedProviderKey()
-    {
-        credentialStore.DeleteApiKey(SelectedProvider);
-        Environment.SetEnvironmentVariable(ApiKeyEnvironmentVariable(SelectedProvider), null);
-        RefreshDerivedState();
-        StatusMessage = $"{SelectedProvider.ToDisplayName()} key removed";
+            ReportOperationFailure(
+                L("RecordingsFolderChangeOperation"),
+                ex,
+                markLibraryUnavailableOnStorageFailure: false);
+        }
     }
 
     [RelayCommand]
@@ -660,12 +1301,49 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (!HasApiKeyForSelectedProvider)
         {
-            StatusMessage = $"Add a {SelectedProvider.ToDisplayName()} key to transcribe.";
+            StatusMessage = F("AddProviderKeyToTranscribe", Settings.SelectedProvider.ToDisplayName());
             return;
         }
 
-        QueueTranscription(recording, replacingExistingTranscript: File.Exists(recording.TranscriptPath));
-        await ProcessQueueAsync();
+        var result = Queue.Enqueue(
+            recording,
+            Settings.SelectedProvider,
+            replacingExistingTranscript: File.Exists(recording.TranscriptPath),
+            trimStartSeconds: TrimStartSeconds,
+            trimEndSeconds: TrimEndSeconds);
+        if (!result.Enqueued)
+        {
+            StatusMessage = F("RecordingAlreadyQueued", recording.DisplayName);
+            LoadJobs();
+            return;
+        }
+
+        LoadJobs();
+        StatusMessage = F(
+            "QueuedRecordingWithRange",
+            recording.DisplayName,
+            FormatTranscriptionRange(recording, result.Job));
+        await Queue.ProcessAsync();
+    }
+
+    [RelayCommand]
+    private void CancelJob(TranscriptionJob? job)
+    {
+        job ??= Queue.AllJobs.FirstOrDefault(item => item.Status == TranscriptionJobStatus.Running)
+            ?? Queue.AllJobs.Where(item => item.Status == TranscriptionJobStatus.Queued)
+                .OrderBy(item => item.QueuedAt == default ? item.StartedAt : item.QueuedAt)
+                .FirstOrDefault();
+        if (job is null)
+        {
+            StatusMessage = L("NoQueuedTranscriptionToCancel");
+            return;
+        }
+
+        var cancellationRequested = Queue.Cancel(job);
+        LoadJobs();
+        StatusMessage = cancellationRequested
+            ? F("CancellationRequested", job.RecordingName)
+            : L("TranscriptionJobNoLongerActive");
     }
 
     [RelayCommand]
@@ -673,29 +1351,28 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (job is null)
         {
-            job = TranscriptionJobs.FirstOrDefault(item => item.Status == TranscriptionJobStatus.Failed);
+            job = Queue.AllJobs.FirstOrDefault(item => item.Status == TranscriptionJobStatus.Failed);
         }
 
         if (job is null)
         {
-            StatusMessage = "No failed job selected.";
+            StatusMessage = L("NoFailedJobSelected");
             return;
         }
 
-        var recording = allRecordings.FirstOrDefault(item => item.Id == job.RecordingID);
-        if (recording is null)
+        try
         {
-            StatusMessage = "Recording for retry was not found.";
-            return;
+            var result = Queue.Retry(job);
+            StatusMessage = result.Enqueued
+                ? F("QueuedRetry", result.Job.RecordingName)
+                : L("JobCouldNotBeRetried");
+            LoadJobs();
+            await Queue.ProcessAsync();
         }
-
-        QueueTranscription(
-            recording,
-            replacingExistingTranscript: File.Exists(recording.TranscriptPath),
-            job.AttemptCount,
-            job.TrimStartSeconds,
-            job.TrimEndSeconds);
-        await ProcessQueueAsync();
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     [RelayCommand]
@@ -710,21 +1387,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var transcript = TranscriptText.Trim();
         if (string.IsNullOrWhiteSpace(transcript))
         {
-            StatusMessage = "Transcript is empty.";
+            StatusMessage = L("TranscriptIsEmpty");
+            return;
+        }
+
+        if (!HasApiKey(AIProvider.OpenAI))
+        {
+            ShowError(L("OpenAIKeyRequiredForSummary"));
+            return;
+        }
+
+        if (!FlushTranscriptEdits())
+        {
             return;
         }
 
         IsBusy = true;
-        StatusMessage = "Summarizing";
+        StatusMessage = L("StatusSummarizing");
         try
         {
-            var response = await aiService.SummarizeAsync(transcript);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            var response = await aiService.SummarizeAsync(transcript, timeout.Token);
+            if (string.IsNullOrWhiteSpace(response.Markdown))
+            {
+                throw new InvalidOperationException(
+                    L("ProviderReturnedEmptySummary"));
+            }
+
             library.WriteSummary(response.Markdown, recording);
             if (SelectedRecording?.Id == recording.Id)
             {
                 SummaryText = response.Markdown;
             }
-            StatusMessage = "Summary ready";
+            StatusMessage = L("SummaryReady");
         }
         catch (Exception ex)
         {
@@ -739,34 +1435,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SaveTranscript()
     {
-        if (SelectedRecording is null)
+        if (SelectedRecording is null || !FlushTranscriptEdits())
         {
             return;
         }
 
-        library.WriteTranscript(TranscriptText, SelectedRecording);
-        if (TranscriptSegments.Count > 0)
-        {
-            library.WriteTranscriptSegments(TranscriptSegments, SelectedRecording);
-        }
-
-        StatusMessage = "Transcript saved";
-        LoadRecordings();
+        StatusMessage = L("TranscriptSaved");
+        ObserveBackgroundTask(
+            Library.RefreshAsync(lifetimeCancellation.Token),
+            L("RecordingLibraryOperation"),
+            markLibraryUnavailableOnStorageFailure: true);
     }
 
     [RelayCommand]
     private void ExportTranscript()
     {
-        if (SelectedRecording is null)
+        if (SelectedRecording is null || !FlushTranscriptEdits())
         {
             return;
         }
 
         try
         {
-            var path = TranscriptExporter.Export(SelectedRecording, TranscriptText, TranscriptSegments, SelectedExportFormat);
+            var path = TranscriptExporter.Export(
+                SelectedRecording,
+                TranscriptText,
+                TranscriptSegments,
+                SelectedExportFormat,
+                CurrentTranscriptExportLabels(SelectedRecording.Source));
             LastExportPath = path;
-            StatusMessage = $"Exported {Path.GetFileName(path)}";
+            StatusMessage = F("ExportedFile", Path.GetFileName(path));
         }
         catch (Exception ex)
         {
@@ -779,7 +1477,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!HasLastExport)
         {
-            StatusMessage = "No export file found.";
+            StatusMessage = L("NoExportFileFound");
             return;
         }
 
@@ -788,7 +1486,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             FileName = LastExportPath,
             UseShellExecute = true
         });
-        StatusMessage = "Opened export";
+        StatusMessage = L("OpenedExport");
     }
 
     [RelayCommand]
@@ -796,7 +1494,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!HasLastExport)
         {
-            StatusMessage = "No export file found.";
+            StatusMessage = L("NoExportFileFound");
             return;
         }
 
@@ -806,82 +1504,87 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Arguments = $"/select,\"{LastExportPath}\"",
             UseShellExecute = true
         });
-        StatusMessage = "Opened export in Explorer";
+        StatusMessage = L("OpenedExportInExplorer");
     }
 
     [RelayCommand]
     private void ResetTrim()
     {
-        ResetTrimToSelection();
-        StatusMessage = "Trim reset";
+        if (Playback.ResetTrimCommand.CanExecute(null))
+        {
+            Playback.ResetTrimCommand.Execute(null);
+        }
     }
 
     [RelayCommand]
     private void SaveTrimmedCopy()
     {
-        if (SelectedRecording is null)
+        if (Playback.SaveTrimmedCopyCommand.CanExecute(null))
         {
-            return;
-        }
-
-        try
-        {
-            var outputPath = Path.Combine(SelectedRecording.FolderPath, $"{SelectedRecording.DisplayName}.trimmed.wav");
-            WaveAudioTools.TrimToWave(SelectedRecording.AudioPath, outputPath, TrimStartSeconds, TrimEndSeconds);
-            StatusMessage = $"Saved {Path.GetFileName(outputPath)}";
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex.Message);
+            Playback.SaveTrimmedCopyCommand.Execute(null);
         }
     }
 
     [RelayCommand]
     private void JumpToSegment(TranscriptSegment? segment)
     {
-        if (segment?.StartTime is null)
+        if (Playback.JumpToSegmentCommand.CanExecute(segment))
         {
-            return;
+            Playback.JumpToSegmentCommand.Execute(segment);
         }
-
-        PlaybackPositionSeconds = Math.Clamp(segment.StartTime.Value, 0, SelectedRecordingDurationSeconds);
-        mediaPlayer.Position = TimeSpan.FromSeconds(PlaybackPositionSeconds);
-        StatusMessage = $"Jumped to {FormatDuration(TimeSpan.FromSeconds(PlaybackPositionSeconds))}";
     }
 
     [RelayCommand]
     private void CopyTranscript()
     {
-        CopyToClipboard(TranscriptText, "Transcript copied", "Transcript is empty.");
+        CopyToClipboard(TranscriptText, L("TranscriptCopied"), L("TranscriptIsEmpty"));
     }
 
     [RelayCommand]
     private void CopySummary()
     {
-        CopyToClipboard(SummaryText, "Summary copied", "Summary is empty.");
+        CopyToClipboard(SummaryText, L("SummaryCopied"), L("SummaryIsEmpty"));
+    }
+
+    [RelayCommand]
+    private void CopyTranscriptAndSummary()
+    {
+        var combined = TranscriptClipboardText.Compose(
+            L("Transcript"),
+            TranscriptText,
+            L("Summary"),
+            SummaryText);
+        CopyToClipboard(
+            combined,
+            L("TranscriptAndSummaryCopied"),
+            L("TranscriptAndSummaryEmpty"));
     }
 
     [RelayCommand]
     private void CopyRecordingPath(RecordingItem? recording)
     {
         recording ??= SelectedRecording;
-        CopyToClipboard(recording?.AudioPath ?? "", "Recording path copied", "No recording selected.");
+        CopyToClipboard(recording?.AudioPath ?? "", L("RecordingPathCopied"), L("NoRecordingIsSelected"));
     }
 
     [RelayCommand]
-    private void ApplyRename()
+    private async Task ApplyRenameAsync()
     {
-        if (SelectedRecording is null || string.IsNullOrWhiteSpace(RenameDraft))
+        if (SelectedRecording is null || string.IsNullOrWhiteSpace(RenameDraft) || !CanMutateSelectedRecording)
         {
             return;
         }
 
         try
         {
-            var renamed = library.Rename(SelectedRecording, RenameDraft);
-            LoadRecordings();
-            SelectedRecording = Recordings.FirstOrDefault(item => item.Id == renamed.Id) ?? renamed;
-            StatusMessage = $"Renamed to {renamed.DisplayName}";
+            if (!FlushTranscriptEdits())
+            {
+                return;
+            }
+
+            var renamed = await Library.RenameSelectedAsync(RenameDraft, lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(item => item.Id == renamed.Id) ?? renamed;
+            StatusMessage = F("RenamedRecording", renamed.DisplayName);
         }
         catch (Exception ex)
         {
@@ -890,36 +1593,47 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void DeleteSelected()
+    private Task DeleteSelectedAsync()
     {
-        DeleteRecording(SelectedRecording);
+        return DeleteRecordingAsync(SelectedRecording);
     }
 
     [RelayCommand]
-    private void DeleteRecording(RecordingItem? recording)
+    private async Task DeleteRecordingAsync(RecordingItem? recording)
     {
         if (recording is null)
         {
             return;
         }
 
+        if (Queue.HasPendingJobForRecording(recording.Id))
+        {
+            ShowError(L("CancelTranscriptionBeforeDelete"));
+            return;
+        }
+
         try
         {
             var result = System.Windows.MessageBox.Show(
-                $"Delete \"{recording.DisplayName}\" and its transcript/summary files from this PC?\n\nThis cannot be undone.",
-                "Delete recording?",
+                F("DeleteRecordingPrompt", recording.DisplayName),
+                L("DeleteRecordingTitle"),
                 System.Windows.MessageBoxButton.YesNo,
                 System.Windows.MessageBoxImage.Warning,
                 System.Windows.MessageBoxResult.No);
             if (result != System.Windows.MessageBoxResult.Yes)
             {
-                StatusMessage = "Delete cancelled";
+                StatusMessage = L("DeleteCancelled");
+                return;
+            }
+
+            if (SelectedRecording?.Id == recording.Id && !FlushTranscriptEdits())
+            {
                 return;
             }
 
             StopPlayback();
-            library.Delete(recording);
-            jobStore.Delete(recording.Id);
+            await Library.DeleteAsync(recording, lifetimeCancellation.Token);
+            Queue.DeleteJobsForRecording(recording.Id);
             if (SelectedRecording?.Id == recording.Id)
             {
                 SelectedRecording = null;
@@ -927,9 +1641,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 SummaryText = "";
             }
 
-            LoadRecordings();
             LoadJobs();
-            StatusMessage = "Recording deleted";
+            StatusMessage = L("RecordingDeleted");
         }
         catch (Exception ex)
         {
@@ -946,7 +1659,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             FileName = library.FolderPath,
             UseShellExecute = true
         });
-        StatusMessage = "Opened recordings folder";
+        StatusMessage = L("OpenedRecordingsFolder");
     }
 
     [RelayCommand]
@@ -955,19 +1668,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
         recording ??= SelectedRecording;
         if (recording is null)
         {
-            StatusMessage = "No recording selected.";
+            StatusMessage = L("NoRecordingIsSelected");
             return;
         }
 
         if (SelectedRecording?.Id != recording.Id)
         {
-            SelectedRecording = Recordings.FirstOrDefault(item => item.Id == recording.Id) ?? recording;
+            SelectedRecording = Library.Recordings.FirstOrDefault(item => item.Id == recording.Id) ?? recording;
         }
 
         var folder = GetExistingRecordingFolder(recording);
         if (folder is null)
         {
-            StatusMessage = "Recording folder was not found.";
+            StatusMessage = L("RecordingFolderNotFound");
             return;
         }
 
@@ -979,7 +1692,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 Arguments = $"/select,\"{recording.AudioPath}\"",
                 UseShellExecute = true
             });
-            StatusMessage = "Opened recording in Explorer";
+            StatusMessage = L("OpenedRecordingInExplorer");
             return;
         }
 
@@ -988,590 +1701,621 @@ public partial class MainViewModel : ObservableObject, IDisposable
             FileName = folder,
             UseShellExecute = true
         });
-        StatusMessage = "Opened recording folder";
+        StatusMessage = L("OpenedRecordingFolder");
     }
 
     [RelayCommand]
     private void TogglePlayback()
     {
-        if (SelectedRecording is null || !File.Exists(SelectedRecording.AudioPath))
+        if (Playback.TogglePlaybackCommand.CanExecute(null))
         {
-            StatusMessage = "No playable recording selected.";
-            return;
+            Playback.TogglePlaybackCommand.Execute(null);
         }
-
-        if (IsPlaying)
-        {
-            mediaPlayer.Pause();
-            IsPlaying = false;
-            playbackTimer.Stop();
-            StatusMessage = "Playback paused";
-            RefreshDerivedState();
-            return;
-        }
-
-        mediaPlayer.Open(new Uri(SelectedRecording.AudioPath));
-        mediaPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(PlaybackPositionSeconds, 0, SelectedRecordingDurationSeconds));
-        mediaPlayer.SpeedRatio = PlaybackSpeed;
-        mediaPlayer.Play();
-        IsPlaying = true;
-        playbackTimer.Start();
-        StatusMessage = $"Playing {SelectedRecording.DisplayName}";
-        RefreshDerivedState();
     }
 
     public void SaveWindowBounds(double width, double height)
     {
-        if (width > 0)
-        {
-            settings.WindowWidth = width;
-        }
-
-        if (height > 0)
-        {
-            settings.WindowHeight = height;
-        }
-
-        SaveSettings();
+        Settings.SaveWindowBounds(width, height);
     }
 
     private async Task StartRecordingSessionAsync()
     {
-        try
+        if (!IsLibraryAvailable)
         {
-            Directory.CreateDirectory(library.FolderPath);
-            completedSegmentPaths.Clear();
-            accumulatedActiveDuration = TimeSpan.Zero;
-            recordingStartedAt = DateTimeOffset.UtcNow;
-            activeSegmentStartedAt = recordingStartedAt;
-            activeSegmentPath = null;
-            activeManifest = new RecordingSessionManifest
-            {
-                Source = SelectedSource,
-                RequestedName = DefaultMeetingName(recordingStartedAt),
-                StartedAt = recordingStartedAt
-            };
-            activeSegmentStopwatch.Reset();
-            LiveWaveformPeaks.Clear();
-            IsRecording = true;
-            IsRecordingPaused = false;
-            lastSignalAt = DateTimeOffset.UtcNow;
-            await StartActiveSegmentAsync();
-            elapsedTimer.Start();
-            StatusMessage = $"Recording {SelectedSource.ToDisplayName()}";
-        }
-        catch (Exception ex)
-        {
-            ResetRecordingState();
-            ShowError(ex.Message);
-        }
-    }
-
-    private async Task StartActiveSegmentAsync()
-    {
-        activeSegmentStartedAt = DateTimeOffset.UtcNow;
-        activeSegmentPath = Path.Combine(library.FolderPath, $".segment-{SelectedSource.ToWireValue()}-{Guid.NewGuid():N}.wav");
-        activeManifest?.StartActiveSegment(Path.GetFileName(activeSegmentPath), activeSegmentStartedAt);
-        if (activeManifest is not null)
-        {
-            sessionStore.Save(activeManifest);
-        }
-
-        await recorder.StartAsync(SelectedSource, activeSegmentPath, CurrentCaptureOptions());
-        activeSegmentStopwatch.Restart();
-    }
-
-    private async Task FinishActiveSegmentAsync(RecordingPauseReason reason)
-    {
-        if (activeSegmentPath is null)
-        {
+            ShowError(string.IsNullOrWhiteSpace(LibraryUnavailableMessage)
+                ? L("RecordingLibraryUnavailable")
+                : LibraryUnavailableMessage);
             return;
         }
 
-        await recorder.StopAsync();
-        activeSegmentStopwatch.Stop();
-        accumulatedActiveDuration += activeSegmentStopwatch.Elapsed;
-        if (File.Exists(activeSegmentPath))
+        if (Settings.SelectedSource is AudioSource.Microphone or AudioSource.MicAndSystem && !Settings.MicrophoneReadiness.CanRecord)
         {
-            completedSegmentPaths.Add(activeSegmentPath);
+            ShowError(LocalizedDisplayNames.AudioDeviceReadiness(Settings.MicrophoneReadiness.Message));
+            RefreshDerivedState();
+            return;
         }
 
-        activeManifest?.FinishActiveSegment(DateTimeOffset.UtcNow, accumulatedActiveDuration.TotalSeconds, reason);
-        if (activeManifest is not null)
+        try
         {
-            sessionStore.Save(activeManifest);
+            _ = await Recording.StartAsync(
+                Settings.SelectedSource,
+                CurrentCaptureOptions(),
+                lifetimeCancellation.Token);
+            ShowSleepResumePrompt = false;
+            StatusMessage = F("RecordingSourceActive", LocalizedDisplayNames.AudioSource(Settings.SelectedSource));
         }
-
-        activeSegmentPath = null;
-        activeSegmentStopwatch.Reset();
+        catch (InsufficientRecordingSpaceException exception)
+        {
+            ShowError(FormatInsufficientRecordingSpace(exception));
+            RefreshDerivedState();
+        }
+        catch (Exception ex)
+        {
+            await PreserveFailedRecordingSessionAsync(ex, "Recording could not start", "RecordingCouldNotStart");
+        }
     }
 
     private async Task StopRecordingSessionAsync()
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
         try
         {
-            if (!IsRecordingPaused)
-            {
-                await FinishActiveSegmentAsync(RecordingPauseReason.Manual);
-            }
-
-            elapsedTimer.Stop();
-            var capturedPath = Path.Combine(library.FolderPath, $".merged-{Guid.NewGuid():N}.wav");
-            WaveAudioTools.ConcatenateToWave(completedSegmentPaths, capturedPath);
-            var duration = accumulatedActiveDuration.TotalSeconds;
-            var recording = library.FinishRecording(
-                capturedPath,
-                DefaultMeetingName(recordingStartedAt),
-                SelectedSource,
-                recordingStartedAt,
-                DateTimeOffset.UtcNow,
-                duration,
-                completedSegmentPaths.Count);
-
-            foreach (var path in completedSegmentPaths)
-            {
-                DeleteIfExists(path);
-            }
-
-            if (activeManifest is not null)
-            {
-                sessionStore.Delete(activeManifest);
-            }
+            var result = await Recording.StopAsync();
 
             ResetRecordingState();
-            LoadRecordings();
-            SelectedRecording = Recordings.FirstOrDefault(item => item.Id == recording.Id) ?? recording;
-            StatusMessage = "Recording saved";
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(item => item.Id == result.Recording.Id)
+                ?? result.Recording;
+            StatusMessage = result.CleanupWarnings.Count == 0
+                ? L("RecordingSaved")
+                : F("RecordingSavedCleanupWarning", result.CleanupWarnings[0]);
         }
         catch (Exception ex)
         {
-            ResetRecordingState();
-            ShowError(ex.Message);
+            await PreserveFailedRecordingSessionAsync(
+                ex,
+                "The recording could not be finalized",
+                "RecordingCouldNotBeFinalized");
         }
-    }
-
-    private void LoadRecordings()
-    {
-        allRecordings = library.LoadRecordings().ToList();
-        ApplyLibraryFilter();
-        if (SelectedRecording is null || allRecordings.All(item => item.Id != SelectedRecording.Id))
+        finally
         {
-            SelectedRecording = Recordings.FirstOrDefault();
+            IsBusy = false;
         }
-
-        OnPropertyChanged(nameof(RecordingCountText));
-        OnPropertyChanged(nameof(FolderReadinessText));
-        RefreshDerivedState();
     }
 
-    private void StartLibraryWatcher()
-    {
-        libraryWatcher?.Dispose();
-        libraryWatcher = null;
+    public Task ToggleRecordingFromShellAsync() => ToggleRecordingAsync();
 
+    public async Task HandleSystemSuspendAsync()
+    {
+        if (!IsRecording || IsRecordingPaused || IsBusy)
+        {
+            return;
+        }
+
+        await recordingLifecycleGate.WaitAsync();
         try
         {
-            Directory.CreateDirectory(library.FolderPath);
-            libraryWatcher = new FileSystemWatcher(library.FolderPath)
-            {
-                IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
-            };
-            libraryWatcher.Created += OnLibraryFolderChanged;
-            libraryWatcher.Changed += OnLibraryFolderChanged;
-            libraryWatcher.Deleted += OnLibraryFolderChanged;
-            libraryWatcher.Renamed += OnLibraryFolderChanged;
-            libraryWatcher.EnableRaisingEvents = true;
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Auto-refresh unavailable: {ex.Message}";
-        }
-    }
-
-    private void OnLibraryFolderChanged(object sender, FileSystemEventArgs e)
-    {
-        if (!ShouldRefreshLibraryForPath(e.FullPath))
-        {
-            return;
-        }
-
-        var dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-        if (dispatcher.CheckAccess())
-        {
-            DebounceLibraryRefresh();
-            return;
-        }
-
-        dispatcher.BeginInvoke(new Action(DebounceLibraryRefresh), DispatcherPriority.Background);
-    }
-
-    private void DebounceLibraryRefresh()
-    {
-        libraryRefreshTimer.Stop();
-        libraryRefreshTimer.Start();
-    }
-
-    private static bool ShouldRefreshLibraryForPath(string path)
-    {
-        var fileName = Path.GetFileName(path);
-        if (string.IsNullOrWhiteSpace(fileName) || fileName.StartsWith(".", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var extension = Path.GetExtension(path);
-        return extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".md", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".srt", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".vtt", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void ApplyLibraryFilter()
-    {
-        IEnumerable<RecordingItem> query = allRecordings;
-        var search = SearchText.Trim();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query = query.Where(item =>
-                item.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                item.Source.ToDisplayName().Contains(search, StringComparison.OrdinalIgnoreCase));
-        }
-
-        query = SelectedSort switch
-        {
-            RecordingSortOption.OldestFirst => query.OrderBy(item => item.StartedAt),
-            RecordingSortOption.NameAscending => query.OrderBy(item => item.DisplayName),
-            RecordingSortOption.NameDescending => query.OrderByDescending(item => item.DisplayName),
-            RecordingSortOption.DurationLongest => query.OrderByDescending(item => item.DurationSeconds),
-            RecordingSortOption.DurationShortest => query.OrderBy(item => item.DurationSeconds),
-            _ => query.OrderByDescending(item => item.StartedAt)
-        };
-
-        Recordings = new ObservableCollection<RecordingItem>(query);
-        OnPropertyChanged(nameof(RecordingCountText));
-        OnPropertyChanged(nameof(HasRecordings));
-    }
-
-    private void LoadSelectedSidecars()
-    {
-        if (SelectedRecording is null)
-        {
-            TranscriptText = "";
-            SummaryText = "";
-            TranscriptSegments = [];
-            return;
-        }
-
-        TranscriptText = ReadTextIfExists(SelectedRecording.TranscriptPath);
-        SummaryText = ReadTextIfExists(SelectedRecording.SummaryPath);
-        TranscriptSegments = new ObservableCollection<TranscriptSegment>(library.LoadTranscriptSegments(SelectedRecording));
-    }
-
-    private void LoadJobs()
-    {
-        TranscriptionJobs = new ObservableCollection<TranscriptionJob>(jobStore.LoadAll().Take(12));
-        SelectedJob ??= TranscriptionJobs.FirstOrDefault();
-        QueueStatusText = TranscriptionJobs.FirstOrDefault() is { } job
-            ? $"{job.Status}: {job.RecordingName}"
-            : "Queue idle";
-    }
-
-    private void LoadDevices()
-    {
-        try
-        {
-            MicrophoneDevices = new ObservableCollection<AudioCaptureDevice>(deviceCatalog.GetMicrophones());
-            SystemDevices = new ObservableCollection<AudioCaptureDevice>(deviceCatalog.GetSystemOutputs());
-            SelectedMicrophoneDevice = MicrophoneDevices.FirstOrDefault(item => item.Id == settings.MicrophoneDeviceId) ?? MicrophoneDevices.FirstOrDefault();
-            SelectedSystemDevice = SystemDevices.FirstOrDefault(item => item.Id == settings.SystemDeviceId) ?? SystemDevices.FirstOrDefault();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Could not read audio devices: {ex.Message}";
-        }
-    }
-
-    private void LoadWaveform()
-    {
-        if (SelectedRecording is null || !File.Exists(SelectedRecording.AudioPath))
-        {
-            WaveformPeaks = [];
-            return;
-        }
-
-        try
-        {
-            WaveformPeaks = new ObservableCollection<double>(WaveformAnalyzer.ReadPeaks(SelectedRecording.AudioPath));
-        }
-        catch
-        {
-            WaveformPeaks = [];
-        }
-    }
-
-    private void LoadSavedCredentials()
-    {
-        if (!RememberApiKeys)
-        {
-            return;
-        }
-
-        foreach (var provider in Providers)
-        {
-            var key = credentialStore.ReadApiKey(provider);
-            if (!string.IsNullOrWhiteSpace(key))
-            {
-                Environment.SetEnvironmentVariable(ApiKeyEnvironmentVariable(provider), key);
-            }
-        }
-    }
-
-    private void QueueTranscription(
-        RecordingItem recording,
-        bool replacingExistingTranscript,
-        int previousAttemptCount = 0,
-        double? trimStartSeconds = null,
-        double? trimEndSeconds = null)
-    {
-        var job = TranscriptionJob.Queue(
-            recording,
-            SelectedProvider,
-            replacingExistingTranscript,
-            previousAttemptCount,
-            trimStartSeconds ?? TrimStartSeconds,
-            trimEndSeconds ?? TrimEndSeconds);
-        jobStore.Save(job);
-        LoadJobs();
-        StatusMessage = $"Queued {recording.DisplayName} ({FormatTranscriptionRange(recording, job)})";
-    }
-
-    private async Task ProcessQueueAsync()
-    {
-        if (processingQueue)
-        {
-            return;
-        }
-
-        await queueGate.WaitAsync();
-        try
-        {
-            if (processingQueue)
+            if (!IsRecording || IsRecordingPaused || IsBusy)
             {
                 return;
             }
 
-            processingQueue = true;
-            IsQueueRunning = true;
-            AiProgress = 0;
-
-            while (true)
-            {
-                var next = jobStore.LoadAll().FirstOrDefault(job => job.Status == TranscriptionJobStatus.Queued);
-                if (next is null)
-                {
-                    break;
-                }
-
-                await RunTranscriptionJobAsync(next);
-            }
-        }
-        finally
-        {
-            processingQueue = false;
-            IsQueueRunning = false;
-            AiProgress = 0;
-            QueueStatusText = "Queue idle";
-            LoadJobs();
-            RefreshDerivedState();
-            queueGate.Release();
-        }
-    }
-
-    private async Task RunTranscriptionJobAsync(TranscriptionJob job)
-    {
-        var recording = allRecordings.FirstOrDefault(item => item.Id == job.RecordingID);
-        if (recording is null)
-        {
-            job.MarkFailed("Recording was not found.");
-            jobStore.Save(job);
-            LoadJobs();
-            return;
-        }
-
-        job.MarkRunning();
-        jobStore.Save(job);
-        SelectedJob = job;
-        QueueStatusText = $"Uploading {recording.DisplayName}";
-        AiProgress = 0.25;
-        LoadJobs();
-
-        string? audioPathForTranscription = null;
-        try
-        {
-            audioPathForTranscription = PrepareTranscriptionAudioPath(recording, job);
-            QueueStatusText = $"Transcribing {recording.DisplayName}";
-            AiProgress = 0.65;
-            var response = await aiService.TranscribeAsync(audioPathForTranscription, job.Provider);
-            library.WriteTranscript(response.Text, recording);
-            library.WriteTranscriptSegments(response.Segments, recording);
-            job.MarkCompleted(Path.GetFileName(recording.TranscriptPath));
-            jobStore.Save(job);
-            AiProgress = 1;
-            if (SelectedRecording?.Id == recording.Id)
-            {
-                TranscriptText = response.Text;
-                TranscriptSegments = new ObservableCollection<TranscriptSegment>(response.Segments);
-                SummaryText = ReadTextIfExists(recording.SummaryPath);
-            }
-
-            StatusMessage = "Transcript ready";
+            await Recording.PauseAsync(
+                RecordingPauseReason.SystemSleep,
+                lifetimeCancellation.Token);
+            ShowSleepResumePrompt = false;
+            StatusMessage = L("RecordingPausedForSleep");
         }
         catch (Exception ex)
         {
-            job.MarkFailed(ex.Message);
-            jobStore.Save(job);
-            ShowError(ex.Message);
+            await PreserveFailedRecordingSessionAsync(
+                ex,
+                "Recording stopped while Windows was preparing to sleep",
+                "RecordingStoppedPreparingForSleep");
         }
         finally
         {
-            if (audioPathForTranscription is not null && temporaryTranscriptionFiles.Contains(audioPathForTranscription))
+            recordingLifecycleGate.Release();
+        }
+    }
+
+    public async Task HandleSystemResumeAsync()
+    {
+        await recordingLifecycleGate.WaitAsync();
+        try
+        {
+            if (!IsRecording || !IsRecordingPaused || IsBusy ||
+                Recording.PauseReason != RecordingPauseReason.SystemSleep)
             {
-                DeleteIfExists(audioPathForTranscription);
-                temporaryTranscriptionFiles.Remove(audioPathForTranscription);
+                return;
             }
 
-            LoadJobs();
+            ShowSleepResumePrompt = true;
+            StatusMessage = L("RecordingPausedAfterWake");
+        }
+        finally
+        {
+            recordingLifecycleGate.Release();
         }
     }
 
-    private string PrepareTranscriptionAudioPath(RecordingItem recording, TranscriptionJob job)
+    private void LoadSelectedSidecars(RecordingItem? recording = null)
     {
-        var trimStart = Math.Clamp(job.TrimStartSeconds ?? 0, 0, recording.DurationSeconds);
-        var trimEnd = Math.Clamp(job.TrimEndSeconds ?? recording.DurationSeconds, trimStart, recording.DurationSeconds);
-        if (trimStart <= 0 && trimEnd >= recording.DurationSeconds - 0.1)
+        recording ??= SelectedRecording;
+        transcriptAutosaveTimer.Stop();
+        var version = Interlocked.Increment(ref sidecarLoadVersion);
+        var previousCancellation = Interlocked.Exchange(ref sidecarLoadCancellation, null);
+        previousCancellation?.Cancel();
+
+        transcriptDraftRecording = recording;
+        transcriptDraftLibrary = recording is null ? null : library;
+        ApplySelectedSidecars("", "", []);
+        SetTranscriptSaveState(dirty: false, saving: false);
+        SetTranscriptLoading(recording is not null && !lifetimeCancellation.IsCancellationRequested);
+        if (recording is null || lifetimeCancellation.IsCancellationRequested)
         {
-            return recording.AudioPath;
+            sidecarLoadTask = Task.CompletedTask;
+            return;
         }
 
-        var output = Path.Combine(Path.GetTempPath(), $"wsr-trim-{recording.Id:N}-{Guid.NewGuid():N}.wav");
-        WaveAudioTools.TrimToWave(recording.AudioPath, output, trimStart, trimEnd);
-        temporaryTranscriptionFiles.Add(output);
-        return output;
+        var nextCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        sidecarLoadCancellation = nextCancellation;
+        var selectedLibrary = library;
+        sidecarLoadTask = LoadSelectedSidecarsAsync(
+            recording,
+            selectedLibrary,
+            version,
+            nextCancellation);
     }
 
-    private void OnSourceLevelUpdated(AudioSignalChannel channel, float level)
+    private async Task LoadSelectedSidecarsAsync(
+        RecordingItem recording,
+        RecordingLibrary selectedLibrary,
+        long version,
+        CancellationTokenSource cancellation)
     {
-        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+        var cancellationToken = cancellation.Token;
+        try
         {
-            switch (channel)
+            var content = await Task.Run(
+                () =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var transcript = ReadTextIfExists(recording.TranscriptPath);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var summary = ReadTextIfExists(recording.SummaryPath);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var segments = selectedLibrary.LoadTranscriptSegments(recording);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return new SelectedSidecars(transcript, summary, segments);
+                },
+                cancellationToken);
+
+            if (version != Volatile.Read(ref sidecarLoadVersion) ||
+                SelectedRecording?.Id != recording.Id)
             {
-                case AudioSignalChannel.Microphone:
-                    MicrophoneLevel = level;
-                    OnPropertyChanged(nameof(MicrophoneStatus));
-                    break;
-                case AudioSignalChannel.System:
-                    SystemLevel = level;
-                    OnPropertyChanged(nameof(SystemStatus));
-                    break;
+                return;
             }
 
-            UpdateSilenceStatus();
-        });
+            ApplySelectedSidecars(content.Transcript, content.Summary, content.Segments);
+            SetTranscriptSaveState(dirty: false, saving: false);
+            SetTranscriptLoading(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (version == Volatile.Read(ref sidecarLoadVersion) &&
+                SelectedRecording?.Id == recording.Id)
+            {
+                SetTranscriptLoading(false);
+                ShowError(exception.Message);
+            }
+        }
+        finally
+        {
+            _ = Interlocked.CompareExchange(ref sidecarLoadCancellation, null, cancellation);
+            cancellation.Dispose();
+        }
     }
 
-    private void UpdateSilenceStatus()
+    private void ApplySelectedSidecars(
+        string transcript,
+        string summary,
+        IReadOnlyList<TranscriptSegment> segments)
     {
-        if (!EnableSilenceDetection || !IsRecording || IsRecordingPaused)
+        suppressTranscriptChangeTracking = true;
+        try
         {
-            SilenceStatusText = EnableSilenceDetection ? "Listening for silence" : "Silence detection off";
+            TranscriptText = transcript;
+            SummaryText = summary;
+            TranscriptSegments = new ObservableCollection<TranscriptSegment>(segments);
+        }
+        finally
+        {
+            suppressTranscriptChangeTracking = false;
+        }
+    }
+
+    private void OnTranscriptAutosaveTick(object? sender, EventArgs e)
+    {
+        transcriptAutosaveTimer.Stop();
+        FlushTranscriptEdits();
+    }
+
+    /// <summary>
+    /// Commits the current text draft synchronously. Selection changes and app
+    /// shutdown call this before replacing or disposing the editor state, which
+    /// closes the debounce window where a recent keystroke could otherwise be lost.
+    /// </summary>
+    public bool FlushTranscriptEdits()
+    {
+        transcriptAutosaveTimer.Stop();
+        if (!IsTranscriptDirty)
+        {
+            return true;
+        }
+
+        var recording = transcriptDraftRecording;
+        var targetLibrary = transcriptDraftLibrary;
+        if (recording is null || targetLibrary is null)
+        {
+            return false;
+        }
+
+        SetTranscriptSaveState(dirty: true, saving: true);
+        try
+        {
+            // TranscriptText is the canonical editable representation. Timestamp
+            // segments are provider output retained for navigation and SRT only.
+            targetLibrary.WriteTranscript(TranscriptText, recording);
+            if (ReferenceEquals(targetLibrary, library))
+            {
+                Library.InvalidateTranscriptCache(recording.Id);
+            }
+
+            SetTranscriptSaveState(dirty: false, saving: false);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            SetTranscriptSaveState(dirty: true, saving: false);
+            ShowError(exception.Message);
+            return false;
+        }
+    }
+
+    private void SetTranscriptSaveState(bool dirty, bool saving)
+    {
+        var dirtyChanged = isTranscriptDirty != dirty;
+        var savingChanged = isTranscriptSaving != saving;
+        if (!dirtyChanged && !savingChanged)
+        {
             return;
         }
 
-        var max = Math.Max(MicrophoneLevel, SystemLevel);
-        if (max >= settings.SilenceThreshold)
+        isTranscriptDirty = dirty;
+        isTranscriptSaving = saving;
+        if (dirtyChanged)
         {
-            lastSignalAt = DateTimeOffset.UtcNow;
-            SilenceStatusText = "Signal active";
+            OnPropertyChanged(nameof(IsTranscriptDirty));
+        }
+
+        if (savingChanged)
+        {
+            OnPropertyChanged(nameof(IsTranscriptSaving));
+        }
+
+        OnPropertyChanged(nameof(TranscriptSaveStatusText));
+        OnPropertyChanged(nameof(CanSaveTranscript));
+        OnPropertyChanged(nameof(StatusPillText));
+        OnPropertyChanged(nameof(StatusPillBackgroundBrush));
+        OnPropertyChanged(nameof(StatusPillBorderBrush));
+        OnPropertyChanged(nameof(StatusPillForegroundBrush));
+    }
+
+    private void SetTranscriptLoading(bool value)
+    {
+        if (isTranscriptLoading == value)
+        {
             return;
         }
 
-        var quietFor = DateTimeOffset.UtcNow - lastSignalAt;
-        SilenceStatusText = quietFor.TotalSeconds >= 5
-            ? $"Silence detected ({quietFor.TotalSeconds:0}s)"
-            : "Listening for silence";
+        isTranscriptLoading = value;
+        OnPropertyChanged(nameof(IsTranscriptLoading));
+        OnPropertyChanged(nameof(CanSaveTranscript));
     }
 
-    private void UpdateElapsedText()
+    private void LoadJobs()
     {
-        ElapsedText = FormatDuration(CurrentActiveDuration());
-        UpdateSilenceStatus();
-        UpdateLiveWaveform();
+        try
+        {
+            _ = Queue.RefreshFromStore();
+        }
+        catch (Exception exception)
+        {
+            ReportOperationFailure(
+                L("TranscriptionQueueOperation"),
+                exception,
+                markLibraryUnavailableOnStorageFailure: true);
+        }
     }
 
-    private void UpdateLiveWaveform()
+    private TranscriptionQueueService CreateQueueService(bool reconcileInterruptedJobs = true)
     {
-        if (!IsRecording || IsRecordingPaused)
+        return CreateQueueService(library, jobStore, reconcileInterruptedJobs);
+    }
+
+    private TranscriptionQueueService CreateQueueService(
+        RecordingLibrary targetLibrary,
+        TranscriptionJobStore targetJobStore,
+        bool reconcileInterruptedJobs = true)
+    {
+        return new TranscriptionQueueService(
+            targetLibrary,
+            targetJobStore,
+            aiService,
+            Settings.HasApiKey,
+            new TranscriptionAudioPreparer(
+                shouldCompress: () => Settings.CompressAudioBeforeUpload),
+            isAutomaticTitleEnabled: () => Settings.AutoNameRecordings,
+            reconcileInterruptedJobsOnConstruction: reconcileInterruptedJobs);
+    }
+
+    private QueueViewModel CreateQueueViewModel(TranscriptionQueueService service)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        var viewModel = new QueueViewModel(
+            service,
+            action =>
+            {
+                if (dispatcher is null || dispatcher.CheckAccess())
+                {
+                    action();
+                }
+                else if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                {
+                    dispatcher.BeginInvoke(action, DispatcherPriority.Background);
+                }
+            });
+        viewModel.PropertyChanged += OnQueuePropertyChanged;
+        viewModel.StateApplied += OnQueueStateApplied;
+        return viewModel;
+    }
+
+    private void OnQueueStateApplied(object? sender, TranscriptionQueueStateChangedEventArgs state)
+    {
+        ObserveBackgroundTask(
+            ApplyQueueStateAsync(state),
+            L("TranscriptionQueueOperation"),
+            markLibraryUnavailableOnStorageFailure: true);
+    }
+
+    private async Task ApplyQueueStateAsync(TranscriptionQueueStateChangedEventArgs state)
+    {
+        var selectedRecordingId = SelectedRecording?.Id;
+        if (state.Stage == TranscriptionQueueStage.Completed)
+        {
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            if (selectedRecordingId is { } recordingId)
+            {
+                SelectedRecording = Library.AllRecordings.FirstOrDefault(recording => recording.Id == recordingId);
+            }
+
+            LoadSelectedSidecars();
+            StatusMessage = Queue.QueueStatusText;
+        }
+        else if (state.Stage == TranscriptionQueueStage.Failed)
+        {
+            ShowError(Queue.QueueStatusText);
+        }
+        else if (state.Stage is TranscriptionQueueStage.Cancelled or TranscriptionQueueStage.Requeued)
+        {
+            StatusMessage = Queue.QueueStatusText;
+        }
+    }
+
+    private void RefreshPendingRecoveryCount()
+    {
+        ObserveBackgroundTask(
+            RefreshPendingRecoveryCountAsync(lifetimeCancellation.Token),
+            L("RecordingRecoveryOperation"),
+            markLibraryUnavailableOnStorageFailure: true);
+    }
+
+    private async Task RefreshPendingRecoveryCountAsync(CancellationToken cancellationToken)
+    {
+        var manifests = await Task.Run(sessionStore.LoadAll, cancellationToken);
+        foreach (var committed in manifests.Where(
+                     manifest => manifest.State == RecordingSessionState.Committed))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                _ = await recoveryService.RecoverAsync(committed, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceWarning(
+                    "Committed recording cleanup will be retried: {0}",
+                    exception.Message);
+            }
+        }
+
+        var refreshed = await Task.Run(sessionStore.LoadAll, cancellationToken);
+        PendingRecoveryCount = refreshed.Count(
+            manifest => manifest.State != RecordingSessionState.Committed);
+    }
+
+    [RelayCommand]
+    private async Task RecoverRecordingsAsync()
+    {
+        _ = await RecoverInterruptedRecordingsAsync();
+    }
+
+    public async Task<int> RecoverInterruptedRecordingsAsync()
+    {
+        if (IsRecording || IsBusy)
+        {
+            return 0;
+        }
+
+        if (PendingRecoveryCount == 0)
+        {
+            RefreshPendingRecoveryCount();
+            return 0;
+        }
+
+        IsBusy = true;
+        RecordingRecoveryBatchResult result;
+        try
+        {
+            result = await recoveryService.RecoverPendingAsync(lifetimeCancellation.Token);
+        }
+        catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
+        {
+            return 0;
+        }
+        finally
+        {
+            IsBusy = false;
+            try
+            {
+                await Library.RefreshAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                ShowError(F("TranscriptSearchFailed", ex.Message));
+            }
+            RefreshPendingRecoveryCount();
+        }
+
+        var recoveredRecording = result.Items
+            .LastOrDefault(item => item.IsRecovered && item.Recording is not null)
+            ?.Recording;
+        if (recoveredRecording is not null)
+        {
+            SelectedRecording = Library.Recordings.FirstOrDefault(
+                recording => recording.Id == recoveredRecording.Id) ?? recoveredRecording;
+        }
+
+        var firstWarning = result.Items.SelectMany(item => item.Warnings).FirstOrDefault();
+        if (result.FailedCount > 0)
+        {
+            var firstError = result.Failures.FirstOrDefault()?.ErrorMessage;
+            ShowError(F(
+                "RecoveryPartialFailure",
+                result.RecoveredCount,
+                result.FailedCount,
+                firstError));
+        }
+        else if (!string.IsNullOrWhiteSpace(firstWarning))
+        {
+            ShowError(F("RecoveryCompletedWithWarning", result.RecoveredCount, firstWarning));
+        }
+        else if (result.RecoveredCount > 0)
+        {
+            StatusMessage = F(
+                result.RecoveredCount == 1 ? "RecoveredRecordingOne" : "RecoveredRecordingMany",
+                result.RecoveredCount);
+        }
+
+        return result.RecoveredCount;
+    }
+
+    private void OnCaptureFaulted(AudioCaptureFault fault)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null)
         {
             return;
         }
 
-        LiveWaveformPeaks.Add(Math.Clamp(Math.Max(MicrophoneLevel, SystemLevel), 0, 1));
-        while (LiveWaveformPeaks.Count > 96)
+        dispatcher.BeginInvoke(
+            new Action(() => ObserveBackgroundTask(
+                HandleCaptureFaultAsync(fault),
+                L("RecordingCaptureFailureOperation"),
+                markLibraryUnavailableOnStorageFailure: true)),
+            DispatcherPriority.Send);
+    }
+
+    private async Task HandleCaptureFaultAsync(AudioCaptureFault fault)
+    {
+        ShowError(fault.Message);
+        if (!IsRecording || IsBusy || Interlocked.Exchange(ref handlingCaptureFault, 1) != 0)
         {
-            LiveWaveformPeaks.RemoveAt(0);
+            return;
         }
-    }
 
-    private TimeSpan CurrentActiveDuration()
-    {
-        return accumulatedActiveDuration + (IsRecording && !IsRecordingPaused ? activeSegmentStopwatch.Elapsed : TimeSpan.Zero);
-    }
-
-    private void UpdatePlaybackPositionFromPlayer()
-    {
-        updatingPlaybackPosition = true;
-        PlaybackPositionSeconds = Math.Clamp(mediaPlayer.Position.TotalSeconds, 0, SelectedRecordingDurationSeconds);
-        updatingPlaybackPosition = false;
-        OnPropertyChanged(nameof(PlaybackPositionText));
+        try
+        {
+            await recordingLifecycleGate.WaitAsync();
+            try
+            {
+                if (IsRecording && !IsBusy)
+                {
+                    await StopRecordingSessionAsync();
+                }
+            }
+            finally
+            {
+                recordingLifecycleGate.Release();
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref handlingCaptureFault, 0);
+        }
     }
 
     private void ResetRecordingState()
     {
-        _ = recorder.StopAsync();
-        IsRecording = false;
-        IsRecordingPaused = false;
-        activeSegmentPath = null;
-        activeManifest = null;
-        completedSegmentPaths.Clear();
-        accumulatedActiveDuration = TimeSpan.Zero;
-        MicrophoneLevel = 0;
-        SystemLevel = 0;
-        activeSegmentStopwatch.Reset();
-        elapsedTimer.Stop();
-        ElapsedText = "00:00";
+        ShowSleepResumePrompt = false;
         RefreshDerivedState();
     }
 
-    private void ResetTrimToSelection()
+    private async Task PreserveFailedRecordingSessionAsync(
+        Exception error,
+        string diagnosticContext,
+        string displayContextKey)
     {
-        TrimStartSeconds = 0;
-        TrimEndSeconds = Math.Max(0, SelectedRecordingDurationSeconds);
-        PlaybackPositionSeconds = 0;
-        RefreshDerivedState();
+        string? preservationFailure = null;
+        try
+        {
+            _ = await Recording.PreserveFailedSessionAsync(
+                $"{diagnosticContext}. {error.Message}",
+                CancellationToken.None);
+        }
+        catch (Exception preserveError)
+        {
+            preservationFailure = preserveError.Message;
+        }
+
+        ResetRecordingState();
+        RefreshPendingRecoveryCount();
+        var preservationDetail = string.IsNullOrWhiteSpace(preservationFailure)
+            ? L("AudioPreservedForRecovery")
+            : F("RecoveryFilesNeedAttention", preservationFailure);
+        ShowError(F(
+            "RecordingFailureWithRecoveryDetail",
+            L(displayContextKey),
+            preservationDetail,
+            UserFacingRecordingError(error)));
     }
 
     private void StopPlayback()
     {
-        mediaPlayer.Stop();
-        mediaPlayer.Close();
-        playbackTimer.Stop();
-        IsPlaying = false;
-        updatingPlaybackPosition = true;
-        PlaybackPositionSeconds = 0;
-        updatingPlaybackPosition = false;
+        Playback.StopPlayback();
         RefreshDerivedState();
     }
 
@@ -1579,26 +2323,74 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         return new AudioCaptureOptions
         {
-            MicrophoneDeviceId = SelectedMicrophoneDevice?.Id,
-            SystemDeviceId = SelectedSystemDevice?.Id
+            MicrophoneDeviceId = Settings.SelectedMicrophoneDevice?.Id,
+            SystemDeviceId = Settings.SelectedSystemDevice?.Id
         };
     }
 
-    private void SaveSettings()
+    private void RefreshLocalizedPresentation()
     {
-        settings.RecordingsFolderPath = library.FolderPath;
-        settingsStore.Save(settings);
+        OnPropertyChanged(nameof(RecordingCountText));
+        OnPropertyChanged(nameof(RecoveryStatusText));
+        OnPropertyChanged(nameof(QueueStatusText));
+        OnPropertyChanged(nameof(PlayButtonText));
+        InvalidateExportPreview();
+        RefreshDerivedState();
     }
 
-    private void RefreshDerivedState()
+    private void NotifyStatusPillPresentation()
     {
-        OnPropertyChanged(nameof(RecordingButtonText));
-        OnPropertyChanged(nameof(PauseButtonText));
-        OnPropertyChanged(nameof(RecordingButtonBrush));
         OnPropertyChanged(nameof(StatusPillText));
         OnPropertyChanged(nameof(StatusPillBackgroundBrush));
         OnPropertyChanged(nameof(StatusPillBorderBrush));
         OnPropertyChanged(nameof(StatusPillForegroundBrush));
+    }
+
+    private void RefreshThemeDependentPresentation()
+    {
+        OnPropertyChanged(nameof(RecordingButtonBrush));
+        NotifyStatusPillPresentation();
+        OnPropertyChanged(nameof(AiReadinessBackgroundBrush));
+        OnPropertyChanged(nameof(AiReadinessBorderBrush));
+        OnPropertyChanged(nameof(AiReadinessForegroundBrush));
+    }
+
+    private void RefreshAiSettingsDependentState()
+    {
+        OnPropertyChanged(nameof(HasApiKeyForSelectedProvider));
+        OnPropertyChanged(nameof(TranscribeButtonText));
+        OnPropertyChanged(nameof(ApiKeyStatus));
+        OnPropertyChanged(nameof(AiSettingsTitle));
+        OnPropertyChanged(nameof(AiSettingsHelpText));
+        OnPropertyChanged(nameof(AiReadinessText));
+        OnPropertyChanged(nameof(AiReadinessBackgroundBrush));
+        OnPropertyChanged(nameof(AiReadinessBorderBrush));
+        OnPropertyChanged(nameof(AiReadinessForegroundBrush));
+        OnPropertyChanged(nameof(SelectedRecordingActionHint));
+        OnPropertyChanged(nameof(TranscribeHelpText));
+        OnPropertyChanged(nameof(CanSummarize));
+    }
+
+    private void RefreshQueueActionState()
+    {
+        OnPropertyChanged(nameof(HasPendingJobForSelectedRecording));
+        OnPropertyChanged(nameof(TranscribeButtonText));
+        OnPropertyChanged(nameof(CanMutateSelectedRecording));
+        OnPropertyChanged(nameof(CanChangeLibraryFolder));
+        OnPropertyChanged(nameof(CanRename));
+        OnPropertyChanged(nameof(CanTranscribe));
+        OnPropertyChanged(nameof(CanSummarize));
+        OnPropertyChanged(nameof(CanExportTranscript));
+        OnPropertyChanged(nameof(CanSaveTranscript));
+    }
+
+    private void RefreshDerivedState()
+    {
+        Playback.ActionsEnabled = CanUseSelectedRecordingActions;
+        OnPropertyChanged(nameof(RecordingButtonText));
+        OnPropertyChanged(nameof(PauseButtonText));
+        OnPropertyChanged(nameof(RecordingButtonBrush));
+        NotifyStatusPillPresentation();
         OnPropertyChanged(nameof(SelectedRecordingTitle));
         OnPropertyChanged(nameof(SelectedRecordingPath));
         OnPropertyChanged(nameof(SelectedRecordingMeta));
@@ -1615,17 +2407,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AiReadinessBackgroundBrush));
         OnPropertyChanged(nameof(AiReadinessBorderBrush));
         OnPropertyChanged(nameof(AiReadinessForegroundBrush));
-        OnPropertyChanged(nameof(SelectedTheme));
         OnPropertyChanged(nameof(PrivacyBoundaryText));
         OnPropertyChanged(nameof(DeviceStatusText));
         OnPropertyChanged(nameof(PlaybackPositionText));
         OnPropertyChanged(nameof(TrimRangeText));
-        OnPropertyChanged(nameof(MeterOpacity));
         OnPropertyChanged(nameof(HasActiveTrim));
         OnPropertyChanged(nameof(TranscribeHelpText));
+        OnPropertyChanged(nameof(UploadEstimateText));
         OnPropertyChanged(nameof(ExportDestinationText));
-        OnPropertyChanged(nameof(ExportPreviewText));
-        OnPropertyChanged(nameof(HasExportPreview));
         OnPropertyChanged(nameof(HasLastExport));
         OnPropertyChanged(nameof(CanOpenLastExport));
         OnPropertyChanged(nameof(LastExportFileText));
@@ -1636,11 +2425,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasTranscriptText));
         OnPropertyChanged(nameof(HasSummaryText));
         OnPropertyChanged(nameof(HasTranscriptSegments));
+        OnPropertyChanged(nameof(TranscriptSaveStatusText));
         OnPropertyChanged(nameof(HasQueueJobs));
         OnPropertyChanged(nameof(HasFailedJobs));
+        OnPropertyChanged(nameof(HasPendingJobs));
+        OnPropertyChanged(nameof(HasCancelableJob));
+        OnPropertyChanged(nameof(HasPendingRecoveries));
         OnPropertyChanged(nameof(ShowQueueBanner));
+        OnPropertyChanged(nameof(IsLibraryAvailable));
+        OnPropertyChanged(nameof(IsLibraryInitializing));
+        OnPropertyChanged(nameof(LibraryUnavailableMessage));
+        OnPropertyChanged(nameof(HasLibraryUnavailableError));
+        OnPropertyChanged(nameof(CanRetryLibrary));
         OnPropertyChanged(nameof(CanSelectRecordings));
         OnPropertyChanged(nameof(CanUseSelectedRecordingActions));
+        OnPropertyChanged(nameof(HasPendingJobForSelectedRecording));
+        OnPropertyChanged(nameof(CanMutateSelectedRecording));
+        OnPropertyChanged(nameof(CanChangeLibraryFolder));
         OnPropertyChanged(nameof(CanPauseRecording));
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(CanPlaySelected));
@@ -1648,22 +2449,126 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(CanCopyTranscript));
         OnPropertyChanged(nameof(CanCopySummary));
+        OnPropertyChanged(nameof(CanCopyTranscriptAndSummary));
         OnPropertyChanged(nameof(CanExportTranscript));
         OnPropertyChanged(nameof(CanSaveTranscript));
-        OnPropertyChanged(nameof(MicrophoneStatus));
-        OnPropertyChanged(nameof(SystemStatus));
+    }
+
+    public async Task ShutdownAsync()
+    {
+        if (disposed || shuttingDown)
+        {
+            return;
+        }
+
+        FlushTranscriptEdits();
+        shuttingDown = true;
+
+        // Closing an active recorder is the highest-priority shutdown action.
+        // Do not cancel the view-model lifetime until WAV closure and manifest
+        // finalization have had their deliberately non-cancellable completion.
+        await recordingLifecycleGate.WaitAsync();
+        try
+        {
+            if (IsRecording)
+            {
+                await StopRecordingSessionAsync();
+            }
+        }
+        finally
+        {
+            recordingLifecycleGate.Release();
+        }
+
+        lifetimeCancellation.Cancel();
+
+        await initializationGate.WaitAsync();
+        initializationGate.Release();
+
+        if (busyCompletion?.Task is { } busyTask)
+        {
+            _ = await Task.WhenAny(busyTask, Task.Delay(TimeSpan.FromSeconds(15)));
+        }
+
+        _ = await ShutdownQueueWithTimeoutAsync(Queue);
+
+        DisposeCore();
+    }
+
+    private static async Task<string?> ShutdownQueueWithTimeoutAsync(QueueViewModel queue)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            await queue.ShutdownAsync(timeout.Token);
+            return null;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            // Running jobs have already been durably requeued by the queue. A
+            // non-interruptible Windows codec can unwind after this returns.
+            return null;
+        }
+        catch (Exception ex)
+        {
+            // Shutdown has made the old queue unavailable even if its worker or
+            // final persistence reported an error. Let a preflighted replacement
+            // take over instead of retaining a disposed/stopping service.
+            return ex.Message;
+        }
     }
 
     public void Dispose()
     {
-        libraryWatcher?.Dispose();
-        libraryWatcher = null;
-        libraryRefreshTimer.Stop();
-        elapsedTimer.Stop();
-        playbackTimer.Stop();
-        recorder.SourceLevelUpdated -= OnSourceLevelUpdated;
-        mediaPlayer.Close();
-        queueGate.Dispose();
+        if (disposed)
+        {
+            return;
+        }
+
+        FlushTranscriptEdits();
+        shuttingDown = true;
+        lifetimeCancellation.Cancel();
+        DisposeCore();
+    }
+
+    private void DisposeCore()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        transcriptAutosaveTimer.Stop();
+        transcriptAutosaveTimer.Tick -= OnTranscriptAutosaveTick;
+        TranscriptSegments.CollectionChanged -= OnTranscriptSegmentsCollectionChanged;
+        Interlocked.Increment(ref sidecarLoadVersion);
+        var activeSidecarLoad = Interlocked.Exchange(ref sidecarLoadCancellation, null);
+        activeSidecarLoad?.Cancel();
+        activeSidecarLoad?.Dispose();
+        sidecarLoadTask = Task.CompletedTask;
+        Settings.PropertyChanged -= OnSettingsPropertyChanged;
+        Settings.RecordingsFolderChangeRequested -= OnRecordingsFolderChangeRequested;
+        DetachLibraryViewModel(Library);
+        Library.Dispose();
+        Recording.PropertyChanged -= OnRecordingStateChanged;
+        Recording.Dispose();
+        Playback.PropertyChanged -= OnPlaybackPropertyChanged;
+        Playback.NotificationRaised -= OnPlaybackNotificationRaised;
+        Playback.PlaybackSpeedPreferenceChanged -= OnPlaybackSpeedPreferenceChanged;
+        Playback.Dispose();
+        recorder.CaptureFaulted -= OnCaptureFaulted;
+        Queue.PropertyChanged -= OnQueuePropertyChanged;
+        Queue.StateApplied -= OnQueueStateApplied;
+        try
+        {
+            Queue.Dispose();
+        }
+        catch
+        {
+            // Remaining Running jobs are reconciled on the next startup.
+        }
+        lifetimeCancellation.Dispose();
         if (recorder is IDisposable disposableRecorder)
         {
             disposableRecorder.Dispose();
@@ -1673,6 +2578,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private static string ReadTextIfExists(string path)
     {
         return File.Exists(path) ? File.ReadAllText(path) : "";
+    }
+
+    private sealed record SelectedSidecars(
+        string Transcript,
+        string Summary,
+        IReadOnlyList<TranscriptSegment> Segments);
+
+    private static void CleanupStaleTranscriptionFiles()
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow - TimeSpan.FromDays(1);
+            foreach (var pattern in new[] { "wsr-trim-*", "wsr-upload-*" })
+            {
+                foreach (var path in Directory.EnumerateFiles(Path.GetTempPath(), pattern, SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        if (File.GetLastWriteTimeUtc(path) < cutoff)
+                        {
+                            File.Delete(path);
+                        }
+                    }
+                    catch
+                    {
+                        // Another WSR instance/process may still own the file.
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Temp cleanup is opportunistic and must never block startup.
+        }
     }
 
     private static string? GetExistingRecordingFolder(RecordingItem recording)
@@ -1696,20 +2635,225 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Could not copy: {ex.Message}";
+            StatusMessage = F("CouldNotCopy", ex.Message);
         }
     }
 
-    private static void DeleteIfExists(string path)
+    private string ResolveConfiguredFolder(string configuredFolder)
     {
-        if (File.Exists(path))
+        try
         {
-            File.Delete(path);
+            return Path.GetFullPath(configuredFolder);
         }
+        catch (Exception exception) when (
+            exception is ArgumentException or
+            NotSupportedException or
+            PathTooLongException)
+        {
+            configuredFolderInitializationError = exception;
+            var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var safeRoot = string.IsNullOrWhiteSpace(localData) ? Path.GetTempPath() : localData;
+            return Path.Combine(safeRoot, "WSR Windows Sound Recorder", ".unavailable-library");
+        }
+    }
+
+    private static async Task ValidateRecordingFolderAsync(
+        string folderPath,
+        CancellationToken cancellationToken)
+    {
+        var validation = Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(folderPath);
+
+            // Force both directory enumeration and a real durable write. Merely
+            // creating a FileSystemWatcher does not prove that final WAV and
+            // queue state can be published to an offline/read-only location.
+            using (var entries = Directory.EnumerateFileSystemEntries(
+                       folderPath,
+                       "*",
+                       SearchOption.TopDirectoryOnly).GetEnumerator())
+            {
+                _ = entries.MoveNext();
+            }
+
+            var probePath = Path.Combine(folderPath, $".wsr-write-probe-{Guid.NewGuid():N}.tmp");
+            try
+            {
+                using var stream = new FileStream(
+                    probePath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.WriteThrough);
+                stream.WriteByte(0x57);
+                stream.Flush(flushToDisk: true);
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(probePath);
+                }
+                catch (FileNotFoundException)
+                {
+                }
+            }
+        }, cancellationToken);
+
+        try
+        {
+            await validation.WaitAsync(TimeSpan.FromSeconds(8), cancellationToken);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new IOException(
+                "The recordings folder did not respond within 8 seconds.",
+                exception);
+        }
+    }
+
+    private void SetLibraryAvailable()
+    {
+        LibraryUnavailableMessage = "";
+        IsLibraryAvailable = true;
+    }
+
+    private void SetLibraryUnavailable(Exception exception)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            Library.StopWatching();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        IsLibraryAvailable = false;
+        queueStorageInitialized = false;
+        var configuredPath = configuredFolderInitializationError is null
+            ? library.FolderPath
+            : Settings.RecordingsFolderPath;
+        LibraryUnavailableMessage = F(
+            "RecordingsFolderUnavailable",
+            configuredPath,
+            ExceptionMessage(exception));
+        ShowError(LibraryUnavailableMessage);
+    }
+
+    private void ObserveBackgroundTask(
+        Task task,
+        string operation,
+        bool markLibraryUnavailableOnStorageFailure = false)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        _ = ObserveBackgroundTaskCoreAsync(
+            task,
+            operation,
+            markLibraryUnavailableOnStorageFailure);
+    }
+
+    private async Task ObserveBackgroundTaskCoreAsync(
+        Task task,
+        string operation,
+        bool markLibraryUnavailableOnStorageFailure)
+    {
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException) when (
+            shuttingDown || lifetimeCancellation.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException) when (shuttingDown || disposed)
+        {
+        }
+        catch (Exception exception)
+        {
+            ReportOperationFailure(
+                operation,
+                exception,
+                markLibraryUnavailableOnStorageFailure);
+        }
+    }
+
+    private void ReportOperationFailure(
+        string operation,
+        Exception exception,
+        bool markLibraryUnavailableOnStorageFailure = false)
+    {
+        if (disposed || shuttingDown)
+        {
+            return;
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(new Action(() => ReportOperationFailure(
+                    operation,
+                    exception,
+                    markLibraryUnavailableOnStorageFailure)));
+            }
+
+            return;
+        }
+
+        if (markLibraryUnavailableOnStorageFailure && IsStorageFailure(exception))
+        {
+            SetLibraryUnavailable(exception);
+            return;
+        }
+
+        ShowError(F("ContextWithError", operation, ExceptionMessage(exception)));
+    }
+
+    private static bool IsStorageFailure(Exception exception)
+    {
+        if (exception is AggregateException aggregate)
+        {
+            return aggregate.Flatten().InnerExceptions.Any(IsStorageFailure);
+        }
+
+        return exception is IOException or
+            UnauthorizedAccessException or
+            ArgumentException or
+            NotSupportedException;
+    }
+
+    private static string ExceptionMessage(Exception exception)
+    {
+        if (exception is AggregateException aggregate)
+        {
+            return string.Join(
+                " ",
+                aggregate.Flatten().InnerExceptions
+                    .Select(item => item.Message)
+                    .Where(message => !string.IsNullOrWhiteSpace(message))
+                    .Distinct(StringComparer.Ordinal));
+        }
+
+        return string.IsNullOrWhiteSpace(exception.Message)
+            ? exception.GetType().Name
+            : exception.Message;
     }
 
     private void ShowError(string message)
     {
+        if (disposed)
+        {
+            return;
+        }
+
         StatusMessage = message;
         ErrorBannerText = message;
         errorBannerTimer.Stop();
@@ -1730,6 +2874,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
     };
 
+    private static bool HasApiKey(AIProvider provider) =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ApiKeyEnvironmentVariable(provider)));
+
     private static System.Windows.Media.Brush ThemeBrush(string key)
     {
         if (ThemeService.Resource(key) is System.Windows.Media.Brush brush)
@@ -1748,15 +2895,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var end = Math.Clamp(job.TrimEndSeconds ?? recording.DurationSeconds, start, recording.DurationSeconds);
         if (start <= 0 && end >= recording.DurationSeconds - 0.1)
         {
-            return "full recording";
+            return L("FullRecording");
         }
 
         return $"{FormatDuration(TimeSpan.FromSeconds(start))}-{FormatDuration(TimeSpan.FromSeconds(end))}";
-    }
-
-    private static string DefaultMeetingName(DateTimeOffset date)
-    {
-        return $"Meeting {date.LocalDateTime:yyyy-MM-dd HH.mm}";
     }
 
     private static string FormatDuration(TimeSpan duration)
@@ -1765,4 +2907,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? duration.ToString(@"hh\:mm\:ss")
             : duration.ToString(@"mm\:ss");
     }
+
+    private static string FormatByteSize(long bytes)
+    {
+        var value = Math.Max(0, bytes);
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var size = (double)value;
+        var unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+
+        return unit == 0 ? $"{value} {units[unit]}" : $"{size:0.#} {units[unit]}";
+    }
+
+    private static string FormatInsufficientRecordingSpace(
+        InsufficientRecordingSpaceException exception) =>
+        F(
+            "InsufficientRecordingSpace",
+            FormatByteSize(exception.AvailableBytes),
+            FormatByteSize(exception.RequiredBytes));
+
+    private static string UserFacingRecordingError(Exception exception)
+    {
+        var current = exception;
+        while (current is RecordingSessionOperationException { InnerException: not null } operation)
+        {
+            current = operation.InnerException;
+        }
+
+        return current is InsufficientRecordingSpaceException insufficient
+            ? FormatInsufficientRecordingSpace(insufficient)
+            : ExceptionMessage(exception);
+    }
+
+    private static TranscriptExportLabels CurrentTranscriptExportLabels(AudioSource source) => new(
+        L("Source"),
+        L("Recorded"),
+        L("Duration"),
+        L("Transcript"),
+        LocalizedDisplayNames.AudioSource(source));
+
+    private static string L(string key) => LocalizationService.Current.Get(key);
+
+    private static string F(string key, params object?[] arguments) =>
+        LocalizationService.Current.Format(key, arguments);
+
 }

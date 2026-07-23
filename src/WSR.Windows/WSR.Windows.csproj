@@ -8,14 +8,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Assets\wsr.ico</ApplicationIcon>
     <AssemblyName>WSR.Windows</AssemblyName>
-    <Version>3.0.0</Version>
-    <FileVersion>3.0.0.0</FileVersion>
     <Product>WSR Windows Sound Recorder</Product>
     <Authors>WSR</Authors>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
   <ItemGroup>

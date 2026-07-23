@@ -1,0 +1,183 @@
+using WSR.Core.Models;
+using WSR.Services.Audio;
+
+namespace WSR.Services.AI;
+
+/// <summary>
+/// A per-job audio artifact. Disposing it removes every temporary trim and
+/// compressed upload file created while preparing the job.
+/// </summary>
+public interface IPreparedTranscriptionAudio : IDisposable
+{
+    string FilePath { get; }
+    bool WasTrimmed { get; }
+    bool WasCompressed { get; }
+    string? CompressionWarning { get; }
+}
+
+public interface ITranscriptionAudioPreparer
+{
+    Task<IPreparedTranscriptionAudio> PrepareAsync(
+        RecordingItem recording,
+        TranscriptionJob job,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Applies a job's trim range and, when possible, creates a compact AAC/M4A
+/// upload. Missing Media Foundation support is treated as a compression warning
+/// rather than a failed transcription; the WAV is still usable by providers.
+/// </summary>
+public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
+{
+    private readonly string temporaryDirectory;
+    private readonly Func<bool> shouldCompress;
+
+    public TranscriptionAudioPreparer(
+        string? temporaryDirectory = null,
+        Func<bool>? shouldCompress = null)
+    {
+        this.temporaryDirectory = Path.GetFullPath(
+            string.IsNullOrWhiteSpace(temporaryDirectory)
+                ? Path.GetTempPath()
+                : temporaryDirectory);
+        this.shouldCompress = shouldCompress ?? (() => true);
+    }
+
+    public async Task<IPreparedTranscriptionAudio> PrepareAsync(
+        RecordingItem recording,
+        TranscriptionJob job,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recording);
+        ArgumentNullException.ThrowIfNull(job);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Directory.CreateDirectory(temporaryDirectory);
+        string? trimPath = null;
+        PreparedAudioUpload? upload = null;
+        try
+        {
+            var inputPath = recording.AudioPath;
+            var trimStart = Math.Clamp(job.TrimStartSeconds ?? 0, 0, recording.DurationSeconds);
+            var trimEnd = Math.Clamp(
+                job.TrimEndSeconds ?? recording.DurationSeconds,
+                trimStart,
+                recording.DurationSeconds);
+            var requiresTrim = trimStart > 0 || trimEnd < recording.DurationSeconds - 0.1;
+            if (requiresTrim)
+            {
+                trimPath = Path.Combine(
+                    temporaryDirectory,
+                    $"wsr-trim-{recording.Id:N}-{job.Id:N}.wav");
+                var pathToTrim = trimPath;
+                await Task.Run(
+                        () => WaveAudioTools.TrimToWave(inputPath, pathToTrim, trimStart, trimEnd),
+                        CancellationToken.None)
+                    .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                inputPath = trimPath;
+            }
+
+            string? compressionWarning = null;
+            if (ShouldCompress())
+            {
+                try
+                {
+                    upload = await AudioUploadCompressor.PrepareAsync(
+                            inputPath,
+                            temporaryDirectory,
+                            cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception) when (
+                    exception is InvalidOperationException or
+                    NotSupportedException or
+                    PlatformNotSupportedException)
+                {
+                    // Compression is an optimization. WAV upload remains a valid,
+                    // lossless fallback on Windows editions without the AAC codec.
+                    compressionWarning = exception.Message;
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return new PreparedTranscriptionAudio(
+                upload?.FilePath ?? inputPath,
+                trimPath,
+                upload,
+                requiresTrim,
+                compressionWarning);
+        }
+        catch
+        {
+            upload?.Dispose();
+            TryDelete(trimPath);
+            throw;
+        }
+    }
+
+    private bool ShouldCompress()
+    {
+        try
+        {
+            return shouldCompress();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryDelete(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private sealed class PreparedTranscriptionAudio(
+        string filePath,
+        string? trimPath,
+        PreparedAudioUpload? upload,
+        bool wasTrimmed,
+        string? compressionWarning) : IPreparedTranscriptionAudio
+    {
+        private int disposed;
+
+        public string FilePath { get; } = filePath;
+        public bool WasTrimmed { get; } = wasTrimmed;
+        public bool WasCompressed => upload?.WasCompressed == true;
+        public string? CompressionWarning { get; } = compressionWarning;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0)
+            {
+                return;
+            }
+
+            upload?.Dispose();
+            TryDelete(trimPath);
+        }
+    }
+}

@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>WSR Windows Sound Recorder</value></data>
+  <data name="BrandShort" xml:space="preserve"><value>WSR</value></data>
+  <data name="BrandSubtitle" xml:space="preserve"><value>Windows Sound Recorder</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="SettingsTooltip" xml:space="preserve"><value>Capture devices and AI key settings</value></data>
+  <data name="Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="MinimizeWindow" xml:space="preserve"><value>Minimize window</value></data>
+  <data name="MaximizeRestore" xml:space="preserve"><value>Maximize or restore</value></data>
+  <data name="MaximizeRestoreWindow" xml:space="preserve"><value>Maximize or restore window</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="CloseWindow" xml:space="preserve"><value>Close window</value></data>
+  <data name="Source" xml:space="preserve"><value>Source</value></data>
+  <data name="RecordingSource" xml:space="preserve"><value>Recording source</value></data>
+  <data name="StartRecordingShortcut" xml:space="preserve"><value>Start recording (Ctrl+R)</value></data>
+  <data name="StartRecording" xml:space="preserve"><value>Start recording</value></data>
+  <data name="MicrophoneShort" xml:space="preserve"><value>Mic</value></data>
+  <data name="SystemShort" xml:space="preserve"><value>System</value></data>
+  <data name="MicrophoneLevel" xml:space="preserve"><value>Microphone level</value></data>
+  <data name="SystemAudioLevel" xml:space="preserve"><value>System audio level</value></data>
+  <data name="Elapsed" xml:space="preserve"><value>Elapsed</value></data>
+  <data name="RecordingTimer" xml:space="preserve"><value>Recording timer</value></data>
+  <data name="StartStopRecordingShortcut" xml:space="preserve"><value>Start or stop recording (Ctrl+R)</value></data>
+  <data name="RecordStopRecording" xml:space="preserve"><value>Record or stop recording</value></data>
+  <data name="PauseResumeRecording" xml:space="preserve"><value>Pause or resume recording</value></data>
+  <data name="Appearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="AppearanceHelp" xml:space="preserve"><value>Larger text with Light, Dark, or Windows System theme.</value></data>
+  <data name="ThemePreference" xml:space="preserve"><value>Theme preference</value></data>
+  <data name="Language" xml:space="preserve"><value>Language</value></data>
+  <data name="LanguageHelp" xml:space="preserve"><value>Use the Windows language or choose English or Indonesian.</value></data>
+  <data name="LanguagePreference" xml:space="preserve"><value>Language preference</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>System</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageIndonesian" xml:space="preserve"><value>Indonesian</value></data>
+  <data name="Devices" xml:space="preserve"><value>Devices</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Microphone</value></data>
+  <data name="SystemOutput" xml:space="preserve"><value>System output</value></data>
+  <data name="MicrophoneDevice" xml:space="preserve"><value>Microphone device</value></data>
+  <data name="SystemOutputDevice" xml:space="preserve"><value>System output device</value></data>
+  <data name="Storage" xml:space="preserve"><value>Storage</value></data>
+  <data name="Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Change" xml:space="preserve"><value>Change</value></data>
+  <data name="ProviderKeyTooltip" xml:space="preserve"><value>Provider key. Stored in Windows Credential Manager only when Remember is checked.</value></data>
+  <data name="ProviderKey" xml:space="preserve"><value>Provider key</value></data>
+  <data name="UseKey" xml:space="preserve"><value>Use Key</value></data>
+  <data name="Advanced" xml:space="preserve"><value>Advanced</value></data>
+  <data name="CompressAudioBeforeUpload" xml:space="preserve"><value>Compress audio before upload</value></data>
+  <data name="AutoNameRecordings" xml:space="preserve"><value>Generate titles for OpenAI transcriptions</value></data>
+  <data name="EnableGlobalHotkey" xml:space="preserve"><value>Global recording shortcut (Ctrl+Alt+R)</value></data>
+  <data name="MinimizeToTray" xml:space="preserve"><value>Minimize to notification area</value></data>
+  <data name="AIProvider" xml:space="preserve"><value>AI provider</value></data>
+  <data name="SilenceDetection" xml:space="preserve"><value>Silence detection</value></data>
+  <data name="RememberKey" xml:space="preserve"><value>Remember key</value></data>
+  <data name="ForgetKey" xml:space="preserve"><value>Forget key</value></data>
+  <data name="AI" xml:space="preserve"><value>AI</value></data>
+  <data name="Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="TranscriptionQueueStatus" xml:space="preserve"><value>Transcription queue status</value></data>
+  <data name="TranscriptionProgress" xml:space="preserve"><value>Transcription progress</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CancelTranscription" xml:space="preserve"><value>Cancel transcription</value></data>
+  <data name="RetryFailed" xml:space="preserve"><value>Retry Failed</value></data>
+  <data name="RetryFailedTranscription" xml:space="preserve"><value>Retry failed transcription</value></data>
+  <data name="Library" xml:space="preserve"><value>Library</value></data>
+  <data name="RefreshMenu" xml:space="preserve"><value>_Refresh</value></data>
+  <data name="OpenRecordingsFolderMenu" xml:space="preserve"><value>_Open recordings folder</value></data>
+  <data name="ImportAudioMenu" xml:space="preserve"><value>_Import audio...</value></data>
+  <data name="MoreLibraryActions" xml:space="preserve"><value>More library actions</value></data>
+  <data name="SearchRecordings" xml:space="preserve"><value>Search recordings</value></data>
+  <data name="SortRecordings" xml:space="preserve"><value>Sort recordings</value></data>
+  <data name="RecordingHistory" xml:space="preserve"><value>Recording history</value></data>
+  <data name="RecordingHistoryHelp" xml:space="preserve"><value>Use Arrow keys to move, F2 to rename, or Shift+F10 for file actions.</value></data>
+  <data name="NoRecordingsYet" xml:space="preserve"><value>No recordings yet</value></data>
+  <data name="NoMatchesFound" xml:space="preserve"><value>No matches found</value></data>
+  <data name="EmptyLibraryHelp" xml:space="preserve"><value>Choose a source, press Record, then saved audio appears here.</value></data>
+  <data name="ClearSearchHelp" xml:space="preserve"><value>Clear the search box to see all recordings.</value></data>
+  <data name="OpenInExplorerMenu" xml:space="preserve"><value>_Open in Explorer</value></data>
+  <data name="PlayPauseMenu" xml:space="preserve"><value>_Play / Pause</value></data>
+  <data name="TranscribeMenu" xml:space="preserve"><value>_Transcribe</value></data>
+  <data name="CopyPathMenu" xml:space="preserve"><value>Copy _Path</value></data>
+  <data name="DeleteMenu" xml:space="preserve"><value>_Delete</value></data>
+  <data name="TranscriptReady" xml:space="preserve"><value>Transcript ready</value></data>
+  <data name="SummaryReady" xml:space="preserve"><value>Summary ready</value></data>
+  <data name="RecoveredBadge" xml:space="preserve"><value>Recovered</value></data>
+  <data name="RecoveredTooltip" xml:space="preserve"><value>Recovered after an interrupted recording session</value></data>
+  <data name="ImportedBadge" xml:space="preserve"><value>Imported</value></data>
+  <data name="ImportedTooltip" xml:space="preserve"><value>Imported audio file</value></data>
+  <data name="ResizeLibrary" xml:space="preserve"><value>Drag to resize the library</value></data>
+  <data name="ResizeLibraryColumn" xml:space="preserve"><value>Resize library column</value></data>
+  <data name="ReadyToRecord" xml:space="preserve"><value>Ready to record</value></data>
+  <data name="ReadyToRecordHelp" xml:space="preserve"><value>The workspace stays simple until you select a recording. Your audio stays local until Transcribe is clicked.</value></data>
+  <data name="StepRecord" xml:space="preserve"><value>1. Record</value></data>
+  <data name="StepReview" xml:space="preserve"><value>2. Review</value></data>
+  <data name="StepTranscribe" xml:space="preserve"><value>3. Transcribe</value></data>
+  <data name="PlayPauseSelectedTooltip" xml:space="preserve"><value>Play or pause selected recording</value></data>
+  <data name="MoreRecordingActions" xml:space="preserve"><value>More recording actions</value></data>
+  <data name="MoreSelectedRecordingActions" xml:space="preserve"><value>More selected recording actions</value></data>
+  <data name="Review" xml:space="preserve"><value>Review</value></data>
+  <data name="AudioReview" xml:space="preserve"><value>Audio Review</value></data>
+  <data name="WaveformSeekHelp" xml:space="preserve"><value>Click anywhere on the waveform to seek.</value></data>
+  <data name="WaveformSeekTarget" xml:space="preserve"><value>Waveform seek target</value></data>
+  <data name="TrimStartDrag" xml:space="preserve"><value>Drag to set trim start</value></data>
+  <data name="TrimEndDrag" xml:space="preserve"><value>Drag to set trim end</value></data>
+  <data name="PlaybackScrubber" xml:space="preserve"><value>Playback scrubber</value></data>
+  <data name="PlaybackSpeed" xml:space="preserve"><value>Playback speed</value></data>
+  <data name="TrimAudioHeader" xml:space="preserve"><value>Trim audio — drag the handles on the waveform</value></data>
+  <data name="Start" xml:space="preserve"><value>Start</value></data>
+  <data name="End" xml:space="preserve"><value>End</value></data>
+  <data name="TrimStartSeconds" xml:space="preserve"><value>Trim start seconds</value></data>
+  <data name="TrimEndSeconds" xml:space="preserve"><value>Trim end seconds</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="SaveTrim" xml:space="preserve"><value>Save Trim</value></data>
+  <data name="Notes" xml:space="preserve"><value>Notes</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="SaveTranscriptTooltip" xml:space="preserve"><value>Save transcript changes (Ctrl+S)</value></data>
+  <data name="Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="CopyTranscriptTooltip" xml:space="preserve"><value>Copy transcript text</value></data>
+  <data name="Summarize" xml:space="preserve"><value>Summarize</value></data>
+  <data name="SummarizeTooltip" xml:space="preserve"><value>Create a summary from the transcript</value></data>
+  <data name="TranscriptText" xml:space="preserve"><value>Transcript text</value></data>
+  <data name="NoTranscriptYet" xml:space="preserve"><value>No transcript yet</value></data>
+  <data name="TranscriptSegments" xml:space="preserve"><value>Transcript segments</value></data>
+  <data name="Speaker" xml:space="preserve"><value>Speaker</value></data>
+  <data name="At" xml:space="preserve"><value>At</value></data>
+  <data name="Text" xml:space="preserve"><value>Text</value></data>
+  <data name="Summary" xml:space="preserve"><value>Summary</value></data>
+  <data name="CopySummaryTooltip" xml:space="preserve"><value>Copy summary text</value></data>
+  <data name="SummaryText" xml:space="preserve"><value>Summary text</value></data>
+  <data name="NoSummaryYet" xml:space="preserve"><value>No summary yet</value></data>
+  <data name="Export" xml:space="preserve"><value>Export</value></data>
+  <data name="ExportNotes" xml:space="preserve"><value>Export Notes</value></data>
+  <data name="Format" xml:space="preserve"><value>Format</value></data>
+  <data name="NotesExportFormat" xml:space="preserve"><value>Notes export format</value></data>
+  <data name="ExportTranscriptTooltip" xml:space="preserve"><value>Export transcript (Ctrl+E)</value></data>
+  <data name="OpenInExplorer" xml:space="preserve"><value>Open in Explorer</value></data>
+  <data name="OpenRecordingLocationTooltip" xml:space="preserve"><value>Open the selected recording location</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="ExportPreview" xml:space="preserve"><value>Export preview</value></data>
+  <data name="NothingToPreview" xml:space="preserve"><value>Nothing to preview yet</value></data>
+  <data name="NothingToPreviewHelp" xml:space="preserve"><value>Transcribe the recording first, then the export preview appears here.</value></data>
+  <data name="OpenExport" xml:space="preserve"><value>Open Export</value></data>
+  <data name="ShowInExplorer" xml:space="preserve"><value>Show in Explorer</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="DismissError" xml:space="preserve"><value>Dismiss error</value></data>
+  <data name="ApplicationStatus" xml:space="preserve"><value>Application status</value></data>
+  <data name="RecoverInterruptedRecordings" xml:space="preserve"><value>Recover interrupted recordings</value></data>
+  <data name="ResumeRecording" xml:space="preserve"><value>Resume recording</value></data>
+  <data name="ResumeAfterSleepTooltip" xml:space="preserve"><value>Resume the recording paused when Windows went to sleep</value></data>
+  <data name="ResumeAfterSleepAutomation" xml:space="preserve"><value>Resume recording after sleep</value></data>
+  <data name="AudioSourceMicrophone" xml:space="preserve"><value>Microphone</value></data>
+  <data name="AudioSourceSystem" xml:space="preserve"><value>System audio</value></data>
+  <data name="AudioSourceMicrophoneSystem" xml:space="preserve"><value>Microphone + system</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>System</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
+  <data name="SortNewest" xml:space="preserve"><value>Newest</value></data>
+  <data name="SortOldest" xml:space="preserve"><value>Oldest</value></data>
+  <data name="SortNameAscending" xml:space="preserve"><value>Name A-Z</value></data>
+  <data name="SortNameDescending" xml:space="preserve"><value>Name Z-A</value></data>
+  <data name="SortDurationLongest" xml:space="preserve"><value>Longest</value></data>
+  <data name="SortDurationShortest" xml:space="preserve"><value>Shortest</value></data>
+  <data name="ExportMarkdown" xml:space="preserve"><value>Markdown</value></data>
+  <data name="ExportText" xml:space="preserve"><value>Text</value></data>
+  <data name="ExportSrt" xml:space="preserve"><value>SRT subtitles</value></data>
+  <data name="ExportDocx" xml:space="preserve"><value>Word document</value></data>
+  <data name="AlreadyRunningMessage" xml:space="preserve"><value>WSR is already running. Check the taskbar or notification area.</value></data>
+  <data name="TrayStillRunningTitle" xml:space="preserve"><value>WSR is still running</value></data>
+  <data name="TrayStillRunningMessage" xml:space="preserve"><value>Use Ctrl+Alt+R to start or stop recording, or open WSR from the notification area.</value></data>
+  <data name="RecoveryPrompt" xml:space="preserve"><value>WSR found {0} interrupted recording session(s). Recover the available audio now?</value></data>
+  <data name="RecoverRecordings" xml:space="preserve"><value>Recover recordings</value></data>
+  <data name="ShutdownFailureMessage" xml:space="preserve"><value>WSR preserved its recovery files but could not finish shutdown cleanly.&#xA;&#xA;{0}</value></data>
+  <data name="ShutdownTitle" xml:space="preserve"><value>WSR shutdown</value></data>
+  <data name="GlobalShortcutUnavailableTitle" xml:space="preserve"><value>Global shortcut unavailable</value></data>
+  <data name="GlobalShortcutUnavailableMessage" xml:space="preserve"><value>Ctrl+Alt+R is already used by another app. You can still use the recording controls in WSR.</value></data>
+  <data name="TrayShowWsr" xml:space="preserve"><value>Show WSR</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="TrayStopRecording" xml:space="preserve"><value>Stop recording</value></data>
+  <data name="TrayRecordingTitle" xml:space="preserve"><value>WSR — Recording</value></data>
+  <!-- Dynamic presentation strings used by the view-model layer. -->
+  <data name="ActionStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="ActionRecord" xml:space="preserve"><value>Record</value></data>
+  <data name="ActionResume" xml:space="preserve"><value>Resume</value></data>
+  <data name="ActionPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="ActionPlay" xml:space="preserve"><value>Play</value></data>
+  <data name="ActionAddAIKey" xml:space="preserve"><value>Add AI key</value></data>
+  <data name="ActionTranscribe" xml:space="preserve"><value>Transcribe</value></data>
+  <data name="StatusReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="StatusRecording" xml:space="preserve"><value>Recording</value></data>
+  <data name="StatusPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="StatusAIQueue" xml:space="preserve"><value>AI queue</value></data>
+  <data name="StatusWorking" xml:space="preserve"><value>Working</value></data>
+  <data name="StatusSaving" xml:space="preserve"><value>Saving</value></data>
+  <data name="StatusUnsaved" xml:space="preserve"><value>Unsaved</value></data>
+  <data name="StatusSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="StatusQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="StatusSummarizing" xml:space="preserve"><value>Summarizing</value></data>
+  <data name="StatusMutedInWindows" xml:space="preserve"><value>Muted in Windows</value></data>
+  <data name="StatusPausedLower" xml:space="preserve"><value>Paused</value></data>
+  <data name="StatusNoSignal" xml:space="preserve"><value>No signal</value></data>
+  <data name="StatusSignalDetected" xml:space="preserve"><value>Signal detected</value></data>
+  <data name="StatusIdle" xml:space="preserve"><value>Idle</value></data>
+  <data name="StatusCapturingAudio" xml:space="preserve"><value>Capturing audio</value></data>
+  <data name="SilenceDetectionOff" xml:space="preserve"><value>Silence detection off</value></data>
+  <data name="ListeningForSilence" xml:space="preserve"><value>Listening for silence</value></data>
+  <data name="SignalActive" xml:space="preserve"><value>Signal active</value></data>
+  <data name="SilenceDetectedSeconds" xml:space="preserve"><value>Silence detected for {0:0} seconds</value></data>
+  <data name="LanguageChangedStatus" xml:space="preserve"><value>Language changed</value></data>
+
+  <!-- Recording selection, readiness, and derived labels. -->
+  <data name="PausedSourceFormat" xml:space="preserve"><value>Paused · {0}</value></data>
+  <data name="RecordingSourceFormat" xml:space="preserve"><value>Recording · {0}</value></data>
+  <data name="NextRecordingSourceFormat" xml:space="preserve"><value>Next recording · {0}</value></data>
+  <data name="RecordingCountOne" xml:space="preserve"><value>{0} recording</value></data>
+  <data name="RecordingCountMany" xml:space="preserve"><value>{0} recordings</value></data>
+  <data name="ProviderKeyReady" xml:space="preserve"><value>{0} key ready</value></data>
+  <data name="ProviderKeyMissing" xml:space="preserve"><value>{0} key missing</value></data>
+  <data name="ProviderKeyTitle" xml:space="preserve"><value>{0} key</value></data>
+  <data name="TranscriptionReadyHelp" xml:space="preserve"><value>Transcription is ready.</value></data>
+  <data name="AddProviderKeyHelp" xml:space="preserve"><value>Add a {0} key to enable transcription.</value></data>
+  <data name="FolderReady" xml:space="preserve"><value>Folder ready</value></data>
+  <data name="FolderWillBeCreated" xml:space="preserve"><value>Folder will be created</value></data>
+  <data name="AIReady" xml:space="preserve"><value>AI ready</value></data>
+  <data name="AIKeyMissing" xml:space="preserve"><value>AI key missing</value></data>
+  <data name="LocalUntilTranscribe" xml:space="preserve"><value>Your audio stays local until you choose Transcribe.</value></data>
+  <data name="AudioSavedLocally" xml:space="preserve"><value>Audio saved locally</value></data>
+  <data name="SelectOrRecordActionHint" xml:space="preserve"><value>Select a recording or make a new one.</value></data>
+  <data name="ReviewBeforeUploadHint" xml:space="preserve"><value>Review the recording before sending it for transcription.</value></data>
+  <data name="ReviewAddKeyHint" xml:space="preserve"><value>Add an AI provider key when you are ready to transcribe.</value></data>
+  <data name="SelectBeforeTranscribing" xml:space="preserve"><value>Select a recording before transcribing.</value></data>
+  <data name="WaitForCurrentTask" xml:space="preserve"><value>Wait for the current task to finish.</value></data>
+  <data name="OpenSettingsAddProviderKey" xml:space="preserve"><value>Open Settings and add a {0} key.</value></data>
+  <data name="UploadsOnlyRange" xml:space="preserve"><value>Only {0} will be uploaded.</value></data>
+  <data name="UploadsSelectedWhenClicked" xml:space="preserve"><value>The selected recording is uploaded only when you click Transcribe.</value></data>
+  <data name="ExportsSavedNextToSelection" xml:space="preserve"><value>Exports are saved next to the selected recording.</value></data>
+  <data name="ExportsSaveNextToFile" xml:space="preserve"><value>Exports for “{0}” will be saved in the recordings folder.</value></data>
+  <data name="LastExportFile" xml:space="preserve"><value>Last export: {0}</value></data>
+  <data name="NoExportForSelection" xml:space="preserve"><value>No export for this selection</value></data>
+  <data name="NoActiveSystemOutput" xml:space="preserve"><value>No active system output found</value></data>
+  <data name="DevicesReady" xml:space="preserve"><value>Devices ready</value></data>
+  <data name="RecoverInterruptedRecordingOne" xml:space="preserve"><value>{0} interrupted recording can be recovered</value></data>
+  <data name="RecoverInterruptedRecordingMany" xml:space="preserve"><value>{0} interrupted recordings can be recovered</value></data>
+
+  <!-- Playback and trimming. -->
+  <data name="TrimRangeBetween" xml:space="preserve"><value>{0}–{1}</value></data>
+  <data name="FullRecording" xml:space="preserve"><value>Full recording</value></data>
+  <data name="AiTrimFormat" xml:space="preserve"><value>AI will use: {0}</value></data>
+  <data name="NoRecordingSelected" xml:space="preserve"><value>No recording selected</value></data>
+  <data name="SelectRecordingPathHint" xml:space="preserve"><value>Select a recording to see its local path.</value></data>
+  <data name="NextRecordingSavedLocally" xml:space="preserve"><value>Your next recording will be saved locally.</value></data>
+  <data name="SelectedRecordingMetaFormat" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="JumpedToPosition" xml:space="preserve"><value>Jumped to {0}</value></data>
+  <data name="PlaybackPaused" xml:space="preserve"><value>Playback paused</value></data>
+  <data name="NoRecordingIsSelected" xml:space="preserve"><value>No recording is selected.</value></data>
+  <data name="NoPlayableRecordingIsSelected" xml:space="preserve"><value>No playable recording is selected.</value></data>
+  <data name="TrimRangeEmpty" xml:space="preserve"><value>The selected trim range is empty.</value></data>
+  <data name="TrimCannotReplaceSource" xml:space="preserve"><value>A trimmed copy cannot replace the source recording.</value></data>
+  <data name="SavedFile" xml:space="preserve"><value>Saved {0}</value></data>
+  <data name="NoPlayableRecordingSelected" xml:space="preserve"><value>No playable recording selected</value></data>
+  <data name="PlayingRecording" xml:space="preserve"><value>Playing {0}</value></data>
+  <data name="CouldNotPlayRecording" xml:space="preserve"><value>Could not play recording: {0}</value></data>
+  <data name="TrimReset" xml:space="preserve"><value>Trim range reset</value></data>
+  <data name="CouldNotReadWaveform" xml:space="preserve"><value>Could not read waveform: {0}</value></data>
+  <data name="PlaybackFinished" xml:space="preserve"><value>Playback finished</value></data>
+  <data name="AudioFileCouldNotBePlayed" xml:space="preserve"><value>The audio file could not be played.</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>Playback failed: {0}</value></data>
+
+  <!-- Transcription queue. -->
+  <data name="QueueIdle" xml:space="preserve"><value>Queue idle</value></data>
+  <data name="NoFailedTranscriptionToRetry" xml:space="preserve"><value>No failed transcription to retry.</value></data>
+  <data name="TranscriptionJobNoLongerActive" xml:space="preserve"><value>The transcription job is no longer active.</value></data>
+  <data name="QueueOperationFailed" xml:space="preserve"><value>Queue operation failed: {0}</value></data>
+  <data name="QueueJobStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="QueueInterruptedJobsRequeued" xml:space="preserve"><value>Interrupted transcription jobs were reconciled</value></data>
+  <data name="QueueRefreshed" xml:space="preserve"><value>Queue refreshed</value></data>
+  <data name="QueueQueuedRecording" xml:space="preserve"><value>Queued {0}</value></data>
+  <data name="QueueWaitingForCredentials" xml:space="preserve"><value>Waiting for a {0} key</value></data>
+  <data name="QueuePreparingAudio" xml:space="preserve"><value>Preparing audio for {0}</value></data>
+  <data name="QueueTranscribingRecording" xml:space="preserve"><value>Transcribing {0}</value></data>
+  <data name="QueueTranscribingWavFallback" xml:space="preserve"><value>Transcribing {0}. Audio compression was unavailable, so WSR is uploading the prepared WAV.</value></data>
+  <data name="QueueGeneratingTitle" xml:space="preserve"><value>Generating a title for {0}</value></data>
+  <data name="QueueCancellingRecording" xml:space="preserve"><value>Cancelling {0}</value></data>
+  <data name="QueueCancelledRecording" xml:space="preserve"><value>Cancelled {0}</value></data>
+  <data name="QueueRequeuedRecording" xml:space="preserve"><value>Requeued {0}</value></data>
+  <data name="QueueHistoryRemoved" xml:space="preserve"><value>Queue history removed</value></data>
+  <data name="QueueTranscriptReady" xml:space="preserve"><value>Transcript ready for {0}</value></data>
+  <data name="QueueTranscriptionFailed" xml:space="preserve"><value>Transcription failed for {0}: {1}</value></data>
+  <data name="RecordingGeneric" xml:space="preserve"><value>recording</value></data>
+  <data name="JobStatusQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="JobStatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="JobStatusCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="JobStatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="JobStatusCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="JobStatusUnknown" xml:space="preserve"><value>Unknown</value></data>
+
+  <!-- Main commands, dialogs, recovery, and file actions. -->
+  <data name="RecordingResumed" xml:space="preserve"><value>Recording resumed</value></data>
+  <data name="RecordingPaused" xml:space="preserve"><value>Recording paused</value></data>
+  <data name="RecordingWasStopped" xml:space="preserve"><value>Recording was stopped</value></data>
+  <data name="HistoryRefreshed" xml:space="preserve"><value>History refreshed</value></data>
+  <data name="ImportAudioDialogTitle" xml:space="preserve"><value>Import audio</value></data>
+  <data name="AudioFileDialogFilter" xml:space="preserve"><value>Audio files|*.wav;*.mp3;*.m4a;*.aac;*.flac|All files|*.*</value></data>
+  <data name="StopBeforeImportingAudio" xml:space="preserve"><value>Stop recording before importing audio.</value></data>
+  <data name="ChooseAudioFilesToImport" xml:space="preserve"><value>Choose one or more audio files to import.</value></data>
+  <data name="ImportedAudioFileOne" xml:space="preserve"><value>Imported {0} audio file</value></data>
+  <data name="ImportedAudioFileMany" xml:space="preserve"><value>Imported {0} audio files</value></data>
+  <data name="ImportFailureOne" xml:space="preserve"><value>{0} file could not be imported: {1}</value></data>
+  <data name="ImportFailureMany" xml:space="preserve"><value>{0} files could not be imported: {1}</value></data>
+  <data name="StopBeforeChangingFolder" xml:space="preserve"><value>Stop recording before changing the recordings folder.</value></data>
+  <data name="ChooseRecordingsFolderDescription" xml:space="preserve"><value>Choose the folder where WSR stores recordings</value></data>
+  <data name="RecordingsFolderChanged" xml:space="preserve"><value>Recordings folder changed</value></data>
+  <data name="RecordingsFolderChangedWithWarning" xml:space="preserve"><value>Recordings folder changed. {0}</value></data>
+  <data name="PasteProviderKeyFirst" xml:space="preserve"><value>Paste a {0} key first.</value></data>
+  <data name="ProviderKeyLoaded" xml:space="preserve"><value>{0} key loaded for this session</value></data>
+  <data name="ProviderKeyRemoved" xml:space="preserve"><value>{0} key removed</value></data>
+  <data name="AddProviderKeyToTranscribe" xml:space="preserve"><value>Add a {0} key before transcribing.</value></data>
+  <data name="RecordingAlreadyQueued" xml:space="preserve"><value>{0} is already queued.</value></data>
+  <data name="QueuedRecordingWithRange" xml:space="preserve"><value>Queued {0} ({1})</value></data>
+  <data name="NoQueuedTranscriptionToCancel" xml:space="preserve"><value>No queued transcription to cancel.</value></data>
+  <data name="CancellationRequested" xml:space="preserve"><value>Cancellation requested</value></data>
+  <data name="NoFailedJobSelected" xml:space="preserve"><value>No failed transcription job selected.</value></data>
+  <data name="QueuedRetry" xml:space="preserve"><value>Queued retry for {0}</value></data>
+  <data name="JobCouldNotBeRetried" xml:space="preserve"><value>The transcription job could not be retried.</value></data>
+  <data name="TranscriptIsEmpty" xml:space="preserve"><value>Transcript is empty</value></data>
+  <data name="OpenAIKeyRequiredForSummary" xml:space="preserve"><value>An OpenAI key is required to generate a summary.</value></data>
+  <data name="ProviderReturnedEmptySummary" xml:space="preserve"><value>The provider returned an empty summary.</value></data>
+  <data name="TranscriptSaved" xml:space="preserve"><value>Transcript saved</value></data>
+  <data name="TranscriptSaving" xml:space="preserve"><value>Saving transcript…</value></data>
+  <data name="TranscriptUnsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="ExportedFile" xml:space="preserve"><value>Exported {0}</value></data>
+  <data name="NoExportFileFound" xml:space="preserve"><value>No export file found</value></data>
+  <data name="OpenedExport" xml:space="preserve"><value>Opened export</value></data>
+  <data name="OpenedExportInExplorer" xml:space="preserve"><value>Opened export in File Explorer</value></data>
+  <data name="TranscriptCopied" xml:space="preserve"><value>Transcript copied</value></data>
+  <data name="SummaryCopied" xml:space="preserve"><value>Summary copied</value></data>
+  <data name="SummaryIsEmpty" xml:space="preserve"><value>Summary is empty</value></data>
+  <data name="RecordingPathCopied" xml:space="preserve"><value>Recording path copied</value></data>
+  <data name="RenamedRecording" xml:space="preserve"><value>Renamed to {0}</value></data>
+  <data name="CancelTranscriptionBeforeDelete" xml:space="preserve"><value>Cancel the transcription before deleting this recording.</value></data>
+  <data name="DeleteRecordingPrompt" xml:space="preserve"><value>Delete “{0}”, its source audio, transcript, and summary? Previously exported or trimmed copies are kept.</value></data>
+  <data name="DeleteRecordingTitle" xml:space="preserve"><value>Delete recording</value></data>
+  <data name="DeleteCancelled" xml:space="preserve"><value>Delete cancelled</value></data>
+  <data name="RecordingDeleted" xml:space="preserve"><value>Recording deleted</value></data>
+  <data name="OpenedRecordingsFolder" xml:space="preserve"><value>Opened recordings folder</value></data>
+  <data name="RecordingFolderNotFound" xml:space="preserve"><value>Recording folder not found</value></data>
+  <data name="OpenedRecordingInExplorer" xml:space="preserve"><value>Opened recording in File Explorer</value></data>
+  <data name="OpenedRecordingFolder" xml:space="preserve"><value>Opened recording folder</value></data>
+  <data name="RecordingSourceActive" xml:space="preserve"><value>Recording {0}</value></data>
+  <data name="RecordingCouldNotStart" xml:space="preserve"><value>Recording could not start</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Recording saved</value></data>
+  <data name="RecordingSavedCleanupWarning" xml:space="preserve"><value>Recording saved, but cleanup needs attention: {0}</value></data>
+  <data name="RecordingCouldNotBeFinalized" xml:space="preserve"><value>Recording could not be finalized</value></data>
+  <data name="TranscriptSearchFailed" xml:space="preserve"><value>Transcript search failed: {0}</value></data>
+  <data name="RecordingPausedForSleep" xml:space="preserve"><value>Recording paused while Windows prepares to sleep</value></data>
+  <data name="RecordingStoppedPreparingForSleep" xml:space="preserve"><value>Recording stopped while Windows prepared to sleep</value></data>
+  <data name="RecordingPausedAfterWake" xml:space="preserve"><value>Recording is paused after wake. Resume when ready.</value></data>
+  <data name="RecoveryPartialFailure" xml:space="preserve"><value>Recovered {0} recording(s); {1} failed. {2}</value></data>
+  <data name="RecoveredRecordingOne" xml:space="preserve"><value>Recovered {0} recording</value></data>
+  <data name="RecoveredRecordingMany" xml:space="preserve"><value>Recovered {0} recordings</value></data>
+  <data name="AudioPreservedForRecovery" xml:space="preserve"><value>The available audio was preserved for recovery.</value></data>
+  <data name="RecoveryFilesNeedAttention" xml:space="preserve"><value>Recovery files need attention: {0}</value></data>
+  <data name="RecordingFailureWithRecoveryDetail" xml:space="preserve"><value>{0}. {1} Error: {2}</value></data>
+  <data name="CouldNotCopy" xml:space="preserve"><value>Could not copy: {0}</value></data>
+
+  <!-- Extracted LibraryViewModel presentation. -->
+  <data name="LibraryReady" xml:space="preserve"><value>Library ready</value></data>
+  <data name="LibraryRefreshed" xml:space="preserve"><value>Library refreshed</value></data>
+  <data name="ImportedRecording" xml:space="preserve"><value>Imported {0}</value></data>
+  <data name="AudioImportFailed" xml:space="preserve"><value>Audio import failed</value></data>
+  <data name="RecordingRenameFailed" xml:space="preserve"><value>Recording rename failed</value></data>
+  <data name="DeletedRecording" xml:space="preserve"><value>Deleted {0}</value></data>
+  <data name="RecordingDeleteFailed" xml:space="preserve"><value>Recording delete failed</value></data>
+  <data name="AutomaticLibraryRefreshUnavailable" xml:space="preserve"><value>Automatic library refresh is unavailable</value></data>
+  <data name="LibrarySearchFailed" xml:space="preserve"><value>Library search failed</value></data>
+  <data name="AutomaticLibraryRefreshError" xml:space="preserve"><value>Automatic library refresh reported an error</value></data>
+  <data name="AutomaticLibraryRefreshFailed" xml:space="preserve"><value>Automatic library refresh failed</value></data>
+  <data name="ContextWithError" xml:space="preserve"><value>{0}. {1}</value></data>
+
+  <!-- Extracted SettingsViewModel presentation. -->
+  <data name="SettingsReady" xml:space="preserve"><value>Settings ready</value></data>
+  <data name="SettingsRepaired" xml:space="preserve"><value>Settings repaired</value></data>
+  <data name="ProviderKeyActiveThisSession" xml:space="preserve"><value>A {0} key is active for this session.</value></data>
+  <data name="AddProviderKeySettingsHelp" xml:space="preserve"><value>Add a {0} key to enable transcription.</value></data>
+  <data name="ThemeApplyFailed" xml:space="preserve"><value>The theme could not be applied</value></data>
+  <data name="ThemeSaved" xml:space="preserve"><value>Theme saved</value></data>
+  <data name="LanguageApplyFailed" xml:space="preserve"><value>The language could not be applied</value></data>
+  <data name="LanguageSaved" xml:space="preserve"><value>Language saved</value></data>
+  <data name="AIProviderSaved" xml:space="preserve"><value>AI provider saved</value></data>
+  <data name="RecordingSourceSaved" xml:space="preserve"><value>Recording source saved</value></data>
+  <data name="MicrophoneSaved" xml:space="preserve"><value>Microphone saved</value></data>
+  <data name="SystemOutputSaved" xml:space="preserve"><value>System output saved</value></data>
+  <data name="SilenceDetectionSaved" xml:space="preserve"><value>Silence detection saved</value></data>
+  <data name="UploadCompressionSaved" xml:space="preserve"><value>Upload compression saved</value></data>
+  <data name="AutomaticNamingSaved" xml:space="preserve"><value>Automatic naming saved</value></data>
+  <data name="GlobalHotkeySaved" xml:space="preserve"><value>Global hotkey saved</value></data>
+  <data name="TrayPreferenceSaved" xml:space="preserve"><value>Tray preference saved</value></data>
+  <data name="ApiKeyPreferenceSaved" xml:space="preserve"><value>API key preference saved</value></data>
+  <data name="ProviderKeyLoadedRemembered" xml:space="preserve"><value>{0} key loaded and remembered</value></data>
+  <data name="ProviderKeyLoadedSession" xml:space="preserve"><value>{0} key loaded for this session</value></data>
+  <data name="ApiKeyActivationFailed" xml:space="preserve"><value>The API key could not be activated</value></data>
+  <data name="ApiKeyRemovalIncomplete" xml:space="preserve"><value>The API key could not be removed completely</value></data>
+  <data name="AudioDevicesRefreshed" xml:space="preserve"><value>Audio devices refreshed</value></data>
+  <data name="RecordingsFolderSaved" xml:space="preserve"><value>Recordings folder saved</value></data>
+  <data name="DefaultMicrophone" xml:space="preserve"><value>Default microphone</value></data>
+  <data name="DefaultSystemOutput" xml:space="preserve"><value>Default system output</value></data>
+  <data name="AudioDevicesLoadFailed" xml:space="preserve"><value>Audio devices could not be loaded</value></data>
+  <data name="MicrophoneReadinessCheckFailedSentence" xml:space="preserve"><value>Microphone readiness could not be checked.</value></data>
+  <data name="MicrophoneReadinessCheckFailed" xml:space="preserve"><value>Microphone readiness could not be checked</value></data>
+  <data name="RememberedProviderKeyLoadFailed" xml:space="preserve"><value>The remembered {0} key could not be loaded</value></data>
+  <data name="ActiveApiKeysRemembered" xml:space="preserve"><value>Active API keys will be remembered securely</value></data>
+  <data name="RememberedApiKeysRemoved" xml:space="preserve"><value>Remembered API keys removed; active session keys are unchanged</value></data>
+  <data name="RememberedApiKeysUpdateFailed" xml:space="preserve"><value>The remembered API keys could not be updated</value></data>
+  <data name="SavedThemeApplyFailed" xml:space="preserve"><value>The saved theme could not be applied</value></data>
+  <data name="SavedLanguageApplyFailed" xml:space="preserve"><value>The saved language could not be applied</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Settings could not be saved</value></data>
+  <data name="MicrophoneMutedWindowsHelp" xml:space="preserve"><value>The selected microphone is muted in Windows. Unmute it in Settings &gt; System &gt; Sound &gt; Input, then try again.</value></data>
+  <data name="MicrophoneUnavailableWindowsHelp" xml:space="preserve"><value>The selected microphone is not available in Windows. Reconnect or enable it in Settings &gt; System &gt; Sound &gt; Input, then select it again.</value></data>
+  <data name="RecordingSortSaved" xml:space="preserve"><value>Recording sort saved</value></data>
+  <data name="PlaybackSpeedSaved" xml:space="preserve"><value>Playback speed saved</value></data>
+  <data name="WindowBoundsSaved" xml:space="preserve"><value>Window size saved</value></data>
+  <data name="RecoveryCompletedWithWarning" xml:space="preserve"><value>Recovered {0} recording(s), but cleanup needs attention: {1}</value></data>
+  <data name="TrayRecordingStartedMessage" xml:space="preserve"><value>Recording started with Ctrl+Alt+R.</value></data>
+  <data name="TrayRecordingStoppedMessage" xml:space="preserve"><value>Recording stopped and saved.</value></data>
+  <data name="CopyAll" xml:space="preserve"><value>Copy all</value></data>
+  <data name="Transcript" xml:space="preserve"><value>Transcript</value></data>
+  <data name="CopyTranscriptAndSummaryTooltip" xml:space="preserve"><value>Copy the transcript and summary together</value></data>
+  <data name="TranscriptAndSummaryCopied" xml:space="preserve"><value>Transcript and summary copied</value></data>
+  <data name="TranscriptAndSummaryEmpty" xml:space="preserve"><value>The transcript and summary are empty</value></data>
+  <data name="EstimatedUploadCompressed" xml:space="preserve"><value>Estimated upload: {0} for {1} at 96 kbps.</value></data>
+  <data name="EstimatedUploadOriginal" xml:space="preserve"><value>Estimated upload: {0} for {1} from the original audio.</value></data>
+  <data name="PreviewTrim" xml:space="preserve"><value>Preview range</value></data>
+  <data name="PreviewTrimTooltip" xml:space="preserve"><value>Play only the selected trim range</value></data>
+  <data name="TrimPreviewStarted" xml:space="preserve"><value>Previewing the selected trim range</value></data>
+  <data name="TrimPreviewFinished" xml:space="preserve"><value>Trim range preview finished</value></data>
+  <data name="QueueDetails" xml:space="preserve"><value>Transcription queue</value></data>
+  <data name="RecordingWorkspace" xml:space="preserve"><value>Selected recording workspace</value></data>
+  <data name="ReviewTabHelp" xml:space="preserve"><value>Play, seek, and trim the selected recording.</value></data>
+  <data name="NotesTabHelp" xml:space="preserve"><value>Read or edit the transcript and review its summary.</value></data>
+  <data name="ExportTabHelp" xml:space="preserve"><value>Preview and export the selected recording transcript.</value></data>
+  <data name="TranscriptSegmentsReadOnlyHelp" xml:space="preserve"><value>Timestamped transcript navigation. Edit the canonical transcript in the text box above.</value></data>
+  <data name="PlaybackScrubberHelp" xml:space="preserve"><value>Use Left and Right Arrow to seek by one second, or Page Up and Page Down by ten seconds.</value></data>
+  <data name="RenameMenu" xml:space="preserve"><value>_Rename</value></data>
+  <data name="RenameRecording" xml:space="preserve"><value>Rename recording</value></data>
+  <data name="RenameRecordingHelp" xml:space="preserve"><value>Enter a new name for the selected recording.</value></data>
+  <data name="RecordingName" xml:space="preserve"><value>Recording name</value></data>
+  <data name="Rename" xml:space="preserve"><value>Rename</value></data>
+  <data name="ApplicationError" xml:space="preserve"><value>Application error</value></data>
+  <data name="SearchRecordingsShortcut" xml:space="preserve"><value>Search recordings (Ctrl+F)</value></data>
+  <data name="About" xml:space="preserve"><value>About</value></data>
+  <data name="VersionFormat" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Repository" xml:space="preserve"><value>Repository</value></data>
+  <data name="Support" xml:space="preserve"><value>Support</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Privacy</value></data>
+  <data name="CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="CouldNotOpenLink" xml:space="preserve"><value>The link could not be opened.</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="LoadingRecordings" xml:space="preserve"><value>Loading recordings…</value></data>
+  <data name="RecordingLibraryUnavailable" xml:space="preserve"><value>The recording library is unavailable.</value></data>
+  <data name="RecordingsFolderUnavailable" xml:space="preserve"><value>WSR cannot read and write the recordings folder “{0}”. {1} Choose another folder in Settings or retry.</value></data>
+  <data name="TranscriptionQueueOperation" xml:space="preserve"><value>Transcription queue operation failed</value></data>
+  <data name="RecordingsFolderChangeOperation" xml:space="preserve"><value>Changing the recordings folder failed</value></data>
+  <data name="RecordingRecoveryOperation" xml:space="preserve"><value>Recording recovery check failed</value></data>
+  <data name="RecordingCaptureFailureOperation" xml:space="preserve"><value>Handling the recording failure failed</value></data>
+  <data name="RecordingLibraryOperation" xml:space="preserve"><value>Recording library operation failed</value></data>
+  <data name="RetryLibrary" xml:space="preserve"><value>Retry library</value></data>
+  <data name="InsufficientRecordingSpace" xml:space="preserve"><value>There is not enough free space to start or resume recording. {0} is available; at least {1} is required.</value></data>
+  <data name="Recorded" xml:space="preserve"><value>Recorded</value></data>
+  <data name="Duration" xml:space="preserve"><value>Duration</value></data>
+  <data name="AudioDevicesLoading" xml:space="preserve"><value>Loading audio devices…</value></data>
+</root>
