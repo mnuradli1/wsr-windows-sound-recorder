@@ -403,6 +403,7 @@
             <Style TargetType="TextBox">
                 <Setter Property="Padding" Value="10,7" />
                 <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
@@ -418,15 +419,14 @@
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="7">
                                 <ScrollViewer x:Name="PART_ContentHost"
-                                              Margin="{TemplateBinding Padding}"
-                                              VerticalAlignment="Center" />
+                                              VerticalAlignment="Stretch" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="InputChrome" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
                                 </Trigger>
                                 <Trigger Property="AcceptsReturn" Value="True">
-                                    <Setter TargetName="PART_ContentHost" Property="VerticalAlignment" Value="Stretch" />
+                                    <Setter Property="VerticalContentAlignment" Value="Top" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -437,6 +437,7 @@
             <Style TargetType="PasswordBox">
                 <Setter Property="Padding" Value="10,7" />
                 <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
@@ -451,8 +452,7 @@
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="7">
                                 <ScrollViewer x:Name="PART_ContentHost"
-                                              Margin="{TemplateBinding Padding}"
-                                              VerticalAlignment="Center" />
+                                              VerticalAlignment="Stretch" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
