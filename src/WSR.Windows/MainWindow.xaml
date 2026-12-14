@@ -4,6 +4,7 @@
         xmlns:loc="clr-namespace:WSR.Windows.Localization"
         xmlns:ui="clr-namespace:WSR.Windows"
         Title="{loc:Str AppTitle}"
+        Icon="Assets/wsr.ico"
         Width="1240"
         Height="800"
         MinWidth="960"
@@ -59,11 +60,11 @@
 
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Border Width="10"
-                            Height="10"
-                            CornerRadius="5"
-                            Background="{DynamicResource RedBrush}"
-                            Margin="0,0,10,0" />
+                    <Image Source="Assets/wsr-icon.png"
+                           Width="28"
+                           Height="28"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           Margin="0,0,10,0" />
                     <StackPanel>
                         <TextBlock Text="{loc:Str BrandShort}"
                                    FontSize="18"
@@ -409,6 +410,21 @@
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Right"
                                     Margin="16,0,0,0">
+                            <Button x:Name="CaptureBookmarkButton"
+                                    Style="{StaticResource QuietButton}"
+                                    Command="{Binding AddLiveBookmarkCommand}"
+                                    Height="32"
+                                    MinHeight="32"
+                                    Padding="10,4"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,0,0,6"
+                                    ToolTip="Drop a timestamp bookmark while recording (Ctrl+M)"
+                                    AutomationProperties.Name="Add Bookmark">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE8A4;" />
+                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="Bookmark" Margin="6,0,0,0" />
+                                </StackPanel>
+                            </Button>
                             <TextBlock Text="{Binding PrivacyBoundaryText}"
                                        FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
@@ -734,6 +750,11 @@
                                                                Margin="0,4,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                     <WrapPanel Margin="0,10,0,0">
+                                                        <Button Content="Open Cloud &amp; AI Settings..."
+                                                                Click="OpenAdvancedSettings_Click"
+                                                                Style="{StaticResource PrimaryButton}"
+                                                                Height="36"
+                                                                Margin="0,0,8,8" />
                                                         <Button Content="{loc:Str Repository}"
                                                                 Command="{Binding Settings.OpenRepositoryCommand}"
                                                                 Style="{StaticResource QuietButton}"
@@ -1028,6 +1049,8 @@
                                     <Separator />
                                     <MenuItem Header="{loc:Str ImportAudioMenu}"
                                               Command="{Binding ImportAudioCommand}" />
+                                    <MenuItem Header="Ask AI across meetings..."
+                                              Click="AskMeetings_Click" />
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
@@ -1139,6 +1162,7 @@
                             </ListBox.Template>
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                                     <Setter Property="Padding" Value="0" />
                                     <Setter Property="Margin" Value="0,0,0,10" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -1149,17 +1173,25 @@
                                     <Setter Property="ContextMenu">
                                         <Setter.Value>
                                             <ContextMenu>
+                                                <MenuItem Header="{loc:Str RenameMenu}"
+                                                          InputGestureText="F2"
+                                                          Command="{Binding PlacementTarget.Tag.RequestRenameSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <MenuItem Header="Favorite / Unfavorite"
+                                                          Command="{Binding PlacementTarget.Tag.ToggleFavoriteSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <Separator />
+                                                <MenuItem Header="{loc:Str PlayPauseMenu}"
+                                                          Command="{Binding PlacementTarget.Tag.Playback.TogglePlaybackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <MenuItem Header="{loc:Str TranscribeMenu}"
+                                                          Command="{Binding PlacementTarget.Tag.TranscribeSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <Separator />
                                                 <MenuItem Header="{loc:Str OpenInExplorerMenu}"
                                                           Command="{Binding PlacementTarget.Tag.OpenRecordingInExplorerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                <MenuItem Header="{loc:Str PlayPauseMenu}"
-                                                          Command="{Binding PlacementTarget.Tag.Playback.TogglePlaybackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                 <MenuItem Header="{loc:Str TranscribeMenu}"
-                                                           Command="{Binding PlacementTarget.Tag.TranscribeSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                                 <Separator />
                                                 <MenuItem Header="{loc:Str CopyPathMenu}"
                                                           Command="{Binding PlacementTarget.Tag.CopyRecordingPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <Separator />
                                                 <MenuItem Header="{loc:Str DeleteMenu}"
                                                           Command="{Binding PlacementTarget.Tag.DeleteRecordingCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
@@ -1211,10 +1243,25 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="{Binding DisplayName}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="&#xE735;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="13"
+                                                       Foreground="#F59E0B"
+                                                       Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       ToolTip="Favorite"
+                                                       Visibility="{Binding Metadata.IsFavorite, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        </Grid>
                                         <StackPanel Grid.Row="1"
                                                     Orientation="Horizontal"
                                                     Margin="0,6,0,0">
@@ -1621,6 +1668,8 @@
                                                      <MenuItem Header="{loc:Str RenameMenu}"
                                                                InputGestureText="F2"
                                                                Click="RenameSelected_Click" />
+                                                     <MenuItem Header="{Binding FavoriteToggleLabel}"
+                                                               Command="{Binding ToggleFavoriteSelectedCommand}" />
                                                      <Separator />
                                                     <MenuItem Header="{loc:Str DeleteMenu}"
                                                               Command="{Binding DeleteSelectedCommand}" />
@@ -1663,15 +1712,39 @@
                                             <RowDefinition Height="92" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="{loc:Str AudioReview}"
                                                        Style="{StaticResource PanelTitle}" />
-                                            <TextBlock Text="{Binding Playback.TrimRangeText}"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="13"
-                                                       FontFamily="Cascadia Mono, Consolas"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <ComboBox ItemsSource="{Binding Playback.MonitorModes}"
+                                                          SelectedItem="{Binding Playback.SelectedMonitorMode}"
+                                                          Visibility="{Binding Playback.IsDualChannelSelectedRecording, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                          Height="30"
+                                                          MinHeight="30"
+                                                          Margin="0,0,10,0"
+                                                          ToolTip="Dual-channel stereo monitor mode (Centered Mono / Solo Me / Solo Remote)" />
+                                                <Button Content="+ Bookmark"
+                                                        Style="{StaticResource QuietButton}"
+                                                        Command="{Binding AddLiveBookmarkCommand}"
+                                                        Height="30"
+                                                        MinHeight="30"
+                                                        Padding="10,3"
+                                                        Margin="0,0,10,0"
+                                                        ToolTip="Add bookmark at current playback position (Ctrl+M)" />
+                                                <TextBlock Text="{Binding Playback.TrimRangeText}"
+                                                           VerticalAlignment="Center"
+                                                           FontSize="13"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
                                         </Grid>
 
                                         <Border Grid.Row="1"
@@ -1852,6 +1925,41 @@
                                                 </StackPanel>
                                             </Grid>
                                         </Expander>
+
+                                        <StackPanel Grid.Row="4"
+                                                    Margin="0,12,0,0"
+                                                    Visibility="{Binding HasSelectedRecordingBookmarks, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <TextBlock Text="Bookmarks"
+                                                       Style="{StaticResource SectionLabel}"
+                                                       Margin="0,0,0,6" />
+                                            <ItemsControl ItemsSource="{Binding SelectedRecordingBookmarks}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource QuietButton}"
+                                                                Command="{Binding DataContext.JumpToBookmarkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                Height="30"
+                                                                MinHeight="30"
+                                                                Padding="10,3"
+                                                                Margin="0,0,8,6">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding TimestampSeconds, Converter={StaticResource SegmentTimestampConverter}}"
+                                                                           FontFamily="Cascadia Mono, Consolas"
+                                                                           FontSize="12"
+                                                                           Foreground="{DynamicResource AccentTextBrush}"
+                                                                           Margin="0,0,6,0" />
+                                                                <TextBlock Text="{Binding Label}" FontSize="13" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
                                     </Grid>
                                 </ui:AccessibleGroupBorder>
                             </TabItem>
@@ -1923,6 +2031,19 @@
                                                         Visibility="{Binding IsSummarizing, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                         Height="36"
                                                         Margin="8,0,0,0" />
+                                                <Button Content="Rename Speaker"
+                                                        Style="{StaticResource QuietButton}"
+                                                        Visibility="{Binding HasTranscriptSegments, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        Click="RenameSpeaker_Click"
+                                                        Height="36"
+                                                        Margin="8,0,0,0"
+                                                        ToolTip="Rename a speaker label across all transcript segments" />
+                                                <Button Content="Ask AI"
+                                                        Style="{StaticResource QuietButton}"
+                                                        Click="AskMeetings_Click"
+                                                        Height="36"
+                                                        Margin="8,0,0,0"
+                                                        ToolTip="Ask a question across your meetings" />
                                             </WrapPanel>
                                         </Grid>
 
@@ -2001,12 +2122,21 @@
                                               Margin="0,16,0,0">
                                             <TextBlock Text="{loc:Str Summary}"
                                                        Style="{StaticResource PanelTitle}" />
-                                            <Button Content="{loc:Str Copy}"
-                                                    Command="{Binding CopySummaryCommand}"
-                                                    IsEnabled="{Binding CanCopySummary}"
-                                                    Height="36"
-                                                    HorizontalAlignment="Right"
-                                                    ToolTip="{loc:Str CopySummaryTooltip}" />
+                                            <StackPanel Orientation="Horizontal"
+                                                        HorizontalAlignment="Right">
+                                                <Button Content="{Binding SummaryViewToggleLabel}"
+                                                        Style="{StaticResource QuietButton}"
+                                                        Command="{Binding ToggleSummaryViewModeCommand}"
+                                                        IsEnabled="{Binding CanCopySummary}"
+                                                        Height="36"
+                                                        Margin="0,0,8,0"
+                                                        ToolTip="Switch between rendered Markdown and raw text" />
+                                                <Button Content="{loc:Str Copy}"
+                                                        Command="{Binding CopySummaryCommand}"
+                                                        IsEnabled="{Binding CanCopySummary}"
+                                                        Height="36"
+                                                        ToolTip="{loc:Str CopySummaryTooltip}" />
+                                            </StackPanel>
                                         </Grid>
 
                                         <Grid Grid.Row="4"
@@ -2100,6 +2230,12 @@
                                                     <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Export}" Margin="7,0,0,0" />
                                                 </StackPanel>
                                             </Button>
+                                            <Button Content="Export to Obsidian Vault"
+                                                    Command="{Binding ExportToObsidianCommand}"
+                                                    IsEnabled="{Binding CanExportToObsidian}"
+                                                    Height="36"
+                                                    Margin="0,8,0,0"
+                                                    ToolTip="Export note with YAML frontmatter to your configured Obsidian vault" />
                                             <Button Command="{Binding OpenRecordingInExplorerCommand}"
                                                     IsEnabled="{Binding CanUseSelectedRecordingActions}"
                                                      Height="36"

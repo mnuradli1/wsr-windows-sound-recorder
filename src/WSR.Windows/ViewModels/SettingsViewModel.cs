@@ -306,22 +306,25 @@ public partial class SettingsViewModel : ObservableObject
     public double SilenceThreshold => settings.SilenceThreshold;
     public RecordingSortOption RecordingSort => settings.RecordingSort;
 
-    public bool HasApiKeyForSelectedProvider =>
-        !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(SelectedProvider));
+    public bool HasApiKeyForSelectedProvider => HasApiKey(SelectedProvider);
 
     public bool HasApiKey(AIProvider provider) =>
         provider == AIProvider.LocalWhisper ||
         !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(provider));
 
-    public string ApiKeyStatus => HasApiKeyForSelectedProvider
-        ? F("ProviderKeyReady", SelectedProvider.ToDisplayName())
-        : F("ProviderKeyMissing", SelectedProvider.ToDisplayName());
+    public string ApiKeyStatus => SelectedProvider == AIProvider.LocalWhisper
+        ? "Offline (no API key needed)"
+        : HasApiKeyForSelectedProvider
+            ? F("ProviderKeyReady", SelectedProvider.ToDisplayName())
+            : F("ProviderKeyMissing", SelectedProvider.ToDisplayName());
 
     public string AiSettingsTitle => F("ProviderKeyTitle", SelectedProvider.ToDisplayName());
 
-    public string AiSettingsHelpText => HasApiKeyForSelectedProvider
-        ? F("ProviderKeyActiveThisSession", SelectedProvider.ToDisplayName())
-        : F("AddProviderKeySettingsHelp", SelectedProvider.ToDisplayName());
+    public string AiSettingsHelpText => SelectedProvider == AIProvider.LocalWhisper
+        ? "Local Whisper runs offline inside the isolated WSR.Worker process. Download a model in Cloud & AI > AI & Privacy."
+        : HasApiKeyForSelectedProvider
+            ? F("ProviderKeyActiveThisSession", SelectedProvider.ToDisplayName())
+            : F("AddProviderKeySettingsHelp", SelectedProvider.ToDisplayName());
 
     public bool CanApplyApiKey => !string.IsNullOrWhiteSpace(ApiKeyDraft);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);

@@ -1,21 +1,59 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using Microsoft.Win32;
+using WSR.Core.Models;
+using WSR.Windows.Services;
 using WSR.Windows.ViewModels;
 
 namespace WSR.Windows;
 
 public partial class SettingsWindow : Window
 {
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
     public SettingsWindow(object dataContext)
     {
         InitializeComponent();
         DataContext = dataContext;
+        SourceInitialized += (_, _) => ApplyTitleBarTheme();
         if (dataContext is MainViewModel viewModel)
         {
             viewModel.RefreshCloudflareR2CredentialState();
             viewModel.RefreshWhisperModelState();
+            viewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
+            Closed += (_, _) => viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
         }
     }
+
+    private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedTheme))
+        {
+            ApplyTitleBarTheme();
+        }
+    }
+
+    private void ApplyTitleBarTheme()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var useDark = ThemeService.IsDarkTheme ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref useDark, sizeof(int));
+        }
+        catch
+        {
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     private void SaveR2Credentials_Click(object sender, RoutedEventArgs e)
     {

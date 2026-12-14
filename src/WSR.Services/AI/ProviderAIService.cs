@@ -26,6 +26,7 @@ public sealed class ProviderAIService : IAIService
     private readonly LocalWhisperWorkerClient? localWhisperClient;
     private readonly WhisperModelManager? whisperModelManager;
     private readonly Func<string>? selectedWhisperModelProvider;
+    private readonly Func<string, bool>? dualChannelDetector;
     private readonly long openAiMaxUploadBytes;
     private readonly double openAiMaxChunkDurationSeconds;
 
@@ -37,9 +38,11 @@ public sealed class ProviderAIService : IAIService
         double openAiMaxChunkDurationSeconds = OpenAiMaxChunkDurationSeconds,
         LocalWhisperWorkerClient? localWhisperClient = null,
         WhisperModelManager? whisperModelManager = null,
-        Func<string>? selectedWhisperModelProvider = null)
+        Func<string>? selectedWhisperModelProvider = null,
+        Func<bool>? isLocalOnlyMode = null,
+        Func<string, bool>? dualChannelDetector = null)
     {
-        this.httpClient = httpClient ?? new HttpClient
+        this.httpClient = httpClient ?? new HttpClient(new LocalOnlyHttpMessageHandler(isLocalOnlyMode ?? (() => false)))
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
@@ -48,6 +51,7 @@ public sealed class ProviderAIService : IAIService
         this.localWhisperClient = localWhisperClient;
         this.whisperModelManager = whisperModelManager;
         this.selectedWhisperModelProvider = selectedWhisperModelProvider;
+        this.dualChannelDetector = dualChannelDetector;
         this.openAiMaxUploadBytes = Math.Max(1024, openAiMaxUploadBytes);
         this.openAiMaxChunkDurationSeconds = Math.Max(1, openAiMaxChunkDurationSeconds);
     }
@@ -69,7 +73,27 @@ public sealed class ProviderAIService : IAIService
         var modelManager = whisperModelManager ?? new WhisperModelManager();
         var modelId = selectedWhisperModelProvider?.Invoke() ?? "base";
         var modelPath = modelManager.GetModelPath(modelId);
-        return client.TranscribeAsync(audioPath, modelPath, dualChannel: false, cancellationToken: cancellationToken);
+        var isDualChannel = dualChannelDetector?.Invoke(audioPath) ?? DetectDualChannelSidecar(audioPath);
+        return client.TranscribeAsync(audioPath, modelPath, dualChannel: isDualChannel, cancellationToken: cancellationToken);
+    }
+
+    private static bool DetectDualChannelSidecar(string audioPath)
+    {
+        try
+        {
+            var metadataPath = Path.ChangeExtension(audioPath, ".json");
+            if (!File.Exists(metadataPath))
+            {
+                return false;
+            }
+
+            var metadata = JsonSerializer.Deserialize<RecordingMetadata>(File.ReadAllText(metadataPath), JsonDefaults.Options);
+            return metadata?.ChannelLayout == RecordingChannelLayout.DualMeRemote;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task<SummarizeResponse> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)

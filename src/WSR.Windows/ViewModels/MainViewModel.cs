@@ -36,6 +36,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly IAudioRecorder recorder;
     private readonly IAIService aiService;
     private readonly IAudioDeviceMonitor? deviceMonitor;
+    private readonly ISecretProvider? secretProvider;
     private readonly DispatcherTimer errorBannerTimer;
     private readonly DispatcherTimer transcriptAutosaveTimer;
     private readonly SemaphoreSlim recordingLifecycleGate = new(1, 1);
@@ -72,6 +73,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<TranscriptSegment> transcriptSegments = [];
+
+    [ObservableProperty]
+    private ObservableCollection<RecordingBookmark> selectedRecordingBookmarks = [];
+
+    [ObservableProperty]
+    private bool isSelectedRecordingFavorite;
 
     [ObservableProperty]
     private TranscriptSegment? activeTranscriptSegment;
@@ -163,11 +170,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IAppSettingsStore settingsStore,
         IApiCredentialStore credentialStore,
         IAudioDeviceMonitor? deviceMonitor = null,
-        ISecretProvider? secretProvider = null)
+        ISecretProvider? secretProvider = null,
+        IAudioPlaybackEngine? playbackEngine = null)
     {
         this.recorder = recorder;
         this.aiService = aiService;
         this.deviceMonitor = deviceMonitor;
+        this.secretProvider = secretProvider;
         Settings = new SettingsViewModel(
             settingsStore,
             credentialStore,
@@ -190,7 +199,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         recoveryService = new RecordingRecoveryService(library, sessionStore);
         jobStore = new TranscriptionJobStore(folder);
         Queue = CreateQueueViewModel(CreateQueueService(reconcileInterruptedJobs: false));
-        Playback = new PlaybackViewModel(Settings.PlaybackSpeed);
+        Playback = new PlaybackViewModel(Settings.PlaybackSpeed, playbackEngine: playbackEngine);
         Playback.PropertyChanged += OnPlaybackPropertyChanged;
         Playback.NotificationRaised += OnPlaybackNotificationRaised;
         Playback.PlaybackSpeedPreferenceChanged += OnPlaybackSpeedPreferenceChanged;
@@ -457,7 +466,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public System.Windows.Media.Brush AiReadinessForegroundBrush => HasApiKeyForSelectedProvider
         ? ThemeBrush("SuccessTextBrush")
         : ThemeBrush("WarningTextBrush");
-    public string PrivacyBoundaryText => L("LocalUntilTranscribe");
+    public string PrivacyBoundaryText => Settings.LocalOnlyMode
+        ? "Local-Only / Air-Gap Mode active (cloud network blocked)"
+        : L("LocalUntilTranscribe");
     public string SelectedRecordingStatusText => L(SelectedRecording is null ? "NoRecordingSelected" : "AudioSavedLocally");
     public string SelectedRecordingActionHint => SelectedRecording is null
         ? L("SelectOrRecordActionHint")
@@ -573,7 +584,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool CanRename => CanMutateSelectedRecording && !string.IsNullOrWhiteSpace(RenameDraft);
     public bool CanPlaySelected => Playback.CanPlaySelected;
     public bool CanTranscribe => CanUseSelectedRecordingActions && !HasPendingJobForSelectedRecording;
-    public bool CanSummarize => CanMutateSelectedRecording && !IsSummarizing && !string.IsNullOrWhiteSpace(TranscriptText) && Settings.HasApiKey(AIProvider.OpenAI);
+    public bool CanSummarize => CanMutateSelectedRecording &&
+        !IsSummarizing &&
+        !string.IsNullOrWhiteSpace(TranscriptText) &&
+        HasSummaryProviderReady;
+    public bool HasSummaryProviderReady => Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+        ? !string.IsNullOrWhiteSpace(Settings.CustomLlmEndpoint) && !string.IsNullOrWhiteSpace(Settings.CustomLlmModel)
+        : Settings.HasApiKey(AIProvider.OpenAI);
+    public bool HasSelectedRecordingBookmarks => SelectedRecordingBookmarks.Count > 0;
+    public bool CanExportToObsidian => CanUseSelectedRecordingActions && HasTranscriptText;
+    public string SummaryViewToggleLabel => ShowRawSummaryMarkdown ? "Rendered preview" : "Raw markdown";
+    public string FavoriteToggleLabel => IsSelectedRecordingFavorite ? "Remove from favorites" : "Add to favorites";
+
+    partial void OnShowRawSummaryMarkdownChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SummaryViewToggleLabel));
+    }
+
+    partial void OnIsSelectedRecordingFavoriteChanged(bool value)
+    {
+        OnPropertyChanged(nameof(FavoriteToggleLabel));
+    }
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopySummary => !string.IsNullOrWhiteSpace(SummaryText);
     public bool CanCopyTranscriptAndSummary => CanCopyTranscript || CanCopySummary;
@@ -894,9 +925,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         LoadSelectedSidecars(recording);
         RenameDraft = recording?.DisplayName ?? "";
         LastExportPath = "";
+        RefreshSelectedRecordingBookmarks(recording);
+        IsSelectedRecordingFavorite = recording?.Metadata.IsFavorite == true;
         Playback.LoadRecording(recording);
         InvalidateExportPreview();
         RefreshDerivedState();
+    }
+
+    private void RefreshSelectedRecordingBookmarks(RecordingItem? recording)
+    {
+        var items = recording?.Metadata.Bookmarks?
+            .OrderBy(b => b.TimestampSeconds)
+            .ToList() ?? [];
+        SelectedRecordingBookmarks = new ObservableCollection<RecordingBookmark>(items);
+        OnPropertyChanged(nameof(HasSelectedRecordingBookmarks));
     }
 
     private void OnLibraryStatusChanged(object? sender, LibraryStatusChangedEventArgs e)
@@ -975,6 +1017,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case nameof(SettingsViewModel.LocalWhisperModel):
                 RefreshWhisperModelState();
+                break;
+            case nameof(SettingsViewModel.LocalOnlyMode):
+                OnPropertyChanged(nameof(PrivacyBoundaryText));
+                break;
+            case nameof(SettingsViewModel.SelectedTextProvider):
+            case nameof(SettingsViewModel.CustomLlmEndpoint):
+            case nameof(SettingsViewModel.CustomLlmModel):
+                OnPropertyChanged(nameof(HasSummaryProviderReady));
+                OnPropertyChanged(nameof(CanSummarize));
+                SummarizeSelectedCommand.NotifyCanExecuteChanged();
                 break;
             case nameof(SettingsViewModel.CloudflareR2EncryptBackups):
                 RefreshCloudflareR2CredentialState();
@@ -1612,9 +1664,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!Settings.HasApiKey(AIProvider.OpenAI))
+        var useCustomChatProvider =
+            Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible ||
+            Settings.SelectedSummaryTemplate != SummaryTemplateKind.General ||
+            !string.IsNullOrWhiteSpace(Settings.CustomSummaryPrompt);
+
+        if (Settings.SelectedTextProvider == TextAIProvider.OpenAI && !Settings.HasApiKey(AIProvider.OpenAI))
         {
             ShowError(L("OpenAIKeyRequiredForSummary"));
+            return;
+        }
+
+        if (Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible &&
+            (string.IsNullOrWhiteSpace(Settings.CustomLlmEndpoint) || string.IsNullOrWhiteSpace(Settings.CustomLlmModel)))
+        {
+            ShowError("Configure your OpenAI-compatible endpoint and model in Cloud & AI > AI & Privacy.");
             return;
         }
 
@@ -1632,19 +1696,48 @@ public partial class MainViewModel : ObservableObject, IDisposable
         StatusMessage = L("StatusSummarizing");
         try
         {
-            // ProviderAIService enforces a 5-minute timeout per chunk, so long
-            // map-reduce transcripts complete without a premature outer timeout.
-            var response = await aiService.SummarizeAsync(transcript, cts.Token);
-            if (string.IsNullOrWhiteSpace(response.Markdown))
+            string summaryMarkdown;
+            if (useCustomChatProvider)
+            {
+                using var handler = new LocalOnlyHttpMessageHandler(() => Settings.LocalOnlyMode);
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+                var chat = new OpenAICompatibleChatProvider(client);
+                var endpoint = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmEndpoint
+                    : "https://api.openai.com/v1";
+                var model = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmModel
+                    : Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
+                var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
+                    ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
+                    : null;
+                summaryMarkdown = await chat.SummarizeAsync(
+                    transcript,
+                    endpoint,
+                    model,
+                    apiKey,
+                    Settings.SelectedSummaryTemplate,
+                    Settings.CustomSummaryPrompt,
+                    cts.Token);
+            }
+            else
+            {
+                // ProviderAIService enforces a 5-minute timeout per chunk, so long
+                // map-reduce transcripts complete without a premature outer timeout.
+                var response = await aiService.SummarizeAsync(transcript, cts.Token);
+                summaryMarkdown = response.Markdown;
+            }
+
+            if (string.IsNullOrWhiteSpace(summaryMarkdown))
             {
                 throw new InvalidOperationException(
                     L("ProviderReturnedEmptySummary"));
             }
 
-            library.WriteSummary(response.Markdown, recording);
+            library.WriteSummary(summaryMarkdown, recording);
             if (SelectedRecording?.Id == recording.Id)
             {
-                SummaryText = response.Markdown;
+                SummaryText = summaryMarkdown;
             }
             StatusMessage = L("SummaryReady");
         }
@@ -2040,6 +2133,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             StatusMessage = result.CleanupWarnings.Count == 0
                 ? L("RecordingSaved")
                 : F("RecordingSavedCleanupWarning", result.CleanupWarnings[0]);
+
+            if (Settings.CloudflareR2BackupEnabled && !Settings.LocalOnlyMode && HasCloudflareR2Credentials)
+            {
+                ObserveBackgroundTask(
+                    TryAutoSyncCloudflareR2Async(),
+                    "Cloudflare R2 auto-backup");
+            }
         }
         catch (Exception ex)
         {
@@ -3281,8 +3381,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
         selected.Metadata.Bookmarks.Add(itemBookmark);
         library.UpdateMetadata(selected);
+        RefreshSelectedRecordingBookmarks(selected);
         InvalidateExportPreview();
         StatusMessage = $"Added bookmark '{itemBookmark.Label}' at {FormatDuration(TimeSpan.FromSeconds(position))}.";
+    }
+
+    [RelayCommand]
+    private void JumpToBookmark(RecordingBookmark? bookmark)
+    {
+        if (bookmark is null || SelectedRecording is null)
+        {
+            return;
+        }
+
+        Playback.PlaybackPositionSeconds = Math.Clamp(
+            bookmark.TimestampSeconds,
+            0,
+            Playback.SelectedRecordingDurationSeconds);
+        StatusMessage = $"Jumped to bookmark '{bookmark.Label}' ({FormatDuration(TimeSpan.FromSeconds(bookmark.TimestampSeconds))}).";
+    }
+
+    public event EventHandler? RenameRequested;
+
+    [RelayCommand]
+    private void RequestRenameSelected(RecordingItem? recording = null)
+    {
+        if (recording is not null && !ReferenceEquals(SelectedRecording, recording))
+        {
+            SelectedRecording = recording;
+        }
+
+        if (SelectedRecording is null || !CanMutateSelectedRecording)
+        {
+            return;
+        }
+
+        RenameDraft = SelectedRecording.DisplayName;
+        RenameRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -3296,10 +3431,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         selected.Metadata.IsFavorite = !selected.Metadata.IsFavorite;
         library.UpdateMetadata(selected);
+        IsSelectedRecordingFavorite = selected.Metadata.IsFavorite;
         InvalidateExportPreview();
         StatusMessage = selected.Metadata.IsFavorite
             ? $"Marked '{selected.DisplayName}' as favorite."
             : $"Removed '{selected.DisplayName}' from favorites.";
+    }
+
+    private async Task TryAutoSyncCloudflareR2Async()
+    {
+        if (IsCloudBackupBusy || IsRecording || Settings.LocalOnlyMode || !Settings.CloudflareR2BackupEnabled)
+        {
+            return;
+        }
+
+        if (!TryBuildCloudflareR2Configuration(out var config, out _))
+        {
+            return;
+        }
+
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        cloudBackupCancellation = operationCts;
+        IsCloudBackupBusy = true;
+        CloudBackupStatusText = $"Auto-backing up to Cloudflare R2 '{config!.BucketName}'...";
+        try
+        {
+            using var service = CreateCloudBackupService(config);
+            var summary = await service.SyncAllAsync(library, operationCts.Token);
+            if (!summary.PausedBecauseRecordingOrAirGapped && summary.FilesUploaded > 0)
+            {
+                CloudBackupStatusText =
+                    $"Auto-backup complete: uploaded {summary.FilesUploaded} file(s) ({FormatByteSize(summary.BytesUploaded)}).";
+            }
+            else if (!summary.PausedBecauseRecordingOrAirGapped)
+            {
+                CloudBackupStatusText = "Cloudflare R2 backup is up to date.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(cloudBackupCancellation, operationCts))
+            {
+                cloudBackupCancellation = null;
+            }
+
+            IsCloudBackupBusy = false;
+        }
     }
 
     [RelayCommand]
@@ -3367,7 +3544,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? Settings.CustomLlmModel
             : Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
         var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
-            ? new ProcessApiKeyEnvironment().ReadApiKey(AIProvider.OpenAI)
+            ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
             : null;
         return await chat.AskScopedMeetingsAsync(question, contexts, endpoint, model, apiKey, cancellationToken);
     }

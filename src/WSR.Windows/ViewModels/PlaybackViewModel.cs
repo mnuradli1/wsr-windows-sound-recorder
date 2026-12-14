@@ -99,6 +99,9 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private double trimEndSeconds;
 
+    [ObservableProperty]
+    private DualChannelMonitorMode selectedMonitorMode = DualChannelMonitorMode.CenteredMono;
+
     public PlaybackViewModel(
         double initialPlaybackSpeed = 1,
         Func<string, IReadOnlyList<double>>? waveformReader = null,
@@ -139,6 +142,17 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     public event EventHandler<PlaybackSpeedChangedEventArgs>? PlaybackSpeedPreferenceChanged;
 
     public IReadOnlyList<double> PlaybackSpeeds { get; } = [0.75, 1, 1.25, 1.5, 2];
+    public IReadOnlyList<DualChannelMonitorMode> MonitorModes { get; } = Enum.GetValues<DualChannelMonitorMode>();
+    public bool IsDualChannelSelectedRecording =>
+        SelectedRecording?.Metadata.ChannelLayout == RecordingChannelLayout.DualMeRemote;
+
+    partial void OnSelectedMonitorModeChanged(DualChannelMonitorMode value)
+    {
+        if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
+        {
+            wasapi.MonitorMode = value;
+        }
+    }
 
     public string PlayButtonText => L(IsPlaying ? "ActionPause" : "ActionPlay");
     public double SelectedRecordingDurationSeconds
@@ -191,6 +205,19 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     public void LoadRecording(RecordingItem? recording)
     {
         ThrowIfDisposed();
+        if (recording?.Metadata.ChannelLayout == RecordingChannelLayout.DualMeRemote)
+        {
+            if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
+            {
+                wasapi.MonitorMode = SelectedMonitorMode;
+            }
+        }
+        else if (playbackEngine is WasapiAudioPlaybackEngine standardWasapi)
+        {
+            standardWasapi.MonitorMode = DualChannelMonitorMode.OriginalStereo;
+        }
+
+        OnPropertyChanged(nameof(IsDualChannelSelectedRecording));
         if (ReferenceEquals(SelectedRecording, recording))
         {
             LoadSelectedRecordingState();

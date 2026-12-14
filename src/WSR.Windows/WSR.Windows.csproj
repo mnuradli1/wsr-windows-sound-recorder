@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\wsr.ico" />
+    <Resource Include="Assets\wsr-icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Markdig" Version="0.41.1" />
   </ItemGroup>

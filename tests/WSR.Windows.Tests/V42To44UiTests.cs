@@ -162,6 +162,29 @@ public sealed class V42To44UiTests : IDisposable
 
         var mainNames = mainXaml.Descendants().Attributes(x + "Name").Select(a => a.Value).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("AdvancedSettingsButton", mainNames);
+        Assert.Contains("CaptureBookmarkButton", mainNames);
+
+        var settingsText = File.ReadAllText(Path.Combine(repoRoot, "src", "WSR.Windows", "SettingsWindow.xaml"));
+        Assert.Contains("TranscriptionProviderComboBox", settingsText, StringComparison.Ordinal);
+
+        var mainText = File.ReadAllText(Path.Combine(repoRoot, "src", "WSR.Windows", "MainWindow.xaml"));
+        Assert.Contains("RequestRenameSelectedCommand", mainText, StringComparison.Ordinal);
+        Assert.Contains("Assets/wsr-icon.png", mainText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LocalWhisper_DoesNotRequireApiKey_AndOpenAICompatibleAllowsLocalSummarize()
+    {
+        Directory.CreateDirectory(root);
+        using var viewModel = CreateTestMainViewModel(root, new InMemoryCredentialStore());
+
+        viewModel.Settings.SelectedProvider = AIProvider.LocalWhisper;
+        Assert.True(viewModel.Settings.HasApiKeyForSelectedProvider);
+
+        viewModel.Settings.SelectedTextProvider = TextAIProvider.OpenAICompatible;
+        viewModel.Settings.CustomLlmEndpoint = "http://localhost:11434/v1";
+        viewModel.Settings.CustomLlmModel = "llama3.2";
+        Assert.True(viewModel.HasSummaryProviderReady);
     }
 
     private static MainViewModel CreateTestMainViewModel(string folder, InMemoryCredentialStore creds)

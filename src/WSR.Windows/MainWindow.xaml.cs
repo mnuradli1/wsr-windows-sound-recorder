@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -46,14 +47,26 @@ public partial class MainWindow : Window
         InitializeComponent();
         Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
         var secretProvider = new InMemorySecretProvider();
-        DataContext = new MainViewModel(
+        MainViewModel? mainViewModel = null;
+        var aiHttpClient = new HttpClient(new LocalOnlyHttpMessageHandler(() => mainViewModel?.Settings.LocalOnlyMode == true))
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+        var aiService = new ProviderAIService(
+            httpClient: aiHttpClient,
+            secretProvider: secretProvider,
+            selectedWhisperModelProvider: () => mainViewModel?.Settings.LocalWhisperModel ?? "base",
+            isLocalOnlyMode: () => mainViewModel?.Settings.LocalOnlyMode == true);
+        mainViewModel = new MainViewModel(
             new WindowsAudioRecorder(),
-            new ProviderAIService(secretProvider: secretProvider),
+            aiService,
             new WindowsAudioDeviceCatalog(),
             settingsStore,
             new WindowsCredentialStore(),
             new WindowsAudioDeviceMonitor(),
-            secretProvider);
+            secretProvider,
+            new WasapiAudioPlaybackEngine());
+        DataContext = mainViewModel;
         Loaded += OnLoaded;
         ContentRendered += OnContentRendered;
         SizeChanged += OnWindowSizeChanged;
@@ -431,6 +444,7 @@ public partial class MainWindow : Window
         {
             attachedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             attachedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
+            attachedViewModel.RenameRequested -= OnViewModelRenameRequested;
         }
 
         attachedViewModel = viewModel;
@@ -438,6 +452,7 @@ public partial class MainWindow : Window
         {
             attachedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             attachedViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
+            attachedViewModel.RenameRequested += OnViewModelRenameRequested;
             Dispatcher.BeginInvoke(() =>
             {
                 UpdateWaveformMarkers();
@@ -621,9 +636,203 @@ public partial class MainWindow : Window
         OpenButtonContextMenu(sender);
     }
 
+    private void OnViewModelRenameRequested(object? sender, EventArgs e)
+    {
+        // Let any open ContextMenu close cleanly before opening RenamePopup (StaysOpen=False).
+        Dispatcher.BeginInvoke(OpenRenamePopup, DispatcherPriority.Input);
+    }
+
     private void RenameSelected_Click(object sender, RoutedEventArgs e)
     {
         OpenRenamePopup();
+    }
+
+    private void RenameSpeaker_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || !viewModel.HasTranscriptSegments)
+        {
+            return;
+        }
+
+        var speakers = viewModel.TranscriptSegments
+            .Select(s => s.Speaker?.Trim())
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Cast<string>()
+            .ToList();
+        if (speakers.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new Window
+        {
+            Title = "Rename Speaker",
+            Owner = this,
+            Width = 420,
+            Height = 250,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
+        };
+
+        var speakerCombo = new System.Windows.Controls.ComboBox
+        {
+            ItemsSource = speakers,
+            SelectedIndex = 0,
+            Margin = new Thickness(0, 4, 0, 12)
+        };
+        var newNameBox = new System.Windows.Controls.TextBox
+        {
+            Margin = new Thickness(0, 4, 0, 14)
+        };
+        var okButton = new System.Windows.Controls.Button
+        {
+            Content = "Rename",
+            Style = (Style)FindResource("PrimaryButton"),
+            IsDefault = true,
+            Width = 96
+        };
+        var cancelButton = new System.Windows.Controls.Button
+        {
+            Content = LocalizationService.Current.Get("Cancel"),
+            IsCancel = true,
+            Width = 90,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        okButton.Click += (_, _) =>
+        {
+            if (speakerCombo.SelectedItem is string oldSpeaker && !string.IsNullOrWhiteSpace(newNameBox.Text))
+            {
+                viewModel.RenameSpeaker(oldSpeaker, newNameBox.Text.Trim());
+                dialog.DialogResult = true;
+            }
+        };
+
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = "Speaker to rename", Style = (Style)FindResource("SectionLabel") });
+        panel.Children.Add(speakerCombo);
+        panel.Children.Add(new TextBlock { Text = "New speaker name", Style = (Style)FindResource("SectionLabel") });
+        panel.Children.Add(newNameBox);
+        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        buttons.Children.Add(cancelButton);
+        buttons.Children.Add(okButton);
+        panel.Children.Add(buttons);
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => newNameBox.Focus();
+        dialog.ShowDialog();
+    }
+
+    private void AskMeetings_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var candidates = viewModel.Library.Recordings
+            .Where(r => r.HasTranscript)
+            .Take(5)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                "Transcribe at least one recording before asking AI across meetings.",
+                "Ask AI",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new Window
+        {
+            Title = "Ask AI Across Meetings",
+            Owner = this,
+            Width = 620,
+            Height = 480,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
+        };
+
+        var endpoint = viewModel.Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+            ? viewModel.Settings.CustomLlmEndpoint
+            : "https://api.openai.com/v1";
+        var scopeInfo = new TextBlock
+        {
+            Text = $"Scope: {candidates.Count} transcribed recording(s) · Endpoint: {endpoint}",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush"),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        var questionBox = new System.Windows.Controls.TextBox
+        {
+            Height = 36,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var askButton = new System.Windows.Controls.Button
+        {
+            Content = "Ask",
+            Style = (Style)FindResource("PrimaryButton"),
+            IsDefault = true,
+            Width = 88
+        };
+        var answerBox = new System.Windows.Controls.TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+
+        askButton.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(questionBox.Text))
+            {
+                return;
+            }
+
+            askButton.IsEnabled = false;
+            answerBox.Text = "Thinking...";
+            try
+            {
+                answerBox.Text = await viewModel.AskSelectedRecordingsAsync(questionBox.Text.Trim(), candidates);
+            }
+            catch (Exception ex)
+            {
+                answerBox.Text = $"Error: {ex.Message}";
+            }
+            finally
+            {
+                askButton.IsEnabled = true;
+            }
+        };
+
+        var rootGrid = new Grid { Margin = new Thickness(18) };
+        rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        Grid.SetRow(scopeInfo, 0);
+        rootGrid.Children.Add(scopeInfo);
+
+        var inputGrid = new Grid();
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(questionBox, 0);
+        Grid.SetColumn(askButton, 1);
+        inputGrid.Children.Add(questionBox);
+        inputGrid.Children.Add(askButton);
+        Grid.SetRow(inputGrid, 1);
+        rootGrid.Children.Add(inputGrid);
+
+        Grid.SetRow(answerBox, 2);
+        rootGrid.Children.Add(answerBox);
+
+        dialog.Content = rootGrid;
+        dialog.Loaded += (_, _) => questionBox.Focus();
+        dialog.ShowDialog();
     }
 
     private void OpenRenamePopup()

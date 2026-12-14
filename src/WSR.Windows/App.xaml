@@ -312,6 +312,32 @@
                 </Setter>
             </Style>
 
+            <Style TargetType="ProgressBar">
+                <Setter Property="Height" Value="8" />
+                <Setter Property="Background" Value="{DynamicResource WaveformTrackBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid Height="{TemplateBinding Height}">
+                                <Border Background="{TemplateBinding Background}"
+                                        CornerRadius="4" />
+                                <Border x:Name="PART_Track"
+                                        Background="Transparent"
+                                        CornerRadius="4"
+                                        ClipToBounds="True">
+                                    <Border x:Name="PART_Indicator"
+                                            HorizontalAlignment="Left"
+                                            Background="{TemplateBinding Foreground}"
+                                            CornerRadius="4" />
+                                </Border>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="LevelMeterProgressBar" TargetType="ProgressBar">
                 <Setter Property="Height" Value="10" />
                 <Setter Property="Background" Value="{DynamicResource WaveformTrackBrush}" />
