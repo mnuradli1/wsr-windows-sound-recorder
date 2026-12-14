@@ -19,7 +19,13 @@
 
         <TabControl x:Name="SettingsTabs"
                     Style="{StaticResource SidebarNavTabControl}">
-            <TabItem Header="General">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Text="General" VerticalAlignment="Center" FontSize="13.5" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,2,8,8">
                     <StackPanel>
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
@@ -117,7 +123,13 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Audio &amp; Self-Test">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Text="Audio &amp; Self-Test" VerticalAlignment="Center" FontSize="13.5" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
@@ -200,7 +212,13 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="AI &amp; Privacy">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE99A;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Text="AI &amp; Privacy" VerticalAlignment="Center" FontSize="13.5" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
@@ -379,7 +397,13 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Storage &amp; Cloud Backup">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE753;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Text="Storage &amp; Cloud" VerticalAlignment="Center" FontSize="13.5" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
@@ -547,7 +571,13 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="{loc:Str About}">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE946;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Text="{loc:Str About}" VerticalAlignment="Center" FontSize="13.5" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <Border Style="{StaticResource CardBorder}" Padding="20">
                         <StackPanel>

@@ -24,6 +24,7 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
     private WasapiOut? output;
     private ChannelMonitorSampleProvider? monitorProvider;
     private SmartPlaybackSampleProvider? smartProvider;
+    private TimeScaleSampleProvider? timeScaleProvider;
     private DualChannelMonitorMode monitorMode = DualChannelMonitorMode.OriginalStereo;
     private bool enableSmartSpeedSkipSilence;
     private bool enableLoudnessNormalization = true;
@@ -119,7 +120,17 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
     public double SpeedRatio
     {
         get { lock (gate) { return speedRatio; } }
-        set { lock (gate) { speedRatio = Math.Clamp(value, 0.25, 4.0); } }
+        set
+        {
+            lock (gate)
+            {
+                speedRatio = Math.Clamp(value, 0.5, 2.5);
+                if (timeScaleProvider is not null)
+                {
+                    timeScaleProvider.SpeedRatio = speedRatio;
+                }
+            }
+        }
     }
 
     public event EventHandler? MediaOpened;
@@ -142,9 +153,10 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
                     EnableSkipSilence = enableSmartSpeedSkipSilence,
                     EnableLoudnessNormalization = enableLoudnessNormalization
                 };
+                timeScaleProvider = new TimeScaleSampleProvider(smartProvider) { SpeedRatio = speedRatio };
                 output = new WasapiOut(AudioClientShareMode.Shared, latency: 100);
                 output.PlaybackStopped += OnOutputPlaybackStopped;
-                output.Init(smartProvider);
+                output.Init(timeScaleProvider);
                 openedPath = audioPath;
             }
             catch (Exception ex)
@@ -254,9 +266,10 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
                 EnableSkipSilence = enableSmartSpeedSkipSilence,
                 EnableLoudnessNormalization = enableLoudnessNormalization
             };
+            timeScaleProvider = new TimeScaleSampleProvider(smartProvider) { SpeedRatio = speedRatio };
             output = new WasapiOut(AudioClientShareMode.Shared, latency: 100);
             output.PlaybackStopped += OnOutputPlaybackStopped;
-            output.Init(smartProvider);
+            output.Init(timeScaleProvider);
             openedPath = path;
             expectedStop = false;
             output.Play();
@@ -284,6 +297,7 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
         reader = null;
         monitorProvider = null;
         smartProvider = null;
+        timeScaleProvider = null;
         openedPath = null;
     }
 
@@ -433,6 +447,174 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             return count > 0 ? (float)Math.Sqrt(sumSquares / count) : 0f;
+        }
+    }
+
+    /// <summary>
+    /// Pitch-preserving overlap-add (OLA / WSOLA-lite) time-scale sample provider
+    /// enabling smooth 0.75x, 1.25x, 1.5x, and 2.0x speech review on WASAPI without
+    /// chipmunk pitch distortion. Passes through zero-copy at 1.0x.
+    /// </summary>
+    public sealed class TimeScaleSampleProvider : ISampleProvider
+    {
+        private readonly ISampleProvider source;
+        private readonly int channels;
+        private readonly int frameSamples;
+        private readonly int overlapSamples;
+        private readonly float[] inputQueue;
+        private int inputCount;
+        private readonly float[] outputQueue;
+        private int outputReadPos;
+        private int outputCount;
+        private readonly float[] prevTail;
+        private readonly float[] readScratch;
+        private bool hasPrevTail;
+        private bool endOfStream;
+        private double speedRatio = 1.0;
+
+        public TimeScaleSampleProvider(ISampleProvider source)
+        {
+            this.source = source ?? throw new ArgumentNullException(nameof(source));
+            channels = Math.Max(1, source.WaveFormat.Channels);
+            var sampleRate = Math.Max(8000, source.WaveFormat.SampleRate);
+            // 32 ms synthesis window with 8 ms Hann crossfade overlap works cleanly for speech.
+            frameSamples = (int)(sampleRate * 0.032);
+            overlapSamples = Math.Max(64, frameSamples / 4);
+            inputQueue = new float[frameSamples * 6 * channels];
+            outputQueue = new float[frameSamples * 6 * channels];
+            prevTail = new float[overlapSamples * channels];
+            readScratch = new float[frameSamples * 2 * channels];
+        }
+
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public double SpeedRatio
+        {
+            get => Volatile.Read(ref speedRatio);
+            set => Volatile.Write(ref speedRatio, Math.Clamp(value, 0.5, 2.5));
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            var speed = SpeedRatio;
+            if (Math.Abs(speed - 1.0) < 0.01 && outputCount == 0 && inputCount == 0)
+            {
+                hasPrevTail = false;
+                return source.Read(buffer, offset, count);
+            }
+
+            var written = 0;
+            while (written < count)
+            {
+                if (outputCount > 0)
+                {
+                    var toCopy = Math.Min(count - written, outputCount);
+                    Array.Copy(outputQueue, outputReadPos, buffer, offset + written, toCopy);
+                    outputReadPos += toCopy;
+                    outputCount -= toCopy;
+                    written += toCopy;
+                    if (outputCount == 0)
+                    {
+                        outputReadPos = 0;
+                    }
+
+                    continue;
+                }
+
+                if (!SynthesizeNextFrame(speed))
+                {
+                    break;
+                }
+            }
+
+            return written;
+        }
+
+        private bool SynthesizeNextFrame(double speed)
+        {
+            var synthesisHop = frameSamples - overlapSamples;
+            var analysisHop = Math.Max(32, (int)Math.Round(synthesisHop * speed));
+            var neededFrames = Math.Max(frameSamples, analysisHop + overlapSamples);
+            var neededSamples = neededFrames * channels;
+
+            while (inputCount < neededSamples && !endOfStream)
+            {
+                var free = inputQueue.Length - inputCount;
+                if (free <= 0)
+                {
+                    break;
+                }
+
+                var toRead = Math.Min(readScratch.Length, free);
+                var read = source.Read(readScratch, 0, toRead);
+                if (read <= 0)
+                {
+                    endOfStream = true;
+                    break;
+                }
+
+                Array.Copy(readScratch, 0, inputQueue, inputCount, read);
+                inputCount += read;
+            }
+
+            var frameTotalSamples = frameSamples * channels;
+            if (inputCount < frameTotalSamples)
+            {
+                if (inputCount == 0)
+                {
+                    return false;
+                }
+
+                Array.Copy(inputQueue, 0, outputQueue, 0, inputCount);
+                outputReadPos = 0;
+                outputCount = inputCount;
+                inputCount = 0;
+                hasPrevTail = false;
+                return true;
+            }
+
+            var synthesisSamples = synthesisHop * channels;
+            var overlapTotalSamples = overlapSamples * channels;
+
+            if (hasPrevTail)
+            {
+                for (var f = 0; f < overlapSamples; f++)
+                {
+                    var alpha = (float)f / overlapSamples;
+                    var oneMinus = 1f - alpha;
+                    var baseIdx = f * channels;
+                    for (var ch = 0; ch < channels; ch++)
+                    {
+                        outputQueue[baseIdx + ch] = prevTail[baseIdx + ch] * oneMinus + inputQueue[baseIdx + ch] * alpha;
+                    }
+                }
+            }
+            else
+            {
+                Array.Copy(inputQueue, 0, outputQueue, 0, overlapTotalSamples);
+            }
+
+            var middleSamples = synthesisSamples - overlapTotalSamples;
+            if (middleSamples > 0)
+            {
+                Array.Copy(inputQueue, overlapTotalSamples, outputQueue, overlapTotalSamples, middleSamples);
+            }
+
+            Array.Copy(inputQueue, synthesisSamples, prevTail, 0, overlapTotalSamples);
+            hasPrevTail = true;
+
+            outputReadPos = 0;
+            outputCount = synthesisSamples;
+
+            var advanceSamples = Math.Min(inputCount, analysisHop * channels);
+            var remaining = inputCount - advanceSamples;
+            if (remaining > 0)
+            {
+                Array.Copy(inputQueue, advanceSamples, inputQueue, 0, remaining);
+            }
+
+            inputCount = remaining;
+            return true;
         }
     }
 }

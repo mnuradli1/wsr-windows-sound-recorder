@@ -647,6 +647,47 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
     public string SummaryViewToggleLabel => ShowRawSummaryMarkdown ? "Rendered preview" : "Raw markdown";
     public string FavoriteToggleLabel => IsSelectedRecordingFavorite ? "Remove from favorites" : "Add to favorites";
+    public string ThemeToggleGlyph => ThemeService.IsDarkTheme ? "\uE706" : "\uE708";
+
+    [RelayCommand]
+    private void ToggleQuickTheme()
+    {
+        Settings.SelectedTheme = ThemeService.IsDarkTheme
+            ? AppThemePreference.Light
+            : AppThemePreference.Dark;
+        OnPropertyChanged(nameof(ThemeToggleGlyph));
+    }
+
+    [RelayCommand]
+    private void ClearLibrarySearch()
+    {
+        Library.SearchText = "";
+    }
+
+    [RelayCommand]
+    private void SkipPlaybackBackward()
+    {
+        SeekRelative(-10);
+    }
+
+    [RelayCommand]
+    private void SkipPlaybackForward()
+    {
+        SeekRelative(10);
+    }
+
+    public void SeekRelative(double deltaSeconds)
+    {
+        if (!Playback.CanSeek)
+        {
+            return;
+        }
+
+        Playback.PlaybackPositionSeconds = Math.Clamp(
+            Playback.PlaybackPositionSeconds + deltaSeconds,
+            0,
+            Playback.SelectedRecordingDurationSeconds);
+    }
 
     partial void OnShowRawSummaryMarkdownChanged(bool value)
     {
@@ -1079,6 +1120,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             case nameof(SettingsViewModel.SelectedTheme):
                 RefreshThemeDependentPresentation();
+                OnPropertyChanged(nameof(ThemeToggleGlyph));
                 break;
             case nameof(SettingsViewModel.SelectedProvider):
             case nameof(SettingsViewModel.HasApiKeyForSelectedProvider):

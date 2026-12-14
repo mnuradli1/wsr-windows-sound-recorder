@@ -227,6 +227,36 @@ public sealed class V42To44UiTests : IDisposable
         Assert.NotEqual(me, remote);
     }
 
+    [Fact]
+    public void TimeScaleSampleProvider_AcceleratesAudioAt2xAndSlowsAt075x()
+    {
+        var sr = 16000;
+        var input = new float[sr * 2]; // 2 seconds mono
+        for (var i = 0; i < input.Length; i++) input[i] = 0.4f * MathF.Sin(2 * MathF.PI * 300 * i / sr);
+
+        var fast = new WasapiAudioPlaybackEngine.TimeScaleSampleProvider(new MonoTestProvider(input, sr)) { SpeedRatio = 2.0 };
+        var fastTotal = DrainSamples(fast);
+        Assert.InRange(fastTotal, sr * 0.85, sr * 1.15);
+
+        var slow = new WasapiAudioPlaybackEngine.TimeScaleSampleProvider(new MonoTestProvider(input, sr)) { SpeedRatio = 0.75 };
+        var slowTotal = DrainSamples(slow);
+        Assert.InRange(slowTotal, sr * 2.4, sr * 2.9);
+    }
+
+    private static int DrainSamples(ISampleProvider provider)
+    {
+        var buf = new float[1024];
+        var total = 0;
+        while (true)
+        {
+            var read = provider.Read(buf, 0, buf.Length);
+            if (read == 0) break;
+            total += read;
+        }
+
+        return total;
+    }
+
     private sealed class MonoTestProvider(float[] data, int sampleRate) : ISampleProvider
     {
         private int offset;

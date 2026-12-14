@@ -259,20 +259,56 @@ public partial class MainWindow : Window
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control)
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (SettingsPopup.IsOpen)
+            {
+                SettingsToggle.IsChecked = false;
+            }
+
+            LibrarySearchBox.Focus();
+            LibrarySearchBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.None ||
+            IsTextInputElement(Keyboard.FocusedElement) ||
+            DataContext is not MainViewModel viewModel ||
+            viewModel.IsRecording ||
+            !viewModel.Playback.CanPlaySelected)
         {
             return;
         }
 
-        if (SettingsPopup.IsOpen)
+        switch (e.Key)
         {
-            SettingsToggle.IsChecked = false;
+            case Key.Space when Keyboard.FocusedElement is not System.Windows.Controls.Primitives.ButtonBase:
+            case Key.K:
+                viewModel.Playback.TogglePlaybackCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.J:
+                viewModel.SeekRelative(-10);
+                e.Handled = true;
+                break;
+            case Key.L:
+                viewModel.SeekRelative(10);
+                e.Handled = true;
+                break;
+            case Key.Left when Keyboard.FocusedElement is not Slider:
+                viewModel.SeekRelative(-5);
+                e.Handled = true;
+                break;
+            case Key.Right when Keyboard.FocusedElement is not Slider:
+                viewModel.SeekRelative(5);
+                e.Handled = true;
+                break;
         }
-
-        LibrarySearchBox.Focus();
-        LibrarySearchBox.SelectAll();
-        e.Handled = true;
     }
+
+    private static bool IsTextInputElement(IInputElement? element) =>
+        element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or System.Windows.Controls.ComboBox;
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -339,6 +375,7 @@ public partial class MainWindow : Window
             {
                 windowHwndSource = HwndSource.FromHwnd(handle);
                 windowHwndSource?.AddHook(WindowProc);
+                ApplyMainWindowDwmStyle(handle);
             }
         }
 
@@ -718,6 +755,23 @@ public partial class MainWindow : Window
             ConfigureShellServices();
         }
 
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedTheme))
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                ApplyMainWindowDwmStyle(hwnd);
+            }
+
+            if (DataContext is MainViewModel themeVm)
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    SummaryMarkdownViewer.Document = MarkdownFlowDocumentBuilder.Build(themeVm.SummaryText);
+                }, DispatcherPriority.Background);
+            }
+        }
+
         if (e.PropertyName == nameof(SettingsViewModel.SelectedLanguage) &&
             DataContext is MainViewModel viewModel)
         {
@@ -1028,14 +1082,20 @@ public partial class MainWindow : Window
             return;
         }
 
-        SettingsToggle.IsChecked = true;
-        Dispatcher.BeginInvoke(() => ProviderKeyBox.Focus(), DispatcherPriority.Loaded);
+        var dialog = new SettingsWindow(DataContext, initialTabIndex: 2)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
     }
 
     private void OpenStorageSettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        SettingsToggle.IsChecked = true;
-        Dispatcher.BeginInvoke(() => RecordingsFolderChangeButton.Focus(), DispatcherPriority.Loaded);
+        var dialog = new SettingsWindow(DataContext, initialTabIndex: 3)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
     }
 
     private static void OpenButtonContextMenu(object sender)
@@ -1449,6 +1509,21 @@ public partial class MainWindow : Window
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private static void ApplyMainWindowDwmStyle(IntPtr hwnd)
+    {
+        try
+        {
+            var useDark = ThemeService.IsDarkTheme ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int));
+            // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2 (Windows 11 rounded corners)
+            var cornerPref = 2;
+            _ = DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
+        }
+        catch
+        {
+        }
+    }
 
     private static void ApplyDialogDarkTitleBar(Window dialog)
     {
