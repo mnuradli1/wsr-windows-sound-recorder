@@ -12,10 +12,15 @@ public partial class SettingsWindow : Window
 {
     private const int DwmwaUseImmersiveDarkMode = 20;
 
-    public SettingsWindow(object dataContext)
+    public SettingsWindow(object dataContext, int initialTabIndex = 0)
     {
         InitializeComponent();
         DataContext = dataContext;
+        if (SettingsTabs.Items.Count > 0)
+        {
+            SettingsTabs.SelectedIndex = Math.Clamp(initialTabIndex, 0, SettingsTabs.Items.Count - 1);
+        }
+
         SourceInitialized += (_, _) => ApplyTitleBarTheme();
         if (dataContext is MainViewModel viewModel)
         {

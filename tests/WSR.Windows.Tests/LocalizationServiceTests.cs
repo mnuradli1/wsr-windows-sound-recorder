@@ -74,7 +74,8 @@ public sealed class LocalizationServiceTests
             Path.Combine(windowsSource, "ViewModels", "LibraryViewModel.cs"),
             Path.Combine(windowsSource, "ViewModels", "SettingsViewModel.cs"),
             Path.Combine(windowsSource, "UiConverters.cs"),
-            Path.Combine(windowsSource, "MainWindow.xaml")
+            Path.Combine(windowsSource, "MainWindow.xaml"),
+            Path.Combine(windowsSource, "SettingsWindow.xaml")
         };
         var source = string.Join(Environment.NewLine, files.Select(File.ReadAllText));
         var codeSource = string.Join(

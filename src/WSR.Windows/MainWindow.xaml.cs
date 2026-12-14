@@ -126,7 +126,7 @@ public partial class MainWindow : Window
             SettingsToggle.IsChecked = false;
         }
 
-        var dialog = new SettingsWindow(DataContext)
+        var dialog = new SettingsWindow(DataContext, initialTabIndex: 2)
         {
             Owner = this
         };
