@@ -171,17 +171,17 @@
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrushMuted}"
                 BorderThickness="0,0,0,1">
-            <Grid Margin="24,14">
+            <Grid Margin="24,10">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="4" />
+                    <RowDefinition Height="3" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Border CornerRadius="4,4,0,0">
+                <Border CornerRadius="3,3,0,0">
                     <Border.Style>
                         <Style TargetType="Border">
-                            <Setter Property="Background" Value="{DynamicResource BorderBrushStrong}" />
+                            <Setter Property="Background" Value="Transparent" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsRecording}" Value="True">
                                     <Setter Property="Background" Value="{DynamicResource RedBrush}" />
@@ -192,10 +192,11 @@
                 </Border>
 
                 <Border Grid.Row="1"
-                        Style="{StaticResource CardBorder}"
-                        BorderThickness="1,0,1,1"
-                        CornerRadius="0,0,8,8"
-                        Padding="18">
+                        Background="{DynamicResource PanelSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrushMuted}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="14,10">
                     <StackPanel>
                         <Border Background="{DynamicResource AccentSoftBrush}"
                                 BorderBrush="{DynamicResource AccentBorderBrush}"
@@ -1089,15 +1090,34 @@
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="0,3,0,0" />
                         </StackPanel>
-                        <Button x:Name="LibraryMoreButton"
-                                Grid.Column="1"
-                                Style="{StaticResource QuietButton}"
-                                Width="38"
-                                Height="36"
-                                Padding="0"
-                                ToolTip="{loc:Str MoreLibraryActions}"
-                                Click="LibraryMoreButton_Click"
-                                AutomationProperties.Name="{loc:Str MoreLibraryActions}">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="&#x2713; Tasks"
+                                    Style="{StaticResource QuietButton}"
+                                    Click="OpenActionItems_Click"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="8,2"
+                                    FontSize="12"
+                                    Margin="0,0,4,0"
+                                    ToolTip="Open Action Items across all meetings" />
+                            <Button Content="Ask AI"
+                                    Style="{StaticResource QuietButton}"
+                                    Click="AskMeetings_Click"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="8,2"
+                                    FontSize="12"
+                                    Margin="0,0,4,0"
+                                    ToolTip="Ask AI across selected meetings" />
+                            <Button x:Name="LibraryMoreButton"
+                                    Style="{StaticResource QuietButton}"
+                                    Width="32"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="0"
+                                    ToolTip="{loc:Str MoreLibraryActions}"
+                                    Click="LibraryMoreButton_Click"
+                                    AutomationProperties.Name="{loc:Str MoreLibraryActions}">
                             <Button.ContextMenu>
                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="{loc:Str RefreshMenu}"
@@ -1116,6 +1136,7 @@
                             </Button.ContextMenu>
                             <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
                         </Button>
+                        </StackPanel>
                     </Grid>
 
                     <Grid DockPanel.Dock="Top"
@@ -1173,98 +1194,92 @@
                         </ComboBox>
                     </Grid>
 
-                    <WrapPanel DockPanel.Dock="Top"
-                               Margin="0,0,0,10">
-                        <Button Content="All"
-                                Command="{Binding Library.SetQuickFilterCommand}"
-                                CommandParameter="All"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="9,2"
-                                FontSize="12.5"
-                                Margin="0,0,6,4">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Library.IsAllQuickFilter}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="&#x2605; Fav"
-                                Command="{Binding Library.SetQuickFilterCommand}"
-                                CommandParameter="Favorites"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="9,2"
-                                FontSize="12.5"
-                                Margin="0,0,6,4">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Library.IsFavoritesQuickFilter}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="Notes"
-                                Command="{Binding Library.SetQuickFilterCommand}"
-                                CommandParameter="Transcribed"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="9,2"
-                                FontSize="12.5"
-                                Margin="0,0,6,4">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Library.IsTranscribedQuickFilter}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="Dual"
-                                Command="{Binding Library.SetQuickFilterCommand}"
-                                CommandParameter="DualChannel"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="9,2"
-                                FontSize="12.5"
-                                Margin="0,0,6,4">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Library.IsDualChannelQuickFilter}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="Tasks"
-                                Style="{StaticResource QuietButton}"
-                                Click="OpenActionItems_Click"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="9,2"
-                                FontSize="12.5"
-                                Margin="0,0,0,4"
-                                ToolTip="Open Action Items across all meetings" />
-                    </WrapPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource TabShellBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMuted}"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            Padding="3"
+                            Margin="0,0,0,10">
+                        <UniformGrid Columns="4">
+                            <Button Content="All"
+                                    Command="{Binding Library.SetQuickFilterCommand}"
+                                    CommandParameter="All"
+                                    Height="27"
+                                    MinHeight="27"
+                                    Padding="4,2"
+                                    FontSize="12">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Library.IsAllQuickFilter}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource SelectedSurfaceBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="&#x2605; Fav"
+                                    Command="{Binding Library.SetQuickFilterCommand}"
+                                    CommandParameter="Favorites"
+                                    Height="27"
+                                    MinHeight="27"
+                                    Padding="4,2"
+                                    FontSize="12">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Library.IsFavoritesQuickFilter}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource SelectedSurfaceBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Notes"
+                                    Command="{Binding Library.SetQuickFilterCommand}"
+                                    CommandParameter="Transcribed"
+                                    Height="27"
+                                    MinHeight="27"
+                                    Padding="4,2"
+                                    FontSize="12">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Library.IsTranscribedQuickFilter}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource SelectedSurfaceBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Dual"
+                                    Command="{Binding Library.SetQuickFilterCommand}"
+                                    CommandParameter="DualChannel"
+                                    Height="27"
+                                    MinHeight="27"
+                                    Padding="4,2"
+                                    FontSize="12">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Library.IsDualChannelQuickFilter}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource SelectedSurfaceBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </UniformGrid>
+                    </Border>
 
                     <Grid>
                         <ListBox x:Name="LibraryList"
@@ -1318,7 +1333,7 @@
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                                     <Setter Property="Padding" Value="0" />
-                                    <Setter Property="Margin" Value="0,0,0,10" />
+                                    <Setter Property="Margin" Value="0,0,0,4" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
                                     <Setter Property="AutomationProperties.HelpText" Value="{Binding StartedAt, Converter={StaticResource DateTimeDisplayConverter}}" />
@@ -1365,30 +1380,30 @@
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
                                                 <Border x:Name="ItemBorder"
-                                                        Background="{DynamicResource CardSurfaceBrush}"
-                                                        BorderBrush="{DynamicResource BorderBrushMuted}"
+                                                        Background="Transparent"
+                                                        BorderBrush="Transparent"
                                                         BorderThickness="1"
-                                                        CornerRadius="8">
+                                                        CornerRadius="10">
                                                     <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="4" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
                                                         <Border x:Name="AccentRail"
+                                                                Width="3"
+                                                                Margin="0,9,0,9"
+                                                                HorizontalAlignment="Left"
                                                                 Background="Transparent"
-                                                                CornerRadius="8,0,0,8" />
-                                                        <ContentPresenter Grid.Column="1" />
+                                                                CornerRadius="0,3,3,0" />
+                                                        <ContentPresenter Margin="3,0,0,0" />
                                                     </Grid>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource PanelSurfaceBrush}" />
+                                                        <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource InputHoverBrush}" />
                                                     </Trigger>
                                                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                                         <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
                                                     </Trigger>
                                                     <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+                                                        <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SelectedSurfaceBrush}" />
+                                                        <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
                                                         <Setter TargetName="AccentRail" Property="Background" Value="{DynamicResource AccentBrush}" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
@@ -1399,7 +1414,7 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="14">
+                                    <Grid Margin="12,10">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -1895,8 +1910,7 @@
 
                         <TabControl x:Name="WorkspaceTabs"
                                     Grid.Row="1"
-                                    Background="Transparent"
-                                    BorderThickness="0"
+                                    Style="{StaticResource UnderlineTabControl}"
                                     AutomationProperties.Name="{loc:Str RecordingWorkspace}">
                             <TabItem Header="{loc:Str Review}"
                                      AutomationProperties.Name="{loc:Str Review}"
@@ -2012,11 +2026,11 @@
                                                     </ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Border Width="5"
-                                                                    Height="{Binding Converter={StaticResource PeakHeightConverter}, ConverterParameter=66}"
+                                                            <Border Width="3"
+                                                                    Height="{Binding Converter={StaticResource PeakHeightConverter}, ConverterParameter=64}"
                                                                     VerticalAlignment="Center"
                                                                     Background="{Binding Converter={StaticResource WaveformColorConverter}}"
-                                                                    CornerRadius="2"
+                                                                    CornerRadius="1.5"
                                                                     Margin="1,0" />
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
@@ -2033,6 +2047,11 @@
                                                         IsTabStop="False"
                                                         AutomationProperties.Name="{loc:Str WaveformSeekTarget}" />
                                                  <Canvas>
+                                                    <Border x:Name="WaveformPlayedOverlay"
+                                                            Background="#26DC1F46"
+                                                            CornerRadius="4,0,0,4"
+                                                            IsHitTestVisible="False"
+                                                            Visibility="Collapsed" />
                                                     <Border x:Name="TrimLeftShade"
                                                             Background="#660F172A"
                                                             IsHitTestVisible="False"
@@ -2043,11 +2062,10 @@
                                                             Visibility="Collapsed" />
                                                     <Canvas x:Name="WaveformPinsCanvas" />
                                                     <Border x:Name="WaveformPlayhead"
-                                                            Width="3"
+                                                            Width="2.5"
                                                             Height="66"
-                                                            Background="{DynamicResource TextPrimaryBrush}"
-                                                            CornerRadius="2"
-                                                            Opacity="0.72"
+                                                            Background="{DynamicResource AccentBrush}"
+                                                            CornerRadius="1.5"
                                                             IsHitTestVisible="False" />
                                                     <Border x:Name="TrimStartHandle"
                                                             Width="12"

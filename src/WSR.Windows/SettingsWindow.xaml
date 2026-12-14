@@ -11,15 +11,16 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
-    <Grid Margin="18">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TabControl x:Name="SettingsTabs">
+        <TabControl x:Name="SettingsTabs"
+                    Style="{StaticResource SidebarNavTabControl}">
             <TabItem Header="General">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,2,8,8">
                     <StackPanel>
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
                             <StackPanel>
@@ -59,22 +60,26 @@
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
                             <StackPanel>
                                 <TextBlock Text="Meeting Workflow &amp; Shortcuts" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
-                                <CheckBox Content="Show Floating Mini Recording Pill (always-on-top timer, Stop &amp; Quick Note)"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Show Floating Mini Recording Pill (always-on-top timer, Stop &amp; Quick Note)"
                                           IsChecked="{Binding Settings.EnableFloatingRecordingPill}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="Auto-detect Zoom / Teams / Browser meetings and prompt to record"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Auto-detect Zoom / Teams / Browser meetings and prompt to record"
                                           IsChecked="{Binding Settings.EnableMeetingAutoDetect}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="{loc:Str EnableGlobalHotkey}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="{loc:Str EnableGlobalHotkey}"
                                           IsChecked="{Binding Settings.EnableGlobalHotkey}"
-                                          Margin="0,0,0,4" />
+                                          Margin="0,0,0,2" />
                                 <TextBlock Text="Global shortcuts: Ctrl+Shift+R (Start/Stop Recording) · Ctrl+Shift+M (Drop Live Bookmark anywhere)"
                                            FontSize="12.5"
                                            Foreground="{DynamicResource TextMutedBrush}"
-                                           Margin="27,0,0,10" />
-                                <CheckBox Content="{loc:Str MinimizeToTray}"
+                                           Margin="0,0,0,10" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="{loc:Str MinimizeToTray}"
                                           IsChecked="{Binding Settings.MinimizeToTray}"
-                                          Margin="0,0,0,14" />
+                                          Margin="0,0,0,12" />
 
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="Lupa-Stop Guard — auto-pause after continuous silence (minutes, 0 = off):"
@@ -159,13 +164,16 @@
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
                             <StackPanel>
                                 <TextBlock Text="Smart Playback &amp; Capture DSP" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
-                                <CheckBox Content="Smart Speed — skip sustained dead-air silence during playback (non-destructive)"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Smart Speed — skip sustained dead-air silence during playback (non-destructive)"
                                           IsChecked="{Binding Settings.EnableSmartSpeedSkipSilence}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="Playback Loudness Normalization (balance quiet remote voices &amp; loud mic)"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Playback Loudness Normalization (balance quiet remote voices &amp; loud mic)"
                                           IsChecked="{Binding Settings.EnablePlaybackLoudnessNormalization}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="{loc:Str SilenceDetection}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="{loc:Str SilenceDetection}"
                                           IsChecked="{Binding Settings.EnableSilenceDetection}" />
                             </StackPanel>
                         </Border>
@@ -211,19 +219,24 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <CheckBox Content="Local-Only / Air-Gap Mode (block all non-loopback network requests)"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Local-Only / Air-Gap Mode (block all non-loopback network requests)"
                                           IsChecked="{Binding Settings.LocalOnlyMode}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="Preserve Dual-Channel Stereo (L = Mic, R = System) for Local Diarization"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Preserve Dual-Channel Stereo (L = Mic, R = System) for Local Diarization"
                                           IsChecked="{Binding Settings.EnableDualChannelRecording}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="Live Captions while recording (chunked local Whisper tiny/base)"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Live Captions while recording (chunked local Whisper tiny/base)"
                                           IsChecked="{Binding Settings.EnableLiveCaptions}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="{loc:Str CompressAudioBeforeUpload}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="{loc:Str CompressAudioBeforeUpload}"
                                           IsChecked="{Binding Settings.CompressAudioBeforeUpload}"
-                                          Margin="0,0,0,10" />
-                                <CheckBox Content="{loc:Str AutoNameRecordings}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="{loc:Str AutoNameRecordings}"
                                           IsChecked="{Binding Settings.AutoNameRecordings}" />
                             </StackPanel>
                         </Border>
@@ -392,9 +405,10 @@
                                             Content="{loc:Str Change}"
                                             Command="{Binding Settings.RequestRecordingsFolderChangeCommand}" />
                                 </Grid>
-                                <CheckBox Content="Archive finished WAV recordings to compact M4A (AAC-LC)"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Archive finished WAV recordings to compact M4A (AAC-LC)"
                                           IsChecked="{Binding Settings.EnablePostStopM4aArchival}"
-                                          Margin="0,0,0,14" />
+                                          Margin="0,0,0,12" />
 
                                 <TextBlock Text="Obsidian Vault Folder (Optional)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
                                 <Grid>
@@ -420,10 +434,12 @@
                                            FontSize="12.5"
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            Margin="0,0,0,12" />
-                                <CheckBox Content="Enable automatic Cloudflare R2 backup after recording stops"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Enable automatic Cloudflare R2 backup after recording stops"
                                           IsChecked="{Binding Settings.CloudflareR2BackupEnabled}"
                                           Margin="0,0,0,8" />
-                                <CheckBox Content="Encrypt backups client-side with AES-256-GCM (Recommended)"
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Encrypt backups client-side with AES-256-GCM (Recommended)"
                                           IsChecked="{Binding Settings.CloudflareR2EncryptBackups}"
                                           Margin="0,0,0,12" />
 
@@ -558,14 +574,19 @@
             </TabItem>
         </TabControl>
 
-        <StackPanel Grid.Row="1"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    Margin="0,12,0,0">
-            <Button Content="Close"
-                    Width="96"
-                    IsCancel="True"
-                    Click="CloseButton_Click" />
-        </StackPanel>
+        <Border Grid.Row="1"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushMuted}"
+                BorderThickness="0,1,0,0"
+                Padding="18,12">
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right">
+                <Button Content="Done"
+                        Style="{StaticResource PrimaryButton}"
+                        Width="96"
+                        IsCancel="True"
+                        Click="CloseButton_Click" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

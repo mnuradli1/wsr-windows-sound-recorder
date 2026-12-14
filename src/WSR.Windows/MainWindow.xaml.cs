@@ -1307,6 +1307,7 @@ public partial class MainWindow : Window
         WaveformPinsCanvas.Children.Clear();
         if (!canShow)
         {
+            WaveformPlayedOverlay.Visibility = Visibility.Collapsed;
             TrimLeftShade.Visibility = Visibility.Collapsed;
             TrimRightShade.Visibility = Visibility.Collapsed;
             return;
@@ -1323,6 +1324,18 @@ public partial class MainWindow : Window
         Canvas.SetLeft(WaveformPlayhead, playheadLeft);
         Canvas.SetLeft(TrimStartHandle, trimStartLeft);
         Canvas.SetLeft(TrimEndHandle, trimEndLeft);
+
+        if (playheadLeft > 1)
+        {
+            WaveformPlayedOverlay.Visibility = Visibility.Visible;
+            WaveformPlayedOverlay.Height = height;
+            WaveformPlayedOverlay.Width = Math.Min(width, playheadLeft);
+            Canvas.SetLeft(WaveformPlayedOverlay, 0);
+        }
+        else
+        {
+            WaveformPlayedOverlay.Visibility = Visibility.Collapsed;
+        }
 
         if (viewModel.HasActiveTrim)
         {

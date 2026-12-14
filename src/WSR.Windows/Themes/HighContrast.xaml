@@ -18,6 +18,10 @@
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{DynamicResource {x:Static system:SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="{DynamicResource {x:Static system:SystemColors.GrayTextColorKey}}" />
     <SolidColorBrush x:Key="TextOnAccentBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightTextColorKey}}" />
+    <SolidColorBrush x:Key="PrimaryButtonBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="PrimaryButtonHoverBrush" Color="{DynamicResource {x:Static system:SystemColors.HotTrackColorKey}}" />
+    <SolidColorBrush x:Key="PrimaryButtonPressedBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
+    <SolidColorBrush x:Key="PrimaryButtonForegroundBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightTextColorKey}}" />
     <SolidColorBrush x:Key="FocusBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource {x:Static system:SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="{DynamicResource {x:Static system:SystemColors.HotTrackColorKey}}" />

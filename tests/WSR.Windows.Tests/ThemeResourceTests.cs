@@ -121,7 +121,8 @@ public sealed class ThemeResourceTests
     {
         var colors = ThemeHexColors(themeFile);
 
-        AssertContrastAtLeast(themeFile, "TextOnAccent on Accent (PrimaryButton)", colors["TextOnAccentBrush"], colors["AccentBrush"], 4.5);
+        AssertContrastAtLeast(themeFile, "PrimaryButtonForeground on PrimaryButton", colors["PrimaryButtonForegroundBrush"], colors["PrimaryButtonBrush"], 7.0);
+        AssertContrastAtLeast(themeFile, "TextOnAccent on Accent", colors["TextOnAccentBrush"], colors["AccentBrush"], 4.5);
         AssertContrastAtLeast(themeFile, "TextOnAccent on Red (RecordButton)", colors["TextOnAccentBrush"], colors["RedBrush"], 4.5);
         AssertContrastAtLeast(themeFile, "TextPrimary on Window", colors["TextPrimaryBrush"], colors["WindowBrush"], 7.0);
         AssertContrastAtLeast(themeFile, "TextPrimary on CardSurface", colors["TextPrimaryBrush"], colors["CardSurfaceBrush"], 7.0);

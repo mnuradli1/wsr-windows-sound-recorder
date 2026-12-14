@@ -1,45 +1,50 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="WindowBrush" Color="#0F172A" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#111827" />
-    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#0B1220" />
-    <SolidColorBrush x:Key="ElevatedSurfaceBrush" Color="#172033" />
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#162033" />
-    <SolidColorBrush x:Key="PanelSurfaceBrush" Color="#101827" />
-    <SolidColorBrush x:Key="InputSurfaceBrush" Color="#111827" />
-    <SolidColorBrush x:Key="InputHoverBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="InputPressedBrush" Color="#273449" />
-    <SolidColorBrush x:Key="TabShellBrush" Color="#111827" />
-    <SolidColorBrush x:Key="SelectedSurfaceBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="BorderBrushMuted" Color="#2D3A4F" />
-    <SolidColorBrush x:Key="BorderBrushStrong" Color="#3D4B63" />
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#D5DEE9" />
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8" />
+    <!-- Modern Studio Minimalist — Dark (True Obsidian + Pure White Primary + Studio Crimson) -->
+    <SolidColorBrush x:Key="WindowBrush" Color="#0B0B0D" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#111114" />
+    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#111114" />
+    <SolidColorBrush x:Key="ElevatedSurfaceBrush" Color="#1A1A20" />
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#151519" />
+    <SolidColorBrush x:Key="PanelSurfaceBrush" Color="#19191F" />
+    <SolidColorBrush x:Key="InputSurfaceBrush" Color="#141418" />
+    <SolidColorBrush x:Key="InputHoverBrush" Color="#22222A" />
+    <SolidColorBrush x:Key="InputPressedBrush" Color="#2C2C36" />
+    <SolidColorBrush x:Key="TabShellBrush" Color="#15151A" />
+    <SolidColorBrush x:Key="SelectedSurfaceBrush" Color="#22222A" />
+    <SolidColorBrush x:Key="BorderBrushMuted" Color="#25252E" />
+    <SolidColorBrush x:Key="BorderBrushStrong" Color="#353542" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F4F4F5" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#D4D4D8" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#9CA3AF" />
     <SolidColorBrush x:Key="TextOnAccentBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="FocusBrush" Color="#60A5FA" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3B82F6" />
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#1D4ED8" />
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#132A4F" />
-    <SolidColorBrush x:Key="AccentBorderBrush" Color="#1D4ED8" />
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#93C5FD" />
-    <SolidColorBrush x:Key="RedBrush" Color="#DC2626" />
-    <SolidColorBrush x:Key="RedHoverBrush" Color="#B91C1C" />
-    <SolidColorBrush x:Key="RedPressedBrush" Color="#991B1B" />
-    <SolidColorBrush x:Key="RedSoftBrush" Color="#3A161C" />
-    <SolidColorBrush x:Key="RedBorderBrush" Color="#7F1D1D" />
-    <SolidColorBrush x:Key="RedTextBrush" Color="#FCA5A5" />
+    <SolidColorBrush x:Key="PrimaryButtonBrush" Color="#F4F4F5" />
+    <SolidColorBrush x:Key="PrimaryButtonHoverBrush" Color="#E4E4E7" />
+    <SolidColorBrush x:Key="PrimaryButtonPressedBrush" Color="#D4D4D8" />
+    <SolidColorBrush x:Key="PrimaryButtonForegroundBrush" Color="#09090B" />
+    <SolidColorBrush x:Key="FocusBrush" Color="#F43F5E" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#DC1F46" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#E11D48" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#BE123C" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#2A1219" />
+    <SolidColorBrush x:Key="AccentBorderBrush" Color="#6E1D33" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FDA4AF" />
+    <SolidColorBrush x:Key="RedBrush" Color="#DC1F46" />
+    <SolidColorBrush x:Key="RedHoverBrush" Color="#E11D48" />
+    <SolidColorBrush x:Key="RedPressedBrush" Color="#BE123C" />
+    <SolidColorBrush x:Key="RedSoftBrush" Color="#2A1219" />
+    <SolidColorBrush x:Key="RedBorderBrush" Color="#6E1D33" />
+    <SolidColorBrush x:Key="RedTextBrush" Color="#FDA4AF" />
     <SolidColorBrush x:Key="GreenBrush" Color="#22C55E" />
-    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#0D2E20" />
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#0D261C" />
     <SolidColorBrush x:Key="SuccessBorderBrush" Color="#166534" />
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#86EFAC" />
-    <SolidColorBrush x:Key="WarningSoftBrush" Color="#3A2414" />
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#2B1C10" />
     <SolidColorBrush x:Key="WarningBorderBrush" Color="#9A3412" />
     <SolidColorBrush x:Key="WarningTextBrush" Color="#FDBA74" />
     <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
-    <SolidColorBrush x:Key="DangerSoftBrush" Color="#3A161C" />
-    <SolidColorBrush x:Key="WaveformPanelBrush" Color="#111827" />
-    <SolidColorBrush x:Key="WaveformTrackBrush" Color="#253246" />
-    <SolidColorBrush x:Key="DataGridHeaderBrush" Color="#182235" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#2A1219" />
+    <SolidColorBrush x:Key="WaveformPanelBrush" Color="#141418" />
+    <SolidColorBrush x:Key="WaveformTrackBrush" Color="#2D2D36" />
+    <SolidColorBrush x:Key="DataGridHeaderBrush" Color="#18181E" />
 </ResourceDictionary>
