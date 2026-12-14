@@ -39,9 +39,17 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
     {
         this.temporaryDirectory = Path.GetFullPath(
             string.IsNullOrWhiteSpace(temporaryDirectory)
-                ? Path.GetTempPath()
+                ? DefaultTemporaryDirectory()
                 : temporaryDirectory);
         this.shouldCompress = shouldCompress ?? (() => true);
+    }
+
+    public static string DefaultTemporaryDirectory()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return string.IsNullOrWhiteSpace(localAppData)
+            ? Path.Combine(Path.GetTempPath(), "WSR")
+            : Path.Combine(localAppData, "WSR", "Temp");
     }
 
     public async Task<IPreparedTranscriptionAudio> PrepareAsync(

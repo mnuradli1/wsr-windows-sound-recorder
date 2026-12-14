@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using WSR.Core.Models;
@@ -12,14 +13,16 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
     private readonly List<string> temporaryMixPaths = [];
     private string? outputPath;
     private bool mixAfterStop;
+    private bool preserveDualChannelAfterStop;
     private volatile bool isRecording;
     private int disposeRequested;
-    private int faultStopScheduled;
+    private int segmentLimitNotified;
 
     public bool IsRecording => isRecording;
     public event Action<float>? LevelUpdated;
     public event Action<AudioSignalChannel, float>? SourceLevelUpdated;
     public event Action<AudioCaptureFault>? CaptureFaulted;
+    public event Action? SegmentLimitReached;
 
     public async Task StartAsync(
         AudioSource source,
@@ -51,21 +54,25 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             DeleteIfExists(outputPath);
             this.outputPath = outputPath;
             mixAfterStop = false;
+            preserveDualChannelAfterStop = options?.PreserveDualChannel == true;
             temporaryMixPaths.Clear();
-            Interlocked.Exchange(ref faultStopScheduled, 0);
+            Interlocked.Exchange(ref segmentLimitNotified, 0);
+
+            var maxSegmentBytes = ResolveMaxSegmentBytes(options?.MaxSegmentBytes);
+            var startTimestamp = Stopwatch.GetTimestamp();
 
             try
             {
                 switch (source)
                 {
                     case AudioSource.Microphone:
-                        sessions.Add(StartMicrophone(outputPath, options));
+                        sessions.Add(StartMicrophone(outputPath, options, startTimestamp, maxSegmentBytes));
                         break;
                     case AudioSource.System:
-                        sessions.Add(StartSystemLoopback(outputPath, options));
+                        sessions.Add(StartSystemLoopback(outputPath, options, startTimestamp, maxSegmentBytes));
                         break;
                     case AudioSource.MicAndSystem:
-                        StartMicAndSystem(outputPath, options);
+                        StartMicAndSystem(outputPath, options, startTimestamp, maxSegmentBytes);
                         break;
                     default:
                         throw new ArgumentOutOfRangeException(nameof(source), source, null);
@@ -106,14 +113,16 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
             isRecording = false;
             var shouldMix = mixAfterStop;
+            var shouldPreserveDualChannel = preserveDualChannelAfterStop;
             var finalOutputPath = outputPath;
             var mixPaths = temporaryMixPaths.ToList();
+            var stopTimestamp = Stopwatch.GetTimestamp();
             var stopFailures = new List<(AudioSignalChannel Channel, Exception Error)>();
             foreach (var session in sessions)
             {
                 try
                 {
-                    session.Stop();
+                    await session.StopAsync(stopTimestamp).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -141,7 +150,17 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                         _ = WaveAudioTools.TryRepairWaveHeader(path);
                     }
 
-                    await Task.Run(() => WaveAudioTools.MixToWave(mixPaths, finalOutputPath)).ConfigureAwait(false);
+                    await Task.Run(() =>
+                    {
+                        if (shouldPreserveDualChannel && mixPaths.Count == 2)
+                        {
+                            WaveAudioTools.CombineDualChannelToWave(mixPaths[0], mixPaths[1], finalOutputPath);
+                        }
+                        else
+                        {
+                            WaveAudioTools.MixToWave(mixPaths, finalOutputPath);
+                        }
+                    }).ConfigureAwait(false);
                     foreach (var path in mixPaths)
                     {
                         TryDeleteIfExists(path);
@@ -177,7 +196,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             temporaryMixPaths.Clear();
             outputPath = null;
             mixAfterStop = false;
-            Interlocked.Exchange(ref faultStopScheduled, 0);
+            Interlocked.Exchange(ref segmentLimitNotified, 0);
             PublishZeroLevels();
             lifecycleGate.Release();
         }
@@ -190,9 +209,15 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             return;
         }
 
+        if (!isRecording && sessions.Count == 0)
+        {
+            lifecycleGate.Dispose();
+            return;
+        }
+
         try
         {
-            StopAsync().GetAwaiter().GetResult();
+            Task.Run(() => StopAsync(CancellationToken.None)).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -202,9 +227,17 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 "Audio capture could not be fully finalized while the recorder was closing.",
                 ex));
         }
+        finally
+        {
+            lifecycleGate.Dispose();
+        }
     }
 
-    private void StartMicAndSystem(string outputPath, AudioCaptureOptions? options)
+    private void StartMicAndSystem(
+        string outputPath,
+        AudioCaptureOptions? options,
+        long startTimestamp,
+        long maxSegmentBytes)
     {
         var baseName = Path.GetFileNameWithoutExtension(outputPath);
         var folder = Path.GetDirectoryName(outputPath) ?? ".";
@@ -232,7 +265,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         {
             try
             {
-                microphoneSession = StartMicrophone(microphonePath, options);
+                microphoneSession = StartMicrophone(microphonePath, options, startTimestamp, maxSegmentBytes);
             }
             catch (Exception ex)
             {
@@ -241,7 +274,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
             try
             {
-                systemSession = StartSystemLoopback(systemPath, options);
+                systemSession = StartSystemLoopback(systemPath, options, startTimestamp, maxSegmentBytes);
             }
             catch (Exception ex)
             {
@@ -268,7 +301,11 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         }
     }
 
-    private CaptureSession StartMicrophone(string path, AudioCaptureOptions? options)
+    private CaptureSession StartMicrophone(
+        string path,
+        AudioCaptureOptions? options,
+        long startTimestamp,
+        long maxSegmentBytes)
     {
         IWaveIn capture;
         IDisposable? ownedDevice = null;
@@ -295,10 +332,21 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             capture = new WasapiCapture(device);
         }
 
-        return StartCapture(path, capture, AudioSignalChannel.Microphone, ownedDevice);
+        return StartCapture(
+            path,
+            capture,
+            AudioSignalChannel.Microphone,
+            ownedDevice,
+            startTimestamp,
+            alignSilenceToClock: false,
+            maxSegmentBytes);
     }
 
-    private CaptureSession StartSystemLoopback(string path, AudioCaptureOptions? options)
+    private CaptureSession StartSystemLoopback(
+        string path,
+        AudioCaptureOptions? options,
+        long startTimestamp,
+        long maxSegmentBytes)
     {
         WasapiLoopbackCapture capture;
         IDisposable? ownedDevice = null;
@@ -311,24 +359,45 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         }
         else
         {
-            capture = new WasapiLoopbackCapture();
+            using var enumerator = new MMDeviceEnumerator();
+            var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            ownedDevice = device;
+            capture = new WasapiLoopbackCapture(device);
         }
 
-        return StartCapture(path, capture, AudioSignalChannel.System, ownedDevice);
+        return StartCapture(
+            path,
+            capture,
+            AudioSignalChannel.System,
+            ownedDevice,
+            startTimestamp,
+            alignSilenceToClock: true,
+            maxSegmentBytes);
     }
 
     private CaptureSession StartCapture(
         string path,
         IWaveIn capture,
         AudioSignalChannel channel,
-        IDisposable? ownedDevice)
+        IDisposable? ownedDevice,
+        long startTimestamp,
+        bool alignSilenceToClock,
+        long maxSegmentBytes)
     {
         CaptureSession? session = null;
         try
         {
-            session = new CaptureSession(path, capture, channel, ownedDevice);
+            session = new CaptureSession(
+                path,
+                capture,
+                channel,
+                ownedDevice,
+                startTimestamp,
+                alignSilenceToClock,
+                maxSegmentBytes);
             session.LevelUpdated += PublishLevel;
             session.Faulted += OnSessionFaulted;
+            session.SegmentLimitReached += OnSessionSegmentLimitReached;
             capture.StartRecording();
             return session;
         }
@@ -370,30 +439,39 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
     private void OnSessionFaulted(CaptureSession session, AudioCaptureFaultKind kind, Exception exception)
     {
+        // Do NOT stop autonomously behind RecordingSessionCoordinator's back.
+        // Publish the fault so the coordinator owns segment sealing, recovery
+        // preservation, and UI state transitions atomically without racing.
         var channelName = ChannelName(session.Channel);
         var message = kind == AudioCaptureFaultKind.DeviceStopped
             ? $"{channelName} capture stopped unexpectedly. Recording is being stopped so it is not silently saved with a missing channel."
             : $"{channelName} capture failed. Recording is being stopped so the available audio can be finalized.";
         PublishFault(new AudioCaptureFault(kind, session.Channel, message, exception));
+    }
 
-        if (!isRecording || Interlocked.Exchange(ref faultStopScheduled, 1) != 0)
+    private void OnSessionSegmentLimitReached()
+    {
+        if (!isRecording || Interlocked.Exchange(ref segmentLimitNotified, 1) != 0)
         {
             return;
         }
 
-        _ = Task.Run(StopAfterFaultAsync);
-    }
-
-    private async Task StopAfterFaultAsync()
-    {
-        try
+        var handlers = SegmentLimitReached;
+        if (handlers is null)
         {
-            await StopAsync().ConfigureAwait(false);
+            return;
         }
-        catch
+
+        foreach (Action handler in handlers.GetInvocationList())
         {
-            // StopAsync already publishes a FinalizationError with the retained
-            // recovery-track information. Observe the task without duplicating it.
+            try
+            {
+                handler();
+            }
+            catch
+            {
+                // Keep writer thread isolated from subscriber errors.
+            }
         }
     }
 
@@ -502,7 +580,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
         try
         {
-            session.Stop();
+            session.StopAsync(Stopwatch.GetTimestamp()).GetAwaiter().GetResult();
         }
         catch
         {
@@ -515,6 +593,19 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 // This path is already handling a failed start.
             }
         }
+    }
+
+    private static long ResolveMaxSegmentBytes(long? requested)
+    {
+        // Always stay well below int.MaxValue (~2.14 GB) so NAudio's WaveFileWriter
+        // can never throw "WAV file too large" even while draining buffered packets.
+        const long hardUpperBound = 1_800_000_000L;
+        if (requested is null or <= 0)
+        {
+            return AudioCaptureOptions.DefaultMaxSegmentBytes;
+        }
+
+        return Math.Min(requested.Value, hardUpperBound);
     }
 
     private static string ResolveTrackPath(string? requestedPath, string folder, string fallbackFileName)
@@ -568,30 +659,67 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         }
     }
 
+    private readonly record struct AudioWriteItem(byte[]? Pcm16Bytes, long SilencePrefixFrames);
+
     private sealed class CaptureSession : IDisposable
     {
         private static readonly long FlushIntervalTicks = Stopwatch.Frequency * 2;
         private static readonly long LevelIntervalTicks = Stopwatch.Frequency * 75 / 1000;
+        private const int SilenceWriteChunkBytes = 65_536;
+        private const int MaxBufferedPackets = 1024;
 
         private readonly IWaveIn capture;
         private readonly WaveFileWriter writer;
+        private readonly Pcm16CaptureConverter converter;
+        private readonly LoopbackSilenceAligner? silenceAligner;
         private readonly IDisposable? ownedDevice;
+        private readonly Channel<AudioWriteItem> writeQueue;
+        private readonly Task writerTask;
+        private readonly TaskCompletionSource recordingStoppedSignal =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly long maxSegmentBytes;
         private readonly object gate = new();
         private bool disposed;
         private bool expectedStop;
         private bool stopRequested;
         private bool captureStopped;
         private bool faultReported;
-        private long lastFlushTimestamp = Stopwatch.GetTimestamp();
+        private bool limitReached;
         private long lastLevelTimestamp;
+        private long bytesWritten;
         private Exception? fault;
 
-        public CaptureSession(string path, IWaveIn capture, AudioSignalChannel channel, IDisposable? ownedDevice)
+        public CaptureSession(
+            string path,
+            IWaveIn capture,
+            AudioSignalChannel channel,
+            IDisposable? ownedDevice,
+            long startTimestamp,
+            bool alignSilenceToClock,
+            long maxSegmentBytes)
         {
             this.capture = capture;
             this.ownedDevice = ownedDevice;
+            this.maxSegmentBytes = maxSegmentBytes;
             Channel = channel;
-            writer = new WaveFileWriter(path, capture.WaveFormat);
+            converter = new Pcm16CaptureConverter(capture.WaveFormat);
+            if (alignSilenceToClock)
+            {
+                silenceAligner = new LoopbackSilenceAligner(
+                    converter.OutputFormat.SampleRate,
+                    startTimestamp,
+                    Stopwatch.Frequency);
+            }
+
+            writer = new WaveFileWriter(path, converter.OutputFormat);
+            writeQueue = System.Threading.Channels.Channel.CreateBounded<AudioWriteItem>(new BoundedChannelOptions(MaxBufferedPackets)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait
+            });
+            writerTask = Task.Run(RunDiskWriterAsync);
+
             try
             {
                 capture.DataAvailable += OnDataAvailable;
@@ -600,6 +728,8 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             catch
             {
                 capture.DataAvailable -= OnDataAvailable;
+                writeQueue.Writer.TryComplete();
+                try { writerTask.GetAwaiter().GetResult(); } catch { }
                 writer.Dispose();
                 throw;
             }
@@ -620,8 +750,9 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
         public event Action<AudioSignalChannel, float>? LevelUpdated;
         public event Action<CaptureSession, AudioCaptureFaultKind, Exception>? Faulted;
+        public event Action? SegmentLimitReached;
 
-        public void Stop()
+        public async Task StopAsync(long stopTimestamp)
         {
             var shouldRequestStop = false;
             lock (gate)
@@ -645,6 +776,12 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 if (shouldRequestStop)
                 {
                     capture.StopRecording();
+                    // Wait briefly for WASAPI to deliver any final buffered DataAvailable
+                    // callbacks before detaching and draining the background disk writer.
+                    await Task.WhenAny(
+                            recordingStoppedSignal.Task,
+                            Task.Delay(TimeSpan.FromSeconds(2)))
+                        .ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
@@ -652,9 +789,25 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 stopFailure = ex;
             }
 
+            // Pad trailing loopback silence up to stopTimestamp so quiet endings
+            // match the microphone track duration cleanly.
+            if (silenceAligner is not null)
+            {
+                long trailingFrames;
+                lock (gate)
+                {
+                    trailingFrames = disposed ? 0 : silenceAligner.ComputeTrailingSilenceFrames(stopTimestamp);
+                }
+
+                if (trailingFrames > 0)
+                {
+                    writeQueue.Writer.TryWrite(new AudioWriteItem(null, trailingFrames));
+                }
+            }
+
             try
             {
-                Dispose();
+                await DisposeCoreAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -663,11 +816,18 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
             if (stopFailure is not null)
             {
-                throw new InvalidOperationException($"Could not completely stop {ChannelName(Channel).ToLowerInvariant()} capture.", stopFailure);
+                throw new InvalidOperationException(
+                    $"Could not completely stop {ChannelName(Channel).ToLowerInvariant()} capture.",
+                    stopFailure);
             }
         }
 
         public void Dispose()
+        {
+            DisposeCoreAsync().GetAwaiter().GetResult();
+        }
+
+        private async Task DisposeCoreAsync()
         {
             lock (gate)
             {
@@ -677,6 +837,7 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 }
 
                 disposed = true;
+                expectedStop = true;
                 capture.DataAvailable -= OnDataAvailable;
                 capture.RecordingStopped -= OnRecordingStopped;
             }
@@ -685,6 +846,16 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
             try
             {
                 capture.Dispose();
+            }
+            catch (Exception ex)
+            {
+                (failures ??= []).Add(ex);
+            }
+
+            writeQueue.Writer.TryComplete();
+            try
+            {
+                await writerTask.ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -724,6 +895,8 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                 unexpected = !disposed && !expectedStop;
             }
 
+            recordingStoppedSignal.TrySetResult();
+
             if (unexpected)
             {
                 ReportFault(
@@ -734,8 +907,13 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
         private void OnDataAvailable(object? sender, WaveInEventArgs args)
         {
-            Exception? writeFailure = null;
+            if (args.BytesRecorded <= 0)
+            {
+                return;
+            }
+
             float? level = null;
+            AudioWriteItem writeItem;
             lock (gate)
             {
                 if (disposed)
@@ -743,9 +921,85 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                     return;
                 }
 
+                var now = Stopwatch.GetTimestamp();
+                var (pcm16Bytes, frameCount, peak) = converter.Convert(args.Buffer, args.BytesRecorded);
+                if (frameCount <= 0)
+                {
+                    return;
+                }
+
+                var silencePrefixFrames = silenceAligner?.ComputeSilencePrefixFrames(now, frameCount) ?? 0;
+                writeItem = new AudioWriteItem(pcm16Bytes, silencePrefixFrames);
+
+                if (now - lastLevelTimestamp >= LevelIntervalTicks)
+                {
+                    level = peak;
+                    lastLevelTimestamp = now;
+                }
+            }
+
+            // Enqueue off-callback so disk flushes or AV scans never stall WASAPI.
+            if (!writeQueue.Writer.TryWrite(writeItem))
+            {
+                // Bounded queue backpressure: only block briefly if disk stalled for >10s.
                 try
                 {
-                    writer.Write(args.Buffer, 0, args.BytesRecorded);
+                    if (!writeQueue.Writer.WaitToWriteAsync().AsTask().Wait(TimeSpan.FromSeconds(2)) ||
+                        !writeQueue.Writer.TryWrite(writeItem))
+                    {
+                        ReportFault(
+                            AudioCaptureFaultKind.CaptureError,
+                            new IOException("Audio disk writer queue overflowed because the storage drive did not keep up."));
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ReportFault(AudioCaptureFaultKind.CaptureError, ex);
+                    return;
+                }
+            }
+
+            if (level is not null)
+            {
+                LevelUpdated?.Invoke(Channel, level.Value);
+            }
+        }
+
+        private async Task RunDiskWriterAsync()
+        {
+            var lastFlushTimestamp = Stopwatch.GetTimestamp();
+            var zeroBuffer = new byte[SilenceWriteChunkBytes];
+            var frameBytes = converter.OutputFrameBytes;
+
+            try
+            {
+                await foreach (var item in writeQueue.Reader.ReadAllAsync().ConfigureAwait(false))
+                {
+                    if (item.SilencePrefixFrames > 0)
+                    {
+                        var remainingBytes = checked(item.SilencePrefixFrames * frameBytes);
+                        while (remainingBytes > 0)
+                        {
+                            var chunk = (int)Math.Min(zeroBuffer.Length, remainingBytes);
+                            chunk -= chunk % frameBytes;
+                            if (chunk <= 0)
+                            {
+                                break;
+                            }
+
+                            writer.Write(zeroBuffer, 0, chunk);
+                            bytesWritten += chunk;
+                            remainingBytes -= chunk;
+                        }
+                    }
+
+                    if (item.Pcm16Bytes is { Length: > 0 } payload)
+                    {
+                        writer.Write(payload, 0, payload.Length);
+                        bytesWritten += payload.Length;
+                    }
+
                     var now = Stopwatch.GetTimestamp();
                     if (now - lastFlushTimestamp >= FlushIntervalTicks)
                     {
@@ -753,25 +1007,18 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
                         lastFlushTimestamp = now;
                     }
 
-                    if (now - lastLevelTimestamp >= LevelIntervalTicks)
+                    if (!limitReached && bytesWritten >= maxSegmentBytes)
                     {
-                        level = NormalizedLevel(args.Buffer, args.BytesRecorded, writer.WaveFormat);
-                        lastLevelTimestamp = now;
+                        limitReached = true;
+                        SegmentLimitReached?.Invoke();
                     }
                 }
-                catch (Exception ex)
-                {
-                    writeFailure = ex;
-                }
-            }
 
-            if (writeFailure is not null)
-            {
-                ReportFault(AudioCaptureFaultKind.CaptureError, writeFailure);
+                writer.Flush();
             }
-            else if (level is not null)
+            catch (Exception ex)
             {
-                LevelUpdated?.Invoke(Channel, level.Value);
+                ReportFault(AudioCaptureFaultKind.CaptureError, ex);
             }
         }
 
@@ -790,90 +1037,5 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
 
             Faulted?.Invoke(this, kind, exception);
         }
-    }
-
-    private static float NormalizedLevel(byte[] buffer, int bytesRecorded, WaveFormat waveFormat)
-    {
-        if (bytesRecorded <= 0)
-        {
-            return 0;
-        }
-
-        var sampleFormat = waveFormat;
-        if (waveFormat is WaveFormatExtensible extensible)
-        {
-            try
-            {
-                sampleFormat = extensible.ToStandardWaveFormat();
-            }
-            catch
-            {
-                // Fall back to the exposed bit depth for unusual drivers.
-            }
-        }
-
-        if (sampleFormat.Encoding == WaveFormatEncoding.IeeeFloat && sampleFormat.BitsPerSample == 32)
-        {
-            var max = 0f;
-            for (var index = 0; index + 3 < bytesRecorded; index += 4)
-            {
-                max = Math.Max(max, Math.Abs(BitConverter.ToSingle(buffer, index)));
-            }
-
-            return Math.Clamp(max, 0, 1);
-        }
-
-        if (sampleFormat.BitsPerSample == 8)
-        {
-            var max = 0f;
-            for (var index = 0; index < bytesRecorded; index++)
-            {
-                max = Math.Max(max, Math.Abs((buffer[index] - 128) / 128f));
-            }
-
-            return Math.Clamp(max, 0, 1);
-        }
-
-        if (sampleFormat.BitsPerSample == 16)
-        {
-            var max = 0f;
-            for (var index = 0; index + 1 < bytesRecorded; index += 2)
-            {
-                var sample = BitConverter.ToInt16(buffer, index) / 32768f;
-                max = Math.Max(max, Math.Abs(sample));
-            }
-
-            return Math.Clamp(max, 0, 1);
-        }
-
-        if (sampleFormat.BitsPerSample == 24)
-        {
-            var max = 0f;
-            for (var index = 0; index + 2 < bytesRecorded; index += 3)
-            {
-                var raw = buffer[index] | buffer[index + 1] << 8 | buffer[index + 2] << 16;
-                if ((raw & 0x800000) != 0)
-                {
-                    raw |= unchecked((int)0xFF000000);
-                }
-
-                max = Math.Max(max, Math.Abs(raw / 8388608f));
-            }
-
-            return Math.Clamp(max, 0, 1);
-        }
-
-        if (sampleFormat.BitsPerSample == 32)
-        {
-            var max = 0f;
-            for (var index = 0; index + 3 < bytesRecorded; index += 4)
-            {
-                max = Math.Max(max, Math.Abs(BitConverter.ToInt32(buffer, index) / 2147483648f));
-            }
-
-            return Math.Clamp(max, 0, 1);
-        }
-
-        return 0;
     }
 }

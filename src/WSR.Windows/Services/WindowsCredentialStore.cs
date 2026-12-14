@@ -9,6 +9,10 @@ public interface IApiCredentialStore
     string? ReadApiKey(AIProvider provider);
     void WriteApiKey(AIProvider provider, string apiKey);
     void DeleteApiKey(AIProvider provider);
+
+    string? ReadSecret(string secretName) => null;
+    void WriteSecret(string secretName, string secretValue) { }
+    void DeleteSecret(string secretName) { }
 }
 
 public sealed class WindowsCredentialStore : IApiCredentialStore
@@ -18,9 +22,34 @@ public sealed class WindowsCredentialStore : IApiCredentialStore
     private const int ErrorNotFound = 1168;
     private const string TargetPrefix = "WSR.WindowsSoundRecorder";
 
-    public string? ReadApiKey(AIProvider provider)
+    public string? ReadApiKey(AIProvider provider) => ReadTarget(TargetName(provider));
+
+    public void WriteApiKey(AIProvider provider, string apiKey) =>
+        WriteTarget(TargetName(provider), apiKey, "WSR Windows Sound Recorder API key");
+
+    public void DeleteApiKey(AIProvider provider) => DeleteTarget(TargetName(provider));
+
+    public string? ReadSecret(string secretName)
     {
-        if (!CredRead(TargetName(provider), CredentialTypeGeneric, 0, out var credentialPointer))
+        ArgumentException.ThrowIfNullOrWhiteSpace(secretName);
+        return ReadTarget(SecretTargetName(secretName));
+    }
+
+    public void WriteSecret(string secretName, string secretValue)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(secretName);
+        WriteTarget(SecretTargetName(secretName), secretValue, "WSR Windows Sound Recorder secret");
+    }
+
+    public void DeleteSecret(string secretName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(secretName);
+        DeleteTarget(SecretTargetName(secretName));
+    }
+
+    private static string? ReadTarget(string targetName)
+    {
+        if (!CredRead(targetName, CredentialTypeGeneric, 0, out var credentialPointer))
         {
             return null;
         }
@@ -43,19 +72,20 @@ public sealed class WindowsCredentialStore : IApiCredentialStore
         }
     }
 
-    public void WriteApiKey(AIProvider provider, string apiKey)
+    private static void WriteTarget(string targetName, string secretValue, string comment)
     {
-        var secretBytes = Encoding.Unicode.GetBytes(apiKey);
+        var secretBytes = Encoding.Unicode.GetBytes(secretValue);
+        var blobPointer = Marshal.StringToCoTaskMemUni(secretValue);
         var credential = new Credential
         {
             AttributeCount = 0,
             Attributes = IntPtr.Zero,
-            Comment = "WSR Windows Sound Recorder API key",
-            CredentialBlob = Marshal.StringToCoTaskMemUni(apiKey),
+            Comment = comment,
+            CredentialBlob = blobPointer,
             CredentialBlobSize = secretBytes.Length,
             Persist = CredentialPersistLocalMachine,
             TargetAlias = null,
-            TargetName = TargetName(provider),
+            TargetName = targetName,
             Type = CredentialTypeGeneric,
             UserName = Environment.UserName
         };
@@ -69,13 +99,24 @@ public sealed class WindowsCredentialStore : IApiCredentialStore
         }
         finally
         {
-            Marshal.FreeCoTaskMem(credential.CredentialBlob);
+            Array.Clear(secretBytes);
+            if (blobPointer != IntPtr.Zero)
+            {
+                // Zero unmanaged secret bytes (including null terminator) before freeing.
+                var bytesToZero = secretBytes.Length + sizeof(char);
+                for (var offset = 0; offset < bytesToZero; offset++)
+                {
+                    Marshal.WriteByte(blobPointer, offset, 0);
+                }
+
+                Marshal.FreeCoTaskMem(blobPointer);
+            }
         }
     }
 
-    public void DeleteApiKey(AIProvider provider)
+    private static void DeleteTarget(string targetName)
     {
-        if (CredDelete(TargetName(provider), CredentialTypeGeneric, 0))
+        if (CredDelete(targetName, CredentialTypeGeneric, 0))
         {
             return;
         }
@@ -90,6 +131,11 @@ public sealed class WindowsCredentialStore : IApiCredentialStore
     private static string TargetName(AIProvider provider)
     {
         return $"{TargetPrefix}.{provider.ToWireValue()}";
+    }
+
+    private static string SecretTargetName(string secretName)
+    {
+        return $"{TargetPrefix}.secret.{secretName.Trim()}";
     }
 
     [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]

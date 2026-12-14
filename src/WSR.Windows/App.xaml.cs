@@ -24,11 +24,39 @@ public partial class App : System.Windows.Application
                 string.Equals(argument, "--smoke-test", StringComparison.OrdinalIgnoreCase)))
         {
             // Packaging CI uses this side-effect-free path to prove that the
-            // published executable can load the WPF application and resources.
-            // Do not touch user settings, acquire the single-instance mutex, or
-            // construct a window during this probe.
+            // published executable loads WPF resources, XAML bindings, localization,
+            // and MainWindow + MainViewModel without touching user settings or the
+            // single-instance mutex.
             base.OnStartup(e);
-            Shutdown(0);
+            try
+            {
+                var smokeSettings = new AppSettings
+                {
+                    RecordingsFolderPath = System.IO.Path.Combine(
+                        System.IO.Path.GetTempPath(),
+                        $"wsr-smoke-{Guid.NewGuid():N}")
+                };
+                LocalizationService.Current.Apply(smokeSettings.LanguagePreference);
+                var smokeWindow = new MainWindow(new InMemoryAppSettingsStore(smokeSettings))
+                {
+                    ShowInTaskbar = false,
+                    Visibility = Visibility.Hidden
+                };
+                if (smokeWindow.DataContext is not ViewModels.MainViewModel smokeViewModel)
+                {
+                    throw new InvalidOperationException("MainWindow did not initialize MainViewModel.");
+                }
+
+                smokeWindow.ApplyTemplate();
+                smokeViewModel.Dispose();
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                CrashLogService.Write(ex, "smoke-test");
+                Shutdown(1);
+            }
+
             return;
         }
 
@@ -72,6 +100,32 @@ public partial class App : System.Windows.Application
         {
             activationRequested = false;
         }
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        CrashLogService.WriteInfo("App", $"Windows session ending ({e.ReasonSessionEnding}); flushing edits and preserving active recording.");
+        try
+        {
+            if (MainWindow?.DataContext is ViewModels.MainViewModel viewModel)
+            {
+                viewModel.FlushTranscriptEdits();
+                if (viewModel.IsRecording)
+                {
+                    Task.Run(() => viewModel.Recording.PreserveFailedSessionAsync(
+                            $"Windows session ended ({e.ReasonSessionEnding}) during recording."))
+                        .Wait(TimeSpan.FromSeconds(4));
+                }
+
+                viewModel.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogService.Write(ex, "session ending");
+        }
+
+        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -249,5 +303,11 @@ public partial class App : System.Windows.Application
         {
             durableStore.Save(settings);
         }
+    }
+
+    private sealed class InMemoryAppSettingsStore(AppSettings settings) : IAppSettingsStore
+    {
+        public AppSettings Load() => settings;
+        public void Save(AppSettings value) { }
     }
 }

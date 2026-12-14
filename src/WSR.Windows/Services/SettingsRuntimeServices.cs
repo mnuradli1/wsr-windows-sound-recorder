@@ -1,10 +1,12 @@
 using WSR.Core.Models;
+using WSR.Services.AI;
 
 namespace WSR.Windows.Services;
 
 /// <summary>
-/// Provides the process-scoped API keys consumed by the AI services without
-/// putting those secrets in observable view-model state or AppSettings.
+/// Provides the process-internal API keys consumed by the AI services without
+/// putting those secrets in observable view-model state, AppSettings, or the
+/// process environment block (where child processes would inherit them).
 /// </summary>
 public interface IApiKeyEnvironment
 {
@@ -14,22 +16,24 @@ public interface IApiKeyEnvironment
 
 public sealed class ProcessApiKeyEnvironment : IApiKeyEnvironment
 {
+    private readonly ISecretProvider secretProvider;
+
+    public ProcessApiKeyEnvironment(ISecretProvider? secretProvider = null)
+    {
+        this.secretProvider = secretProvider ?? new InMemorySecretProvider();
+    }
+
+    public ISecretProvider SecretProvider => secretProvider;
+
     public string? ReadApiKey(AIProvider provider)
     {
-        return Environment.GetEnvironmentVariable(VariableName(provider));
+        return secretProvider.GetApiKey(provider);
     }
 
     public void SetApiKey(AIProvider provider, string? apiKey)
     {
-        Environment.SetEnvironmentVariable(VariableName(provider), apiKey);
+        secretProvider.SetApiKey(provider, apiKey);
     }
-
-    private static string VariableName(AIProvider provider) => provider switch
-    {
-        AIProvider.ElevenLabs => "ELEVENLABS_API_KEY",
-        AIProvider.OpenAI => "OPENAI_API_KEY",
-        _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
-    };
 }
 
 public interface ISettingsAppearanceService

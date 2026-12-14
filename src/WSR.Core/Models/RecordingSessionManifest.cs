@@ -7,7 +7,9 @@ namespace WSR.Core.Models;
 public enum RecordingPauseReason
 {
     Manual,
-    SystemSleep
+    SystemSleep,
+    LowDiskSpace,
+    DeviceChange
 }
 
 public enum RecordingSessionState
@@ -25,6 +27,8 @@ public sealed class RecordingPauseReasonJsonConverter : JsonConverter<RecordingP
         {
             "manual" => RecordingPauseReason.Manual,
             "systemSleep" => RecordingPauseReason.SystemSleep,
+            "lowDiskSpace" => RecordingPauseReason.LowDiskSpace,
+            "deviceChange" => RecordingPauseReason.DeviceChange,
             var value => throw new JsonException($"Unknown pause reason '{value}'.")
         };
     }
@@ -35,6 +39,8 @@ public sealed class RecordingPauseReasonJsonConverter : JsonConverter<RecordingP
         {
             RecordingPauseReason.Manual => "manual",
             RecordingPauseReason.SystemSleep => "systemSleep",
+            RecordingPauseReason.LowDiskSpace => "lowDiskSpace",
+            RecordingPauseReason.DeviceChange => "deviceChange",
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, null)
         });
     }

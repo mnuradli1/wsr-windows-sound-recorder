@@ -82,9 +82,11 @@ public sealed class RecordingSessionOperationException : Exception
 /// every capture artifact is persisted before an audio device is started, and
 /// artifacts are removed only after the final library item has been committed.
 /// </summary>
-public sealed class RecordingSessionCoordinator
+public sealed class RecordingSessionCoordinator : IDisposable
 {
     public const long MinimumRecordingFreeSpaceBytes = 256L * 1024 * 1024;
+    public const long LowDiskSpaceWarningBytes = 1024L * 1024 * 1024;
+    private static readonly TimeSpan DefaultDiskCheckInterval = TimeSpan.FromSeconds(5);
 
     private readonly IAudioRecorder recorder;
     private readonly RecordingLibrary library;
@@ -103,6 +105,11 @@ public sealed class RecordingSessionCoordinator
     private AudioCaptureOptions captureOptions = new();
     private TimeSpan accumulatedActiveDuration;
     private long? activeClockStartedAt;
+    private ITimer? diskCheckTimer;
+    private bool lowDiskWarningRaised;
+    private int rotationInFlight;
+    private int diskCheckInFlight;
+    private bool disposed;
 
     public RecordingSessionCoordinator(
         IAudioRecorder recorder,
@@ -129,7 +136,13 @@ public sealed class RecordingSessionCoordinator
         {
             throw new ArgumentException("The recording library and session store must use the same folder.");
         }
+
+        this.recorder.SegmentLimitReached += OnRecorderSegmentLimitReached;
     }
+
+    public event Action<long>? LowDiskSpaceWarning;
+    public event Action<RecordingSessionSnapshot, string>? AutoPaused;
+    public event Action<RecordingSessionSnapshot>? SegmentRotated;
 
     public RecordingSessionCoordinatorState State
     {
@@ -255,6 +268,7 @@ public sealed class RecordingSessionCoordinator
             // request from an actionable sleep banner can arrive while suspend
             // finalization is running; it will see Paused instead of being dropped.
             EnsureState(RecordingSessionCoordinatorState.Capturing, "pause the recording");
+            StopDiskSpaceMonitor();
             await FinishActiveSegmentAsync(reason).ConfigureAwait(false);
             lock (stateGate)
             {
@@ -290,6 +304,119 @@ public sealed class RecordingSessionCoordinator
         }
     }
 
+    /// <summary>
+    /// Seals the current capture segment and immediately opens a fresh segment
+    /// inside the same recording session. Used for automatic ~1 GB WAV segment
+    /// rotation and debounced audio-device hot-plug recovery.
+    /// </summary>
+    public async Task<RecordingSessionSnapshot> RotateSegmentAsync(
+        RecordingPauseReason reason = RecordingPauseReason.Manual,
+        CancellationToken cancellationToken = default)
+    {
+        await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureState(RecordingSessionCoordinatorState.Capturing, "rotate the recording segment");
+            StopDiskSpaceMonitor();
+            await FinishActiveSegmentAsync(reason).ConfigureAwait(false);
+            lock (stateGate)
+            {
+                state = RecordingSessionCoordinatorState.Paused;
+            }
+
+            try
+            {
+                EnsureRecordingSpaceAvailable();
+            }
+            catch (InsufficientRecordingSpaceException ex)
+            {
+                var paused = Snapshot;
+                AutoPaused?.Invoke(paused, ex.Message);
+                return paused;
+            }
+
+            lock (stateGate)
+            {
+                state = RecordingSessionCoordinatorState.Starting;
+            }
+
+            var rotated = await StartSegmentCaptureAsync(cancellationToken, isInitialStart: false).ConfigureAwait(false);
+            SegmentRotated?.Invoke(rotated);
+            return rotated;
+        }
+        finally
+        {
+            operationGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Evaluates available free disk space during an active capture. Emits a
+    /// one-time warning under 1 GB and safely seals + pauses the recording under
+    /// the 256 MB safety floor.
+    /// </summary>
+    public async Task CheckDiskSpaceAsync(CancellationToken cancellationToken = default)
+    {
+        if (State != RecordingSessionCoordinatorState.Capturing)
+        {
+            return;
+        }
+
+        long? availableBytes;
+        try
+        {
+            availableBytes = availableFreeSpaceProvider(library.FolderPath);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (availableBytes is null or < 0)
+        {
+            return;
+        }
+
+        if (availableBytes.Value < MinimumRecordingFreeSpaceBytes)
+        {
+            if (State != RecordingSessionCoordinatorState.Capturing)
+            {
+                return;
+            }
+
+            try
+            {
+                var paused = await PauseAsync(RecordingPauseReason.LowDiskSpace, cancellationToken).ConfigureAwait(false);
+                var message = $"Recording paused automatically because the drive has only {availableBytes.Value / (1024 * 1024)} MB free. Free up space before resuming.";
+                AutoPaused?.Invoke(paused, message);
+            }
+            catch (InvalidOperationException)
+            {
+                // State transitioned concurrently (e.g. user pressed Stop).
+            }
+
+            return;
+        }
+
+        if (availableBytes.Value < LowDiskSpaceWarningBytes)
+        {
+            var shouldWarn = false;
+            lock (stateGate)
+            {
+                if (!lowDiskWarningRaised && state == RecordingSessionCoordinatorState.Capturing)
+                {
+                    lowDiskWarningRaised = true;
+                    shouldWarn = true;
+                }
+            }
+
+            if (shouldWarn)
+            {
+                LowDiskSpaceWarning?.Invoke(availableBytes.Value);
+            }
+        }
+    }
+
     public async Task<RecordingStopResult> StopAsync(CancellationToken cancellationToken = default)
     {
         await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -305,6 +432,8 @@ public sealed class RecordingSessionCoordinator
             {
                 state = RecordingSessionCoordinatorState.Finalizing;
             }
+
+            StopDiskSpaceMonitor();
 
             try
             {
@@ -453,6 +582,7 @@ public sealed class RecordingSessionCoordinator
             }
 
             var stoppedAt = timeProvider.GetUtcNow();
+            StopDiskSpaceMonitor();
             FreezeActiveClock();
             Exception? stopFailure = null;
             if (recorder.IsRecording)
@@ -558,12 +688,16 @@ public sealed class RecordingSessionCoordinator
             sessionStore.Save(current);
             manifestWasDurable = true;
             await recorder.StartAsync(current.Source, segmentPath, options, cancellationToken).ConfigureAwait(false);
+            RecordingSessionSnapshot startedSnapshot;
             lock (stateGate)
             {
                 activeClockStartedAt = timeProvider.GetTimestamp();
                 state = RecordingSessionCoordinatorState.Capturing;
-                return CreateSnapshotLocked();
+                startedSnapshot = CreateSnapshotLocked();
             }
+
+            StartDiskSpaceMonitor();
+            return startedSnapshot;
         }
         catch (Exception ex) when (!manifestWasDurable && !isInitialStart)
         {
@@ -820,6 +954,7 @@ public sealed class RecordingSessionCoordinator
 
     private void ClearRuntimeState()
     {
+        StopDiskSpaceMonitor();
         lock (stateGate)
         {
             state = RecordingSessionCoordinatorState.Idle;
@@ -827,7 +962,107 @@ public sealed class RecordingSessionCoordinator
             captureOptions = new AudioCaptureOptions();
             accumulatedActiveDuration = TimeSpan.Zero;
             activeClockStartedAt = null;
+            lowDiskWarningRaised = false;
         }
+    }
+
+    public void Dispose()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        recorder.SegmentLimitReached -= OnRecorderSegmentLimitReached;
+        StopDiskSpaceMonitor();
+        operationGate.Dispose();
+    }
+
+    private void StartDiskSpaceMonitor()
+    {
+        StopDiskSpaceMonitor();
+        if (disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            diskCheckTimer = timeProvider.CreateTimer(
+                static state => ((RecordingSessionCoordinator)state!).OnDiskSpaceTimerTick(),
+                this,
+                DefaultDiskCheckInterval,
+                DefaultDiskCheckInterval);
+        }
+        catch
+        {
+            // Custom test TimeProviders without timer support simply skip timer checks.
+        }
+    }
+
+    private void StopDiskSpaceMonitor()
+    {
+        var timer = Interlocked.Exchange(ref diskCheckTimer, null);
+        timer?.Dispose();
+    }
+
+    private void OnDiskSpaceTimerTick()
+    {
+        if (disposed || State != RecordingSessionCoordinatorState.Capturing)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref diskCheckInFlight, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await CheckDiskSpaceAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Disk-space checks must never throw unobserved exceptions.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref diskCheckInFlight, 0);
+            }
+        });
+    }
+
+    private void OnRecorderSegmentLimitReached()
+    {
+        if (disposed || State != RecordingSessionCoordinatorState.Capturing)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref rotationInFlight, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RotateSegmentAsync(RecordingPauseReason.Manual).ConfigureAwait(false);
+            }
+            catch
+            {
+                // RotateSegmentAsync preserves the session on disk if reopening fails.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref rotationInFlight, 0);
+            }
+        });
     }
 
     private bool RecoveryManifestExists(RecordingSessionManifest current)

@@ -53,7 +53,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
 {
     private const int WaveformCacheCapacity = 64;
 
-    private readonly MediaPlayer mediaPlayer = new();
+    private readonly IAudioPlaybackEngine playbackEngine;
     private readonly DispatcherTimer playbackTimer;
     private readonly Func<string, CancellationToken, IReadOnlyList<double>> waveformReader;
     private readonly Action<string, string, double, double> trimWriter;
@@ -68,6 +68,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     private bool updatingPlaybackPosition;
     private bool normalizingPlaybackSpeed;
     private bool normalizingTrimRange;
+    private bool isSavingTrim;
     private double? activeTrimPreviewEndSeconds;
     private bool disposed;
 
@@ -103,8 +104,10 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         Func<string, IReadOnlyList<double>>? waveformReader = null,
         Action<string, string, double, double>? trimWriter = null,
         Action<Action>? dispatch = null,
-        Func<string, CancellationToken, IReadOnlyList<double>>? cancellableWaveformReader = null)
+        Func<string, CancellationToken, IReadOnlyList<double>>? cancellableWaveformReader = null,
+        IAudioPlaybackEngine? playbackEngine = null)
     {
+        this.playbackEngine = playbackEngine ?? new MediaPlayerPlaybackEngine();
         this.waveformReader = cancellableWaveformReader
             ?? (waveformReader is null
                 ? static (path, cancellationToken) =>
@@ -120,14 +123,14 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         playbackSpeed = IsValidPlaybackSpeed(initialPlaybackSpeed)
             ? initialPlaybackSpeed
             : 1;
-        mediaPlayer.SpeedRatio = playbackSpeed;
-        mediaPlayer.MediaOpened += OnMediaOpened;
-        mediaPlayer.MediaEnded += OnMediaEnded;
-        mediaPlayer.MediaFailed += OnMediaFailed;
+        this.playbackEngine.SpeedRatio = playbackSpeed;
+        this.playbackEngine.MediaOpened += OnMediaOpened;
+        this.playbackEngine.MediaEnded += OnMediaEnded;
+        this.playbackEngine.MediaFailed += OnMediaFailed;
 
         playbackTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(250)
+            Interval = TimeSpan.FromMilliseconds(50)
         };
         playbackTimer.Tick += OnPlaybackTimerTick;
     }
@@ -154,6 +157,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         && File.Exists(SelectedRecording.AudioPath);
     public bool CanSeek => SelectedRecording is not null && SelectedRecordingDurationSeconds > 0;
     public bool CanSaveTrimmedCopy => ActionsEnabled
+        && !isSavingTrim
         && CanPlaySelected
         && !CurrentTrimRange.IsEmpty;
     public AudioTrimRange CurrentTrimRange => AudioTrimRange.Normalize(
@@ -239,7 +243,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
             return;
         }
 
-        mediaPlayer.Pause();
+        playbackEngine.Pause();
         playbackTimer.Stop();
         IsPlaying = false;
         if (announce)
@@ -257,8 +261,8 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
 
         playbackTimer.Stop();
         activeTrimPreviewEndSeconds = null;
-        mediaPlayer.Stop();
-        mediaPlayer.Close();
+        playbackEngine.Stop();
+        playbackEngine.Close();
         openedAudioPath = null;
         IsPlaying = false;
         if (resetPosition)
@@ -375,9 +379,9 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
             var audioPath = Path.GetFullPath(recording.AudioPath);
             if (!string.Equals(openedAudioPath, audioPath, StringComparison.OrdinalIgnoreCase))
             {
-                mediaPlayer.Close();
+                playbackEngine.Close();
                 openedAudioPath = audioPath;
-                mediaPlayer.Open(new Uri(audioPath, UriKind.Absolute));
+                playbackEngine.Open(audioPath);
             }
 
             if (activeTrimPreviewEndSeconds is null
@@ -387,9 +391,9 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
                 SetPlaybackPositionFromPlayer(0);
             }
 
-            mediaPlayer.Position = TimeSpan.FromSeconds(PlaybackPositionSeconds);
-            mediaPlayer.SpeedRatio = PlaybackSpeed;
-            mediaPlayer.Play();
+            playbackEngine.Position = TimeSpan.FromSeconds(PlaybackPositionSeconds);
+            playbackEngine.SpeedRatio = PlaybackSpeed;
+            playbackEngine.Play();
             IsPlaying = true;
             playbackTimer.Start();
             RaiseNotification(
@@ -412,9 +416,97 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanSaveTrim))]
-    private void SaveTrimmedCopy()
+    private async Task SaveTrimmedCopyAsync()
     {
-        _ = TrySaveTrimmedCopy(null, out _);
+        await SaveTrimmedCopyToPathAsync(null);
+    }
+
+    public async Task<string?> SaveTrimmedCopyToPathAsync(
+        string? outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        var recording = SelectedRecording;
+        if (!ActionsEnabled || isSavingTrim || recording is null || !File.Exists(recording.AudioPath))
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, L("NoPlayableRecordingIsSelected"));
+            return null;
+        }
+
+        var range = CurrentTrimRange;
+        if (range.IsEmpty)
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, L("TrimRangeEmpty"));
+            return null;
+        }
+
+        string destination;
+        try
+        {
+            destination = Path.GetFullPath(string.IsNullOrWhiteSpace(outputPath)
+                ? CreateDefaultTrimOutputPath()
+                : outputPath);
+            if (string.Equals(
+                    destination,
+                    Path.GetFullPath(recording.AudioPath),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(L("TrimCannotReplaceSource"));
+            }
+        }
+        catch (Exception ex)
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, ex.Message);
+            return null;
+        }
+
+        isSavingTrim = true;
+        RaiseAvailabilityChanged();
+        try
+        {
+            var sourcePath = recording.AudioPath;
+            await Task.Run(
+                    () => trimWriter(sourcePath, destination, range.StartSeconds, range.EndSeconds),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            dispatch(() =>
+            {
+                if (!disposed)
+                {
+                    RaiseNotification(
+                        PlaybackNotificationKind.Status,
+                        F("SavedFile", Path.GetFileName(destination)),
+                        destination);
+                }
+            });
+            return destination;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            dispatch(() =>
+            {
+                if (!disposed)
+                {
+                    RaiseNotification(PlaybackNotificationKind.Error, ex.Message);
+                }
+            });
+            return null;
+        }
+        finally
+        {
+            dispatch(() =>
+            {
+                isSavingTrim = false;
+                if (!disposed)
+                {
+                    RaiseAvailabilityChanged();
+                }
+            });
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanJumpToSegment))]
@@ -459,7 +551,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
             value = 1;
         }
 
-        mediaPlayer.SpeedRatio = value;
+        playbackEngine.SpeedRatio = value;
         RaisePlaybackSpeedPreferenceChanged(value);
     }
 
@@ -477,7 +569,7 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
 
         if (!updatingPlaybackPosition && openedAudioPath is not null)
         {
-            mediaPlayer.Position = TimeSpan.FromSeconds(safeValue);
+            playbackEngine.Position = TimeSpan.FromSeconds(safeValue);
         }
 
         OnPropertyChanged(nameof(PlaybackPositionText));
@@ -712,9 +804,14 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     private bool CanPreviewActiveTrim() => CanPreviewTrimRange;
     private bool CanJumpToSegment(TranscriptSegment? segment) => CanSeek && segment?.StartTime is not null;
 
+    public void SyncPlaybackPosition()
+    {
+        UpdatePlaybackPosition(playbackEngine.Position.TotalSeconds);
+    }
+
     private void OnPlaybackTimerTick(object? sender, EventArgs e)
     {
-        UpdatePlaybackPosition(mediaPlayer.Position.TotalSeconds);
+        SyncPlaybackPosition();
     }
 
     private void UpdatePlaybackPosition(double positionSeconds)
@@ -733,8 +830,8 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     private void CompleteTrimPreview(double trimEndSeconds)
     {
         activeTrimPreviewEndSeconds = null;
-        mediaPlayer.Pause();
-        mediaPlayer.Position = TimeSpan.FromSeconds(trimEndSeconds);
+        playbackEngine.Pause();
+        playbackEngine.Position = TimeSpan.FromSeconds(trimEndSeconds);
         playbackTimer.Stop();
         IsPlaying = false;
         SetPlaybackPositionFromPlayer(trimEndSeconds);
@@ -743,8 +840,8 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
 
     private void OnMediaOpened(object? sender, EventArgs e)
     {
-        mediaPlayer.SpeedRatio = PlaybackSpeed;
-        mediaPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(
+        playbackEngine.SpeedRatio = PlaybackSpeed;
+        playbackEngine.Position = TimeSpan.FromSeconds(Math.Clamp(
             PlaybackPositionSeconds,
             0,
             SelectedRecordingDurationSeconds));
@@ -764,9 +861,11 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
             L(wasPreviewingTrim ? "TrimPreviewFinished" : "PlaybackFinished"));
     }
 
-    private void OnMediaFailed(object? sender, ExceptionEventArgs e)
+    private void OnMediaFailed(object? sender, string errorMessage)
     {
-        var message = e.ErrorException?.Message ?? L("AudioFileCouldNotBePlayed");
+        var message = string.IsNullOrWhiteSpace(errorMessage)
+            ? L("AudioFileCouldNotBePlayed")
+            : errorMessage;
         StopPlayback(resetPosition: false);
         RaiseNotification(PlaybackNotificationKind.Error, F("PlaybackFailed", message));
     }
@@ -906,9 +1005,10 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         activeWaveformCancellation?.Cancel();
         activeWaveformCancellation?.Dispose();
         playbackTimer.Tick -= OnPlaybackTimerTick;
-        mediaPlayer.MediaOpened -= OnMediaOpened;
-        mediaPlayer.MediaEnded -= OnMediaEnded;
-        mediaPlayer.MediaFailed -= OnMediaFailed;
+        playbackEngine.MediaOpened -= OnMediaOpened;
+        playbackEngine.MediaEnded -= OnMediaEnded;
+        playbackEngine.MediaFailed -= OnMediaFailed;
+        playbackEngine.Dispose();
     }
 
     private readonly record struct WaveformFileStamp(

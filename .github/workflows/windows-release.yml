@@ -53,14 +53,21 @@ jobs:
           path: "**/TestResults/*.trx"
           if-no-files-found: warn
 
-      - name: Publish portable app
+      - name: Publish portable app (win-x64 & win-arm64)
         if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           WSR_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WSR_SIGNING_CERTIFICATE_BASE64 }}
           WSR_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WSR_SIGNING_CERTIFICATE_PASSWORD }}
           WSR_SIGNING_TIMESTAMP_URL: ${{ vars.WSR_SIGNING_TIMESTAMP_URL }}
-        run: ./scripts/package-windows.ps1 -Configuration Release -Runtime win-x64
+          WSR_REQUIRE_SIGNING: ${{ vars.WSR_REQUIRE_SIGNING }}
+        run: |
+          $signArgs = @()
+          if ($env:WSR_REQUIRE_SIGNING -eq 'true' -and $env:GITHUB_REF -like 'refs/tags/v*') {
+            $signArgs += '-RequireSigning'
+          }
+          ./scripts/package-windows.ps1 -Configuration Release -Runtime win-x64 @signArgs
+          ./scripts/package-windows.ps1 -Configuration Release -Runtime win-arm64 @signArgs
 
       - name: Smoke-test packaged app
         if: github.event_name != 'pull_request'
@@ -75,6 +82,8 @@ jobs:
           path: |
             artifacts/release/wsr-windows-sound-recorder-win-x64.zip
             artifacts/release/wsr-windows-sound-recorder-win-x64.zip.sha256
+            artifacts/release/wsr-windows-sound-recorder-win-arm64.zip
+            artifacts/release/wsr-windows-sound-recorder-win-arm64.zip.sha256
           if-no-files-found: error
 
       - name: Attest portable release provenance
@@ -141,7 +150,13 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $installerUrl = "https://github.com/${{ github.repository }}/releases/download/$env:GITHUB_REF_NAME/wsr-windows-sound-recorder-win-x64.zip"
-          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $wingetCreateVersion = "v1.9.3.0"
+          $wingetCreateUrl = "https://github.com/microsoft/winget-create/releases/download/$wingetCreateVersion/wingetcreate.exe"
+          Invoke-WebRequest $wingetCreateUrl -OutFile wingetcreate.exe
+          $signature = Get-AuthenticodeSignature -LiteralPath .\wingetcreate.exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*Microsoft Corporation*') {
+            throw "Refusing to run wingetcreate.exe: Authenticode signature validation failed ($($signature.Status))."
+          }
           ./wingetcreate.exe update mnuradli1.WSR -u $installerUrl -v $version -t $env:WINGET_CREATE_GITHUB_TOKEN --submit
 
       - name: Explain skipped WinGet submission

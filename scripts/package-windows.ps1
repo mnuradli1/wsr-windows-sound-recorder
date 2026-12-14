@@ -1,7 +1,8 @@
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
-    [string]$Version = ""
+    [string]$Version = "",
+    [switch]$RequireSigning
 )
 
 $ErrorActionPreference = "Stop"
@@ -60,6 +61,30 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE."
 }
 
+$workerProject = Join-Path $repoRoot "src\WSR.Worker\WSR.Worker.csproj"
+if (Test-Path -LiteralPath $workerProject -PathType Leaf) {
+    $workerPublishArguments = @(
+        "publish",
+        $workerProject,
+        "--configuration", $Configuration,
+        "--runtime", $Runtime,
+        "--self-contained", "true",
+        "--output", $publishDir
+    )
+    if (-not [string]::IsNullOrWhiteSpace($Version)) {
+        $workerPublishArguments += "-p:Version=$Version"
+    }
+
+    & $dotnet @workerPublishArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "WSR.Worker publish failed with exit code $LASTEXITCODE."
+    }
+}
+
+# Mark portable ZIP distributions explicitly so in-app Velopack auto-updates
+# never collide with portable or WinGet-managed installations.
+"portable" | Set-Content -LiteralPath (Join-Path $publishDir ".wsr-portable") -Encoding Ascii
+
 $requiredFiles = @("WSR.Windows.exe", "WSR.Windows.dll", "hostfxr.dll", "coreclr.dll")
 foreach ($fileName in $requiredFiles) {
     $requiredPath = Join-Path $publishDir $fileName
@@ -104,12 +129,12 @@ if (-not [string]::IsNullOrWhiteSpace($signingCertificateBase64)) {
         } else {
             $env:WSR_SIGNING_TIMESTAMP_URL
         }
-        $ownedBinaries = @(
-            (Join-Path $publishDir "WSR.Windows.exe"),
-            (Join-Path $publishDir "WSR.Windows.dll"),
-            (Join-Path $publishDir "WSR.Core.dll"),
-            (Join-Path $publishDir "WSR.Services.dll")
-        )
+        $ownedBinaries = @(Get-ChildItem -LiteralPath $publishDir -File |
+            Where-Object { $_.Name -match '^WSR\..*\.(exe|dll)$' } |
+            Select-Object -ExpandProperty FullName)
+        if ($ownedBinaries.Count -eq 0) {
+            throw "No WSR owned binaries were found to sign in '$publishDir'."
+        }
         foreach ($binaryPath in $ownedBinaries) {
             & $signToolPath sign /fd SHA256 /td SHA256 /tr $timestampUrl /f $certificatePath /p $env:WSR_SIGNING_CERTIFICATE_PASSWORD $binaryPath
             if ($LASTEXITCODE -ne 0) {
@@ -125,6 +150,8 @@ if (-not [string]::IsNullOrWhiteSpace($signingCertificateBase64)) {
             Remove-Item -LiteralPath $certificatePath -Force
         }
     }
+} elseif ($RequireSigning) {
+    throw "Release signing was required (-RequireSigning), but WSR_SIGNING_CERTIFICATE_BASE64 is not set."
 } else {
     Write-Warning "No signing certificate was supplied; the portable application will be unsigned."
 }

@@ -6,6 +6,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="3.7.416.4" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.15" />
     <PackageReference Include="NAudio" Version="2.3.0" />
   </ItemGroup>
 

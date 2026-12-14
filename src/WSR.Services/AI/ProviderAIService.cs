@@ -1,9 +1,11 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WSR.Core.Models;
 using WSR.Core.Storage;
+using WSR.Services.Audio;
 
 namespace WSR.Services.AI;
 
@@ -14,14 +16,40 @@ public sealed class ProviderAIService : IAIService
     private const int SummaryChunkLength = 60000;
     private const int MaximumProviderResponseBytes = 64 * 1024 * 1024;
     private const string NeutralUploadBaseName = "wsr-audio";
-    private readonly HttpClient httpClient;
+    private const int MaxTransientAttempts = 3;
+    public const long OpenAiMaxUploadBytes = 24L * 1024 * 1024;
+    public const double OpenAiMaxChunkDurationSeconds = 1200.0; // 20 minutes (safely below ~1400s limit)
 
-    public ProviderAIService(HttpClient? httpClient = null)
+    private readonly HttpClient httpClient;
+    private readonly ISecretProvider secretProvider;
+    private readonly Func<TimeSpan, CancellationToken, Task> delayAsync;
+    private readonly LocalWhisperWorkerClient? localWhisperClient;
+    private readonly WhisperModelManager? whisperModelManager;
+    private readonly Func<string>? selectedWhisperModelProvider;
+    private readonly long openAiMaxUploadBytes;
+    private readonly double openAiMaxChunkDurationSeconds;
+
+    public ProviderAIService(
+        HttpClient? httpClient = null,
+        ISecretProvider? secretProvider = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        long openAiMaxUploadBytes = OpenAiMaxUploadBytes,
+        double openAiMaxChunkDurationSeconds = OpenAiMaxChunkDurationSeconds,
+        LocalWhisperWorkerClient? localWhisperClient = null,
+        WhisperModelManager? whisperModelManager = null,
+        Func<string>? selectedWhisperModelProvider = null)
     {
         this.httpClient = httpClient ?? new HttpClient
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
+        this.secretProvider = secretProvider ?? new InMemorySecretProvider();
+        this.delayAsync = delayAsync ?? Task.Delay;
+        this.localWhisperClient = localWhisperClient;
+        this.whisperModelManager = whisperModelManager;
+        this.selectedWhisperModelProvider = selectedWhisperModelProvider;
+        this.openAiMaxUploadBytes = Math.Max(1024, openAiMaxUploadBytes);
+        this.openAiMaxChunkDurationSeconds = Math.Max(1, openAiMaxChunkDurationSeconds);
     }
 
     public Task<TranscribeResponse> TranscribeAsync(string audioPath, AIProvider provider, CancellationToken cancellationToken = default)
@@ -30,8 +58,18 @@ public sealed class ProviderAIService : IAIService
         {
             AIProvider.ElevenLabs => TranscribeWithElevenLabsAsync(audioPath, cancellationToken),
             AIProvider.OpenAI => TranscribeWithOpenAIAsync(audioPath, cancellationToken),
+            AIProvider.LocalWhisper => TranscribeWithLocalWhisperAsync(audioPath, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
         };
+    }
+
+    private Task<TranscribeResponse> TranscribeWithLocalWhisperAsync(string audioPath, CancellationToken cancellationToken)
+    {
+        var client = localWhisperClient ?? new LocalWhisperWorkerClient();
+        var modelManager = whisperModelManager ?? new WhisperModelManager();
+        var modelId = selectedWhisperModelProvider?.Invoke() ?? "base";
+        var modelPath = modelManager.GetModelPath(modelId);
+        return client.TranscribeAsync(audioPath, modelPath, dualChannel: false, cancellationToken: cancellationToken);
     }
 
     public async Task<SummarizeResponse> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)
@@ -96,21 +134,27 @@ public sealed class ProviderAIService : IAIService
 
     private async Task<string> SendOpenAITextRequestAsync(string input, CancellationToken cancellationToken)
     {
-        var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        var apiKey = secretProvider.GetApiKey(AIProvider.OpenAI);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("OPENAI_API_KEY is missing.");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = JsonContent(new
-        {
-            model = Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini",
-            input
-        });
-
-        var response = await SendAsync(request, TextRequestTimeout, cancellationToken);
+        var model = Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
+        var response = await SendWithRetryAsync(
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                request.Content = JsonContent(new
+                {
+                    model,
+                    input
+                });
+                return request;
+            },
+            TextRequestTimeout,
+            cancellationToken);
         var body = response.Body;
         EnsureSuccess(response, body);
         var output = ExtractResponsesOutputText(body);
@@ -124,23 +168,28 @@ public sealed class ProviderAIService : IAIService
 
     private async Task<TranscribeResponse> TranscribeWithElevenLabsAsync(string audioPath, CancellationToken cancellationToken)
     {
-        var apiKey = Environment.GetEnvironmentVariable("ELEVENLABS_API_KEY");
+        var apiKey = secretProvider.GetApiKey(AIProvider.ElevenLabs);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("ELEVENLABS_API_KEY is missing.");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.elevenlabs.io/v1/speech-to-text");
-        request.Headers.Add("xi-api-key", apiKey);
-        using var multipart = new MultipartFormDataContent
-        {
-            { new StringContent("scribe_v2"), "model_id" },
-            { new StringContent("true"), "diarize" }
-        };
-        multipart.Add(FileContent(audioPath), "file", NeutralUploadFileName(audioPath));
-        request.Content = multipart;
-
-        var response = await SendAsync(request, TranscriptionTimeout, cancellationToken);
+        var response = await SendWithRetryAsync(
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "https://api.elevenlabs.io/v1/speech-to-text");
+                request.Headers.Add("xi-api-key", apiKey);
+                var multipart = new MultipartFormDataContent
+                {
+                    { new StringContent("scribe_v2"), "model_id" },
+                    { new StringContent("true"), "diarize" }
+                };
+                multipart.Add(FileContent(audioPath), "file", NeutralUploadFileName(audioPath));
+                request.Content = multipart;
+                return request;
+            },
+            TranscriptionTimeout,
+            cancellationToken);
         var body = response.Body;
         EnsureSuccess(response, body);
 
@@ -163,22 +212,126 @@ public sealed class ProviderAIService : IAIService
 
     private async Task<TranscribeResponse> TranscribeWithOpenAIAsync(string audioPath, CancellationToken cancellationToken)
     {
-        var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        var apiKey = secretProvider.GetApiKey(AIProvider.OpenAI);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("OPENAI_API_KEY is missing.");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/audio/transcriptions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        using var multipart = new MultipartFormDataContent
-        {
-            { new StringContent("gpt-4o-transcribe"), "model" }
-        };
-        multipart.Add(FileContent(audioPath), "file", NeutralUploadFileName(audioPath));
-        request.Content = multipart;
+        var fileLength = new FileInfo(audioPath).Length;
+        var durationSeconds = TryReadAudioDurationSeconds(audioPath);
+        var needsChunking =
+            durationSeconds is > 0 &&
+            (fileLength > openAiMaxUploadBytes || durationSeconds.Value > openAiMaxChunkDurationSeconds);
 
-        var response = await SendAsync(request, TranscriptionTimeout, cancellationToken);
+        if (!needsChunking)
+        {
+            if (fileLength > openAiMaxUploadBytes)
+            {
+                throw new InvalidOperationException(
+                    $"Audio file ({fileLength / (1024 * 1024)} MB) exceeds OpenAI's 25 MB upload limit and could not be split into chunks.");
+            }
+
+            var singleText = await TranscribeSingleOpenAiFileAsync(audioPath, apiKey, cancellationToken);
+            return new TranscribeResponse
+            {
+                Text = singleText,
+                Provider = AIProvider.OpenAI
+            };
+        }
+
+        var totalSeconds = durationSeconds!.Value;
+        var bytesPerSecond = fileLength / Math.Max(1.0, totalSeconds);
+        var sizeConstrainedChunkSeconds = bytesPerSecond > 0
+            ? Math.Max(30.0, (openAiMaxUploadBytes * 0.85) / bytesPerSecond)
+            : openAiMaxChunkDurationSeconds;
+        var chunkDurationSeconds = Math.Min(openAiMaxChunkDurationSeconds, sizeConstrainedChunkSeconds);
+
+        var tempDir = TranscriptionAudioPreparer.DefaultTemporaryDirectory();
+        Directory.CreateDirectory(tempDir);
+        var parts = new List<string>();
+        var cursor = 0.0;
+        var chunkIndex = 0;
+
+        while (cursor < totalSeconds - 0.05)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var end = Math.Min(totalSeconds, cursor + chunkDurationSeconds);
+            var chunkWavPath = Path.Combine(tempDir, $"wsr-chunk-{Guid.NewGuid():N}-{chunkIndex:D3}.wav");
+            PreparedAudioUpload? compressedChunk = null;
+            try
+            {
+                var startCapture = cursor;
+                var endCapture = end;
+                await Task.Run(
+                        () => WaveAudioTools.TrimToWave(audioPath, chunkWavPath, startCapture, endCapture),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                var uploadPath = chunkWavPath;
+                try
+                {
+                    compressedChunk = await AudioUploadCompressor.PrepareAsync(
+                            chunkWavPath,
+                            tempDir,
+                            cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                    uploadPath = compressedChunk.FilePath;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or PlatformNotSupportedException)
+                {
+                    // Fall back to the trimmed WAV chunk if AAC encoding is unavailable.
+                }
+
+                var chunkText = await TranscribeSingleOpenAiFileAsync(uploadPath, apiKey, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(chunkText))
+                {
+                    parts.Add(chunkText.Trim());
+                }
+            }
+            finally
+            {
+                compressedChunk?.Dispose();
+                TryDelete(chunkWavPath);
+            }
+
+            cursor = end;
+            chunkIndex++;
+        }
+
+        var combinedText = string.Join("\n\n", parts);
+        if (string.IsNullOrWhiteSpace(combinedText))
+        {
+            throw new InvalidOperationException("OpenAI returned an empty transcription.");
+        }
+
+        return new TranscribeResponse
+        {
+            Text = combinedText,
+            Provider = AIProvider.OpenAI
+        };
+    }
+
+    private async Task<string> TranscribeSingleOpenAiFileAsync(
+        string audioPath,
+        string apiKey,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendWithRetryAsync(
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/audio/transcriptions");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                var multipart = new MultipartFormDataContent
+                {
+                    { new StringContent("gpt-4o-transcribe"), "model" }
+                };
+                multipart.Add(FileContent(audioPath), "file", NeutralUploadFileName(audioPath));
+                request.Content = multipart;
+                return request;
+            },
+            TranscriptionTimeout,
+            cancellationToken);
         var body = response.Body;
         EnsureSuccess(response, body);
 
@@ -191,11 +344,34 @@ public sealed class ProviderAIService : IAIService
             throw new InvalidOperationException("OpenAI returned an empty transcription.");
         }
 
-        return new TranscribeResponse
+        return text;
+    }
+
+    private static double? TryReadAudioDurationSeconds(string audioPath)
+    {
+        try
         {
-            Text = text,
-            Provider = AIProvider.OpenAI
-        };
+            var seconds = WaveAudioTools.ReadDurationSeconds(audioPath);
+            return double.IsFinite(seconds) && seconds > 0 ? seconds : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+        }
     }
 
     private static StreamContent FileContent(string audioPath)
@@ -261,6 +437,56 @@ public sealed class ProviderAIService : IAIService
         return string.Join("\n", parts);
     }
 
+    private async Task<ProviderHttpResponse> SendWithRetryAsync(
+        Func<HttpRequestMessage> requestFactory,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var request = requestFactory();
+                var response = await SendAsync(request, timeout, cancellationToken);
+                if (attempt < MaxTransientAttempts && IsTransientStatusCode(response.StatusCode))
+                {
+                    var backoff = ComputeRetryDelay(attempt, response.RetryAfter);
+                    await delayAsync(backoff, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                return response;
+            }
+            catch (HttpRequestException) when (attempt < MaxTransientAttempts && !cancellationToken.IsCancellationRequested)
+            {
+                var backoff = ComputeRetryDelay(attempt, retryAfter: null);
+                await delayAsync(backoff, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool IsTransientStatusCode(HttpStatusCode statusCode) => statusCode is
+        HttpStatusCode.RequestTimeout or
+        HttpStatusCode.TooManyRequests or
+        HttpStatusCode.InternalServerError or
+        HttpStatusCode.BadGateway or
+        HttpStatusCode.ServiceUnavailable or
+        HttpStatusCode.GatewayTimeout;
+
+    private static TimeSpan ComputeRetryDelay(int attempt, TimeSpan? retryAfter)
+    {
+        if (retryAfter is { } explicitDelay && explicitDelay > TimeSpan.Zero)
+        {
+            return explicitDelay > TimeSpan.FromSeconds(30)
+                ? TimeSpan.FromSeconds(30)
+                : explicitDelay;
+        }
+
+        var seconds = Math.Min(30, Math.Pow(2, attempt));
+        return TimeSpan.FromSeconds(seconds);
+    }
+
     private async Task<ProviderHttpResponse> SendAsync(
         HttpRequestMessage request,
         TimeSpan timeout,
@@ -275,7 +501,8 @@ public sealed class ProviderAIService : IAIService
                 HttpCompletionOption.ResponseHeadersRead,
                 timeoutSource.Token);
             var body = await ReadResponseBodyAsync(response.Content, timeoutSource.Token);
-            return new ProviderHttpResponse(response.StatusCode, response.IsSuccessStatusCode, body);
+            var retryAfter = response.Headers.RetryAfter?.Delta;
+            return new ProviderHttpResponse(response.StatusCode, response.IsSuccessStatusCode, body, retryAfter);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -387,9 +614,10 @@ public sealed class ProviderAIService : IAIService
     }
 
     private sealed record ProviderHttpResponse(
-        System.Net.HttpStatusCode StatusCode,
+        HttpStatusCode StatusCode,
         bool IsSuccessStatusCode,
-        string Body);
+        string Body,
+        TimeSpan? RetryAfter = null);
 
     private sealed class ElevenLabsTranscriptionResponse
     {

@@ -133,6 +133,90 @@ public sealed class WaveAudioToolsTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(path));
     }
 
+    [Fact]
+    public void Pcm16CaptureConverter_ConvertsFloat32Surround71ToStereoPcm16PreservingCenterSpeech()
+    {
+        var sourceFormat = WaveFormat.CreateIeeeFloatWaveFormat(48_000, 8);
+        var converter = new Pcm16CaptureConverter(sourceFormat);
+        Assert.Equal(16, converter.OutputFormat.BitsPerSample);
+        Assert.Equal(2, converter.OutputFormat.Channels);
+        Assert.Equal(48_000, converter.OutputFormat.SampleRate);
+
+        // Put speech signal exclusively on the Center channel (index 2) of a 7.1 frame.
+        var samples = new float[8 * 10];
+        for (var frame = 0; frame < 10; frame++)
+        {
+            samples[frame * 8 + 2] = 0.8f;
+        }
+
+        var rawBytes = new byte[samples.Length * sizeof(float)];
+        Buffer.BlockCopy(samples, 0, rawBytes, 0, rawBytes.Length);
+
+        var (pcm16, frameCount, peak) = converter.Convert(rawBytes, rawBytes.Length);
+
+        Assert.Equal(10, frameCount);
+        Assert.Equal(10 * 2 * sizeof(short), pcm16.Length);
+        Assert.True(peak > 0.1f, $"Expected Center channel speech to survive downmix, got peak={peak}");
+        var leftSample = BitConverter.ToInt16(pcm16, 0);
+        var rightSample = BitConverter.ToInt16(pcm16, 2);
+        Assert.Equal(leftSample, rightSample);
+        Assert.True(leftSample > 3000);
+    }
+
+    [Fact]
+    public void LoopbackSilenceAligner_FillsMultiMinuteSilentGapsAndIgnoresSmallJitter()
+    {
+        const long freq = 10_000_000L; // 10 MHz (1 tick = 100 ns)
+        var aligner = new LoopbackSilenceAligner(sampleRate: 48_000, startTimestamp: 0, timestampFrequency: freq, gapThresholdMilliseconds: 25);
+
+        // First packet arrives at t = 5 minutes (300 s) with 480 frames (10 ms).
+        var silenceBeforeFirst = aligner.ComputeSilencePrefixFrames(nowTimestamp: 300L * freq, incomingFrames: 480);
+        Assert.Equal(300L * 48_000 - 480, silenceBeforeFirst);
+        Assert.Equal(300L * 48_000, aligner.FramesWritten);
+
+        // Next packet arrives 15 ms later (within 25 ms jitter threshold) -> zero silence inserted.
+        var silenceForJitter = aligner.ComputeSilencePrefixFrames(
+            nowTimestamp: 300L * freq + freq * 15 / 1000,
+            incomingFrames: 480);
+        Assert.Equal(0, silenceForJitter);
+
+        // Stop arrives 2 seconds later while quiet -> trailing silence pads up to 302 s.
+        var trailing = aligner.ComputeTrailingSilenceFrames(stopTimestamp: 302L * freq);
+        Assert.Equal(302L * 48_000 - (300L * 48_000 + 480), trailing);
+        Assert.Equal(302L * 48_000, aligner.FramesWritten);
+    }
+
+    [Fact]
+    public void ConcatenateToWave_OutputsCompactPcm16AndHandlesMultiChannelSegments()
+    {
+        Directory.CreateDirectory(_root);
+        var firstPath = Path.Combine(_root, "seg1.wav");
+        var secondPath = Path.Combine(_root, "seg2-51.wav");
+        var outputPath = Path.Combine(_root, "combined.wav");
+        CreateToneWave(firstPath, amplitude: 0.4, seconds: 0.1);
+
+        // Create a 6-channel (5.1) float WAV with energy on Center channel (index 2).
+        var format51 = WaveFormat.CreateIeeeFloatWaveFormat(16_000, 6);
+        using (var writer = new WaveFileWriter(secondPath, format51))
+        {
+            var frameCount = 1600;
+            var samples = new float[frameCount * 6];
+            for (var frame = 0; frame < frameCount; frame++)
+            {
+                samples[frame * 6 + 2] = 0.6f * (float)Math.Sin(2 * Math.PI * 440 * frame / 16_000.0);
+            }
+
+            writer.WriteSamples(samples, 0, samples.Length);
+        }
+
+        WaveAudioTools.ConcatenateToWave([firstPath, secondPath], outputPath);
+
+        using var reader = new WaveFileReader(outputPath);
+        Assert.Equal(16, reader.WaveFormat.BitsPerSample);
+        Assert.Equal(WaveFormatEncoding.Pcm, reader.WaveFormat.Encoding);
+        Assert.InRange(reader.TotalTime.TotalSeconds, 0.19, 0.21);
+    }
+
     private static void CreateToneWave(string path, double amplitude, double seconds)
     {
         var format = new WaveFormat(16_000, 16, 1);

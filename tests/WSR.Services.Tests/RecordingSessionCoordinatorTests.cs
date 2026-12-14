@@ -256,6 +256,67 @@ public sealed class RecordingSessionCoordinatorTests : IDisposable
         Assert.Single(manifest.CompletedSegments);
     }
 
+    [Fact]
+    public async Task SegmentLimitReached_AutomaticallyRotatesToFreshSegmentWithoutStoppingSession()
+    {
+        var context = CreateContext();
+        var rotated = new TaskCompletionSource<RecordingSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Coordinator.SegmentRotated += snapshot => rotated.TrySetResult(snapshot);
+
+        await context.Coordinator.StartAsync(AudioSource.Microphone, "Long meeting");
+        clock.Advance(TimeSpan.FromMinutes(30));
+
+        context.Recorder.TriggerSegmentLimitReached();
+        var rotatedSnapshot = await rotated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(RecordingSessionCoordinatorState.Capturing, rotatedSnapshot.State);
+        Assert.Equal(1, rotatedSnapshot.CompletedSegmentCount);
+        Assert.True(rotatedSnapshot.HasActiveSegment);
+        Assert.Equal(2, context.Recorder.StartCount);
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        var result = await context.Coordinator.StopAsync();
+        Assert.Equal(2, result.SegmentCount);
+        Assert.Equal(TimeSpan.FromMinutes(40), result.ActiveDuration);
+    }
+
+    [Fact]
+    public async Task CheckDiskSpaceAsync_WarnsUnder1GBAndAutoPausesUnder256MB()
+    {
+        Directory.CreateDirectory(root);
+        var availableBytes = 2L * 1024 * 1024 * 1024;
+        var recorder = new TinyWaveRecorder();
+        var store = new RecordingSessionManifestStore(root);
+        using var coordinator = new RecordingSessionCoordinator(
+            recorder,
+            new RecordingLibrary(root),
+            store,
+            clock,
+            sessionIdFactory: () => SessionId,
+            finalRecordingIdFactory: () => FinalRecordingId,
+            availableFreeSpaceProvider: _ => availableBytes);
+
+        long? warnedBytes = null;
+        string? autoPausedMessage = null;
+        coordinator.LowDiskSpaceWarning += bytes => warnedBytes = bytes;
+        coordinator.AutoPaused += (_, message) => autoPausedMessage = message;
+
+        await coordinator.StartAsync(AudioSource.Microphone, "Disk guard test");
+        clock.Advance(TimeSpan.FromSeconds(5));
+
+        availableBytes = RecordingSessionCoordinator.LowDiskSpaceWarningBytes - 1;
+        await coordinator.CheckDiskSpaceAsync();
+        Assert.Equal(availableBytes, warnedBytes);
+        Assert.Equal(RecordingSessionCoordinatorState.Capturing, coordinator.State);
+
+        availableBytes = RecordingSessionCoordinator.MinimumRecordingFreeSpaceBytes - 1;
+        await coordinator.CheckDiskSpaceAsync();
+        Assert.NotNull(autoPausedMessage);
+        Assert.Equal(RecordingSessionCoordinatorState.Paused, coordinator.State);
+        Assert.Equal(RecordingPauseReason.LowDiskSpace, coordinator.Snapshot.PauseReason);
+        Assert.False(recorder.IsRecording);
+    }
+
     public void Dispose()
     {
         try
@@ -337,6 +398,9 @@ public sealed class RecordingSessionCoordinatorTests : IDisposable
             add { }
             remove { }
         }
+        public event Action? SegmentLimitReached;
+
+        public void TriggerSegmentLimitReached() => SegmentLimitReached?.Invoke();
 
         public Task StartAsync(
             AudioSource source,

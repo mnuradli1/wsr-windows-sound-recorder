@@ -15,6 +15,7 @@ public sealed class RecordingLibraryWorkspace
     private const int MaximumSingleCachedTranscriptCharacters = 1_000_000;
 
     private readonly RecordingLibrary library;
+    private readonly RecordingSearchIndex searchIndex;
     private readonly object stateGate = new();
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly Dictionary<Guid, TranscriptSearchEntry> transcriptSearchCache = [];
@@ -27,14 +28,20 @@ public sealed class RecordingLibraryWorkspace
     {
     }
 
-    public RecordingLibraryWorkspace(RecordingLibrary library, bool loadImmediately = true)
+    public RecordingLibraryWorkspace(
+        RecordingLibrary library,
+        bool loadImmediately = true,
+        RecordingSearchIndex? searchIndex = null)
     {
         this.library = library ?? throw new ArgumentNullException(nameof(library));
+        this.searchIndex = searchIndex ?? new RecordingSearchIndex(library.FolderPath);
         if (loadImmediately)
         {
             ReplaceSnapshot(library.LoadRecordings());
         }
     }
+
+    public RecordingSearchIndex SearchIndex => searchIndex;
 
     public string FolderPath => library.FolderPath;
 
@@ -103,23 +110,27 @@ public sealed class RecordingLibraryWorkspace
         bool refresh = false)
     {
         var snapshot = refresh ? Refresh() : Recordings;
-        IEnumerable<RecordingItem> query = snapshot;
         var search = searchText?.Trim();
-        if (!string.IsNullOrEmpty(search))
+        if (string.IsNullOrEmpty(search))
         {
-            query = query.Where(recording =>
+            return Sort(snapshot, sort).ToList();
+        }
+
+        var matchedIds = TrySearchIndex(snapshot, search);
+        IEnumerable<RecordingItem> query = matchedIds is not null
+            ? snapshot.Where(recording => matchedIds.Contains(recording.Id))
+            : snapshot.Where(recording =>
                 recording.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 recording.Source.ToDisplayName().Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 TranscriptContains(recording, search));
-        }
 
         return Sort(query, sort).ToList();
     }
 
     /// <summary>
-    /// Runs transcript-backed filtering away from the caller thread. This is
-    /// intended for interactive search, where the first cache fill may read a
-    /// large number of transcript files.
+    /// Runs transcript-backed filtering away from the caller thread. Uses the
+    /// rebuildable SQLite FTS5 index in %LocalAppData%\WSR\Index so searches
+    /// stay fast past 128 recordings and include summaries + speaker names.
     /// </summary>
     public Task<IReadOnlyList<RecordingItem>> QueryAsync(
         string? searchText = null,
@@ -138,6 +149,13 @@ public sealed class RecordingLibraryWorkspace
                     return Sort(snapshot, sort).ToList();
                 }
 
+                var matchedIds = TrySearchIndex(snapshot, search);
+                if (matchedIds is not null)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Sort(snapshot.Where(r => matchedIds.Contains(r.Id)), sort).ToList();
+                }
+
                 var matches = new List<RecordingItem>();
                 foreach (var recording in snapshot)
                 {
@@ -153,6 +171,21 @@ public sealed class RecordingLibraryWorkspace
                 return Sort(matches, sort).ToList();
             },
             cancellationToken);
+    }
+
+    private HashSet<Guid>? TrySearchIndex(IReadOnlyList<RecordingItem> snapshot, string search)
+    {
+        try
+        {
+            searchIndex.Sync(snapshot);
+            var hits = searchIndex.Search(search, Math.Max(200, snapshot.Count));
+            return hits.Select(hit => hit.RecordingId).ToHashSet();
+        }
+        catch
+        {
+            // Fall back cleanly to direct file scanning if SQLite is unavailable.
+            return null;
+        }
     }
 
     /// <summary>
@@ -279,6 +312,8 @@ public sealed class RecordingLibraryWorkspace
         {
             RemoveTranscriptCacheLocked(recordingId);
         }
+
+        searchIndex.Invalidate(recordingId);
     }
 
     public void InvalidateTranscriptCache()
@@ -288,6 +323,8 @@ public sealed class RecordingLibraryWorkspace
             transcriptSearchCache.Clear();
             cachedTranscriptCharacters = 0;
         }
+
+        searchIndex.Clear();
     }
 
     private IReadOnlyList<RecordingItem> ReloadSnapshot()

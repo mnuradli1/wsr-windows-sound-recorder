@@ -316,6 +316,19 @@ public sealed class RecordingLibrary
         StorageFile.WriteAllText(recording.SummaryPath, summary);
     }
 
+    public RecordingItem UpdateMetadata(RecordingItem recording)
+    {
+        ArgumentNullException.ThrowIfNull(recording);
+        EnsureFolderExists();
+        EnsureOwnedAndValid(recording);
+        EnsureImmutableStorage(recording);
+        recording.Metadata.UpdatedAt = DateTimeOffset.UtcNow;
+        var updated = new RecordingItem(recording.Metadata, FolderPath);
+        EnsureOwnedAndValid(updated);
+        WriteMetadata(recording.Metadata, updated.MetadataPath);
+        return updated;
+    }
+
     private RecordingItem? ReadRecordingOrNull(string metadataPath)
     {
         var primaryKind = InspectMetadataKind(metadataPath);

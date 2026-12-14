@@ -1,12 +1,7 @@
 using System.IO;
-using System.Reflection;
 using WSR.Core.Models;
 using WSR.Windows.Services;
 using WSR.Windows.ViewModels;
-
-// MediaPlayer is thread-affine. These waveform waits intentionally stay on the
-// creating test thread so disposal runs on that same thread.
-#pragma warning disable xUnit1031
 
 namespace WSR.Windows.Tests;
 
@@ -18,7 +13,7 @@ public sealed class PlaybackViewModelTests : IDisposable
         $"wsr-playback-view-model-tests-{Guid.NewGuid():N}");
 
     [Fact]
-    public void LoadRecording_UsesInjectedWaveformReaderAndCachesSameSelection()
+    public async Task LoadRecording_UsesInjectedWaveformReaderAndCachesSameSelection()
     {
         var recording = CreateRecording("Selection", durationSeconds: 42.5);
         var requestedPaths = new List<string>();
@@ -27,10 +22,11 @@ public sealed class PlaybackViewModelTests : IDisposable
             {
                 requestedPaths.Add(path);
                 return [0.1, 0.4, 0.9];
-            });
+            },
+            playbackEngine: new FakeAudioPlaybackEngine());
 
         viewModel.LoadRecording(recording);
-        viewModel.WhenWaveformLoadedAsync().GetAwaiter().GetResult();
+        await viewModel.WhenWaveformLoadedAsync();
 
         Assert.Same(recording, viewModel.SelectedRecording);
         Assert.Equal(recording.AudioPath, Assert.Single(requestedPaths));
@@ -43,7 +39,7 @@ public sealed class PlaybackViewModelTests : IDisposable
 
         recording.Metadata.DurationSeconds = 18;
         viewModel.LoadRecording(recording);
-        viewModel.WhenWaveformLoadedAsync().GetAwaiter().GetResult();
+        await viewModel.WhenWaveformLoadedAsync();
 
         Assert.Single(requestedPaths);
         Assert.Equal(18, viewModel.TrimEndSeconds);
@@ -57,7 +53,7 @@ public sealed class PlaybackViewModelTests : IDisposable
     }
 
     [Fact]
-    public void LoadRecording_ReturnsBeforeAnalysisAndLatestSelectionWins()
+    public async Task LoadRecording_ReturnsBeforeAnalysisAndLatestSelectionWins()
     {
         var first = CreateRecording("First", durationSeconds: 60);
         var second = CreateRecording("Second", durationSeconds: 30);
@@ -76,7 +72,8 @@ public sealed class PlaybackViewModelTests : IDisposable
 
                 cancellationToken.ThrowIfCancellationRequested();
                 return path == first.AudioPath ? [0.1] : [0.8];
-            });
+            },
+            playbackEngine: new FakeAudioPlaybackEngine());
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         viewModel.LoadRecording(first);
@@ -87,10 +84,7 @@ public sealed class PlaybackViewModelTests : IDisposable
         Assert.True(viewModel.IsWaveformLoading);
 
         viewModel.LoadRecording(second);
-        viewModel.WhenWaveformLoadedAsync()
-            .WaitAsync(TimeSpan.FromSeconds(2))
-            .GetAwaiter()
-            .GetResult();
+        await viewModel.WhenWaveformLoadedAsync().WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.Same(second, viewModel.SelectedRecording);
         Assert.Equal([0.8], viewModel.WaveformPeaks);
@@ -98,7 +92,7 @@ public sealed class PlaybackViewModelTests : IDisposable
 
         releaseFirst.Set();
         Assert.True(firstFinished.Wait(TimeSpan.FromSeconds(1)));
-        Task.Delay(25).GetAwaiter().GetResult();
+        await Task.Delay(25);
 
         Assert.Same(second, viewModel.SelectedRecording);
         Assert.Equal([0.8], viewModel.WaveformPeaks);
@@ -113,7 +107,8 @@ public sealed class PlaybackViewModelTests : IDisposable
         using var viewModel = new PlaybackViewModel(
             waveformReader: _ => [],
             trimWriter: (source, destination, start, end) =>
-                writes.Add(new TrimWrite(source, destination, start, end)));
+                writes.Add(new TrimWrite(source, destination, start, end)),
+            playbackEngine: new FakeAudioPlaybackEngine());
         viewModel.NotificationRaised += (_, _) => throw new InvalidOperationException("observer failure");
         viewModel.NotificationRaised += (_, args) => notifications.Add(args);
         viewModel.LoadRecording(recording);
@@ -152,13 +147,40 @@ public sealed class PlaybackViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveTrimmedCopyToPathAsync_RunsOffCallerThreadAndRaisesStatusNotification()
+    {
+        var recording = CreateRecording("Async trim", durationSeconds: 60);
+        var callerThreadId = Environment.CurrentManagedThreadId;
+        var writerThreadId = -1;
+        var notifications = new List<PlaybackNotificationEventArgs>();
+        using var viewModel = new PlaybackViewModel(
+            waveformReader: _ => [],
+            trimWriter: (_, _, _, _) => writerThreadId = Environment.CurrentManagedThreadId,
+            dispatch: action => action(),
+            playbackEngine: new FakeAudioPlaybackEngine());
+        viewModel.NotificationRaised += (_, args) => notifications.Add(args);
+        viewModel.LoadRecording(recording);
+        viewModel.TrimStartSeconds = 5;
+        viewModel.TrimEndSeconds = 20;
+
+        var destination = Path.Combine(root, "exports", "async-trimmed.wav");
+        var saved = await viewModel.SaveTrimmedCopyToPathAsync(destination);
+
+        Assert.Equal(Path.GetFullPath(destination), saved);
+        Assert.NotEqual(-1, writerThreadId);
+        Assert.True(viewModel.CanSaveTrimmedCopy);
+        Assert.Contains(notifications, n => n.Kind == PlaybackNotificationKind.Status && n.OutputPath == saved);
+    }
+
+    [Fact]
     public void TrySaveTrimmedCopy_ReportsValidationAndWriterFailuresWithoutThrowing()
     {
         var recording = CreateRecording("Failure source", durationSeconds: 30);
         var notifications = new List<PlaybackNotificationEventArgs>();
         using var viewModel = new PlaybackViewModel(
             waveformReader: _ => [],
-            trimWriter: (_, _, _, _) => throw new IOException("synthetic writer failure"));
+            trimWriter: (_, _, _, _) => throw new IOException("synthetic writer failure"),
+            playbackEngine: new FakeAudioPlaybackEngine());
         viewModel.NotificationRaised += (_, args) => notifications.Add(args);
 
         Assert.False(viewModel.TrySaveTrimmedCopy(null, out var noSelectionPath));
@@ -181,7 +203,9 @@ public sealed class PlaybackViewModelTests : IDisposable
     public void PreviewTrimRangeCommand_UsesTrimStartUnlessPositionIsInsideRange()
     {
         var recording = CreateRecording("Preview source", durationSeconds: 60);
-        using var viewModel = new PlaybackViewModel(waveformReader: _ => []);
+        using var viewModel = new PlaybackViewModel(
+            waveformReader: _ => [],
+            playbackEngine: new FakeAudioPlaybackEngine());
         viewModel.LoadRecording(recording);
 
         Assert.False(viewModel.PreviewTrimRangeCommand.CanExecute(null));
@@ -207,7 +231,10 @@ public sealed class PlaybackViewModelTests : IDisposable
     public void PreviewTrimRangeCommand_StopsAtTrimEndWithoutChangingNormalPlaybackBoundary()
     {
         var recording = CreateRecording("Preview boundary", durationSeconds: 60);
-        using var viewModel = new PlaybackViewModel(waveformReader: _ => []);
+        var engine = new FakeAudioPlaybackEngine();
+        using var viewModel = new PlaybackViewModel(
+            waveformReader: _ => [],
+            playbackEngine: engine);
         var notifications = new List<PlaybackNotificationEventArgs>();
         viewModel.NotificationRaised += (_, args) => notifications.Add(args);
         viewModel.LoadRecording(recording);
@@ -215,7 +242,8 @@ public sealed class PlaybackViewModelTests : IDisposable
         viewModel.TrimEndSeconds = 20;
 
         viewModel.PreviewTrimRangeCommand.Execute(null);
-        UpdatePlaybackPosition(viewModel, 20.4);
+        engine.Position = TimeSpan.FromSeconds(20.4);
+        viewModel.SyncPlaybackPosition();
 
         Assert.False(viewModel.IsPlaying);
         Assert.Equal(20, viewModel.PlaybackPositionSeconds);
@@ -227,7 +255,8 @@ public sealed class PlaybackViewModelTests : IDisposable
             item => item.Message == LocalizationService.Current.Get("TrimPreviewFinished"));
 
         viewModel.TogglePlaybackCommand.Execute(null);
-        UpdatePlaybackPosition(viewModel, 21);
+        engine.Position = TimeSpan.FromSeconds(21);
+        viewModel.SyncPlaybackPosition();
 
         Assert.True(viewModel.IsPlaying);
         Assert.Equal(21, viewModel.PlaybackPositionSeconds);
@@ -236,7 +265,9 @@ public sealed class PlaybackViewModelTests : IDisposable
     [Fact]
     public void RefreshLocalization_RaisesEveryLocalizedProjection()
     {
-        using var viewModel = new PlaybackViewModel(waveformReader: _ => []);
+        using var viewModel = new PlaybackViewModel(
+            waveformReader: _ => [],
+            playbackEngine: new FakeAudioPlaybackEngine());
         var changed = new HashSet<string>(StringComparer.Ordinal);
         viewModel.PropertyChanged += (_, args) =>
         {
@@ -263,7 +294,9 @@ public sealed class PlaybackViewModelTests : IDisposable
     [Fact]
     public void Dispose_IsIdempotentAndRejectsFurtherStatefulOperations()
     {
-        var viewModel = new PlaybackViewModel(waveformReader: _ => []);
+        var viewModel = new PlaybackViewModel(
+            waveformReader: _ => [],
+            playbackEngine: new FakeAudioPlaybackEngine());
 
         viewModel.Dispose();
         viewModel.Dispose();
@@ -313,19 +346,47 @@ public sealed class PlaybackViewModelTests : IDisposable
             root);
     }
 
-    private static void UpdatePlaybackPosition(PlaybackViewModel viewModel, double seconds)
-    {
-        var method = typeof(PlaybackViewModel).GetMethod(
-            "UpdatePlaybackPosition",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-        method.Invoke(viewModel, [seconds]);
-    }
-
     private sealed record TrimWrite(
         string Source,
         string Destination,
         double StartSeconds,
         double EndSeconds);
+
+    private sealed class FakeAudioPlaybackEngine : IAudioPlaybackEngine
+    {
+        public TimeSpan Position { get; set; }
+        public double SpeedRatio { get; set; } = 1;
+        public string? OpenedPath { get; private set; }
+        public bool IsPlaying { get; private set; }
+
+        public event EventHandler? MediaOpened;
+        public event EventHandler? MediaEnded { add { } remove { } }
+        public event EventHandler<string>? MediaFailed { add { } remove { } }
+
+        public void Open(string audioPath)
+        {
+            OpenedPath = audioPath;
+            MediaOpened?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void Play() => IsPlaying = true;
+        public void Pause() => IsPlaying = false;
+
+        public void Stop()
+        {
+            IsPlaying = false;
+            Position = TimeSpan.Zero;
+        }
+
+        public void Close()
+        {
+            IsPlaying = false;
+            OpenedPath = null;
+        }
+
+        public void Dispose()
+        {
+            Close();
+        }
+    }
 }
-#pragma warning restore xUnit1031

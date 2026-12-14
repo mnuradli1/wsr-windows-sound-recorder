@@ -27,6 +27,12 @@ public interface IAudioRecorder
     event Action<float>? LevelUpdated;
     event Action<AudioSignalChannel, float>? SourceLevelUpdated;
     event Action<AudioCaptureFault>? CaptureFaulted;
+    event Action? SegmentLimitReached
+    {
+        add { }
+        remove { }
+    }
+
     Task StartAsync(AudioSource source, string outputPath, AudioCaptureOptions? options = null, CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
 }

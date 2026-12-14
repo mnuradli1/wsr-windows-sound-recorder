@@ -7,7 +7,8 @@ namespace WSR.Core.Models;
 public enum AIProvider
 {
     ElevenLabs,
-    OpenAI
+    OpenAI,
+    LocalWhisper
 }
 
 public static class AIProviderExtensions
@@ -16,6 +17,7 @@ public static class AIProviderExtensions
     {
         AIProvider.ElevenLabs => "ElevenLabs",
         AIProvider.OpenAI => "OpenAI",
+        AIProvider.LocalWhisper => "Local Whisper",
         _ => provider.ToString()
     };
 
@@ -23,6 +25,7 @@ public static class AIProviderExtensions
     {
         AIProvider.ElevenLabs => "elevenlabs",
         AIProvider.OpenAI => "openai",
+        AIProvider.LocalWhisper => "localWhisper",
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
     };
 
@@ -30,8 +33,26 @@ public static class AIProviderExtensions
     {
         "elevenlabs" => AIProvider.ElevenLabs,
         "openai" => AIProvider.OpenAI,
+        "localWhisper" => AIProvider.LocalWhisper,
         _ => throw new JsonException($"Unknown AI provider '{value}'.")
     };
+}
+
+public enum TextAIProvider
+{
+    OpenAI,
+    OpenAICompatible,
+    None
+}
+
+public enum SummaryTemplateKind
+{
+    General,
+    OneOnOne,
+    Standup,
+    Interview,
+    TechDesign,
+    Custom
 }
 
 public sealed class AIProviderJsonConverter : JsonConverter<AIProvider>
@@ -67,6 +88,20 @@ public sealed class AppSettings
     public bool AutoNameRecordings { get; set; } = true;
     public bool EnableGlobalHotkey { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
+    public TextAIProvider TextProvider { get; set; } = TextAIProvider.OpenAI;
+    public bool LocalOnlyMode { get; set; }
+    public bool EnableDualChannelRecording { get; set; }
+    public string LocalWhisperModel { get; set; } = "base";
+    public string CustomLlmEndpoint { get; set; } = "http://localhost:11434/v1";
+    public string CustomLlmModel { get; set; } = "llama3.2";
+    public SummaryTemplateKind SummaryTemplate { get; set; } = SummaryTemplateKind.General;
+    public string? CustomSummaryPrompt { get; set; }
+    public bool EnablePostStopM4aArchival { get; set; }
+    public bool CloudflareR2BackupEnabled { get; set; }
+    public bool CloudflareR2EncryptBackups { get; set; } = true;
+    public string? CloudflareR2AccountId { get; set; }
+    public string? CloudflareR2BucketName { get; set; }
+    public string? ObsidianVaultPath { get; set; }
 }
 
 [JsonConverter(typeof(AppLanguagePreferenceJsonConverter))]

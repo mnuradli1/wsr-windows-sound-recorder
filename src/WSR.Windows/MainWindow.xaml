@@ -18,6 +18,7 @@
         <KeyBinding Key="T" Modifiers="Control" Command="{Binding TranscribeSelectedCommand}" />
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveTranscriptCommand}" />
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportTranscriptCommand}" />
+        <KeyBinding Key="M" Modifiers="Control" Command="{Binding AddLiveBookmarkCommand}" />
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
     </Window.InputBindings>
 
@@ -97,6 +98,19 @@
                                        Foreground="{Binding StatusPillForegroundBrush}" />
                         </StackPanel>
                     </Border>
+                    <Button x:Name="AdvancedSettingsButton"
+                            Height="36"
+                            Margin="8,0,0,0"
+                            Padding="10,0"
+                            Click="OpenAdvancedSettings_Click"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="AI, Local Whisper, Audio Self-Test &amp; Cloudflare R2 Backup"
+                            AutomationProperties.Name="Advanced Settings">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE753;" />
+                            <TextBlock Style="{StaticResource ButtonLabel}" Text="Cloud &amp; AI" Margin="6,0,0,0" />
+                        </StackPanel>
+                    </Button>
                     <ToggleButton x:Name="SettingsToggle"
                                   Style="{StaticResource SettingsToggleButton}"
                                   Width="108"
@@ -1904,6 +1918,11 @@
                                                         <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Summarize}" Margin="7,0,0,0" />
                                                     </StackPanel>
                                                 </Button>
+                                                <Button Content="{loc:Str Cancel}"
+                                                        Command="{Binding CancelSummarizeCommand}"
+                                                        Visibility="{Binding IsSummarizing, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        Height="36"
+                                                        Margin="8,0,0,0" />
                                             </WrapPanel>
                                         </Grid>
 
@@ -1938,6 +1957,8 @@
                                         <DataGrid x:Name="TranscriptSegmentsGrid"
                                                   Grid.Row="2"
                                                   ItemsSource="{Binding TranscriptSegments}"
+                                                  SelectedItem="{Binding ActiveTranscriptSegment, Mode=OneWay}"
+                                                  SelectionChanged="TranscriptSegmentsGrid_SelectionChanged"
                                                   AutoGenerateColumns="False"
                                                   CanUserAddRows="False"
                                                   IsReadOnly="True"
@@ -1990,6 +2011,13 @@
 
                                         <Grid Grid.Row="4"
                                               Margin="0,12,0,0">
+                                            <FlowDocumentScrollViewer x:Name="SummaryMarkdownViewer"
+                                                                      VerticalScrollBarVisibility="Auto"
+                                                                      Background="{DynamicResource InputSurfaceBrush}"
+                                                                      MinHeight="190"
+                                                                      MaxHeight="600"
+                                                                      IsToolBarVisible="False"
+                                                                      Visibility="{Binding ShowRawSummaryMarkdown, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
                                             <TextBox Text="{Binding SummaryText}"
                                                      IsReadOnly="True"
                                                      AcceptsReturn="True"
@@ -2000,6 +2028,7 @@
                                                      FontSize="15"
                                                      MinHeight="190"
                                                      MaxHeight="600"
+                                                     Visibility="{Binding ShowRawSummaryMarkdown, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                      AutomationProperties.Name="{loc:Str SummaryText}" />
                                             <Border Background="{DynamicResource InputSurfaceBrush}"
                                                     Padding="18"

@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -29,6 +31,9 @@ public partial class MainWindow : Window
     private bool restoreRenameFocusOnClose;
     private GlobalHotkeyService? globalHotkey;
     private TrayIconService? trayIcon;
+    private HwndSource? windowHwndSource;
+    private const int WmGetMinMaxInfo = 0x0024;
+    private const uint MonitorDefaultToNearest = 0x00000002;
 
     public MainWindow()
         : this(new AppSettingsStore())
@@ -40,12 +45,15 @@ public partial class MainWindow : Window
         ArgumentNullException.ThrowIfNull(settingsStore);
         InitializeComponent();
         Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
+        var secretProvider = new InMemorySecretProvider();
         DataContext = new MainViewModel(
             new WindowsAudioRecorder(),
-            new ProviderAIService(),
+            new ProviderAIService(secretProvider: secretProvider),
             new WindowsAudioDeviceCatalog(),
             settingsStore,
-            new WindowsCredentialStore());
+            new WindowsCredentialStore(),
+            new WindowsAudioDeviceMonitor(),
+            secretProvider);
         Loaded += OnLoaded;
         ContentRendered += OnContentRendered;
         SizeChanged += OnWindowSizeChanged;
@@ -65,8 +73,9 @@ public partial class MainWindow : Window
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        // Maximized windows extend past the screen edge by the resize border; pad the content back in.
-        RootLayout.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        // WM_GETMINMAXINFO constrains the maximized bounds to the active monitor's
+        // work area at native DPI, so no hardcoded primary-screen margin hack is needed.
+        RootLayout.Margin = new Thickness(0);
         if (WindowState == WindowState.Minimized &&
             DataContext is MainViewModel { Settings.MinimizeToTray: true } &&
             trayIcon is not null)
@@ -97,11 +106,22 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void OpenAdvancedSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (SettingsPopup.IsOpen)
+        {
+            SettingsToggle.IsChecked = false;
+        }
+
+        var dialog = new SettingsWindow(DataContext)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        MaxWidth = SystemParameters.WorkArea.Width;
-        MaxHeight = SystemParameters.WorkArea.Height;
-
         if (DataContext is not MainViewModel viewModel)
         {
             return;
@@ -110,18 +130,18 @@ public partial class MainWindow : Window
         AttachViewModel(viewModel);
         LanguagePreferenceBox.SelectedValue = viewModel.Settings.SelectedLanguage.ToString();
 
+        var workAreaWidth = SystemParameters.WorkArea.Width;
+        var workAreaHeight = SystemParameters.WorkArea.Height;
         if (viewModel.Settings.WindowWidth >= MinWidth)
         {
-            Width = viewModel.Settings.WindowWidth;
+            Width = Math.Min(viewModel.Settings.WindowWidth, Math.Max(MinWidth, workAreaWidth));
         }
 
         if (viewModel.Settings.WindowHeight >= MinHeight)
         {
-            Height = viewModel.Settings.WindowHeight;
+            Height = Math.Min(viewModel.Settings.WindowHeight, Math.Max(MinHeight, workAreaHeight));
         }
 
-        Width = Math.Min(Width, MaxWidth);
-        Height = Math.Min(Height, MaxHeight);
         ApplyResponsiveLayout();
 
         await viewModel.InitializeAsync();
@@ -242,6 +262,11 @@ public partial class MainWindow : Window
 
             DisposeGlobalHotkey();
             DisposeTrayIcon();
+            if (windowHwndSource is not null)
+            {
+                windowHwndSource.RemoveHook(WindowProc);
+                windowHwndSource = null;
+            }
 
             AttachViewModel(null);
             shutdownCompleted = true;
@@ -252,6 +277,16 @@ public partial class MainWindow : Window
 
     private void ConfigureShellServices()
     {
+        if (windowHwndSource is null)
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero)
+            {
+                windowHwndSource = HwndSource.FromHwnd(handle);
+                windowHwndSource?.AddHook(WindowProc);
+            }
+        }
+
         if (DataContext is not MainViewModel viewModel)
         {
             return;
@@ -403,7 +438,11 @@ public partial class MainWindow : Window
         {
             attachedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             attachedViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
-            Dispatcher.BeginInvoke(UpdateWaveformMarkers, DispatcherPriority.Background);
+            Dispatcher.BeginInvoke(() =>
+            {
+                UpdateWaveformMarkers();
+                SummaryMarkdownViewer.Document = MarkdownFlowDocumentBuilder.Build(attachedViewModel.SummaryText);
+            }, DispatcherPriority.Background);
         }
     }
 
@@ -422,6 +461,14 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsRecording) && sender is MainViewModel stateViewModel)
         {
             trayIcon?.UpdateRecordingState(stateViewModel.IsRecording);
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.SummaryText) && sender is MainViewModel summaryVm)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                SummaryMarkdownViewer.Document = MarkdownFlowDocumentBuilder.Build(summaryVm.SummaryText);
+            }, DispatcherPriority.Background);
         }
 
         if (e.PropertyName is nameof(MainViewModel.PlaybackPositionSeconds)
@@ -496,6 +543,14 @@ public partial class MainWindow : Window
         e.Handled = RenamePopup.IsOpen;
     }
 
+    private void TranscriptSegmentsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is DataGrid { SelectedItem: { } selected } grid)
+        {
+            grid.ScrollIntoView(selected);
+        }
+    }
+
     private void LibraryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is not System.Windows.Controls.ListBox listBox || listBox.SelectedItem is not { } item)
@@ -549,13 +604,6 @@ public partial class MainWindow : Window
 
         viewModel.Settings.SelectedLanguage = preference;
         Language = XmlLanguage.GetLanguage(LocalizationService.Current.Culture.IetfLanguageTag);
-
-        Dispatcher.BeginInvoke(() =>
-        {
-            var context = DataContext;
-            DataContext = null;
-            DataContext = context;
-        }, DispatcherPriority.Background);
     }
 
     private void ProviderKeyUseButton_Click(object sender, RoutedEventArgs e)
@@ -954,5 +1002,82 @@ public partial class MainWindow : Window
     {
         var ratio = duration <= 0 ? 0 : Math.Clamp(seconds / duration, 0, 1);
         return Math.Clamp(ratio * width, 0, Math.Max(0, width - markerWidth));
+    }
+
+    private IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmGetMinMaxInfo)
+        {
+            ApplyMonitorWorkAreaMinMaxInfo(hwnd, lParam);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static void ApplyMonitorWorkAreaMinMaxInfo(IntPtr hwnd, IntPtr lParam)
+    {
+        var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        if (monitor == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var monitorInfo = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref monitorInfo))
+        {
+            return;
+        }
+
+        var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        var work = monitorInfo.WorkArea;
+        var full = monitorInfo.MonitorArea;
+        mmi.MaxPosition.X = Math.Abs(work.Left - full.Left);
+        mmi.MaxPosition.Y = Math.Abs(work.Top - full.Top);
+        mmi.MaxSize.X = Math.Abs(work.Right - work.Left);
+        mmi.MaxSize.Y = Math.Abs(work.Bottom - work.Top);
+        Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public NativePoint Reserved;
+        public NativePoint MaxSize;
+        public NativePoint MaxPosition;
+        public NativePoint MinTrackSize;
+        public NativePoint MaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect MonitorArea;
+        public NativeRect WorkArea;
+        public uint Flags;
     }
 }

@@ -35,17 +35,77 @@ public static class TranscriptExporter
         string transcriptText,
         IReadOnlyList<TranscriptSegment> segments,
         TranscriptExportFormat format,
-        TranscriptExportLabels labels)
+        TranscriptExportLabels labels,
+        string? summaryMarkdown = null)
     {
         ArgumentNullException.ThrowIfNull(labels);
         return format switch
         {
-            TranscriptExportFormat.Markdown => WriteText(ExportPath(recording, ".export.md"), Markdown(recording, transcriptText, labels)),
-            TranscriptExportFormat.Text => WriteText(ExportPath(recording, ".export.txt"), PlainText(recording, transcriptText)),
+            TranscriptExportFormat.Markdown => WriteText(ExportPath(recording, ".export.md"), Markdown(recording, transcriptText, labels, summaryMarkdown)),
+            TranscriptExportFormat.Text => WriteText(ExportPath(recording, ".export.txt"), PlainText(recording, transcriptText, summaryMarkdown)),
             TranscriptExportFormat.Srt => WriteText(ExportPath(recording, ".export.srt"), Srt(segments)),
-            TranscriptExportFormat.Docx => WriteDocx(ExportPath(recording, ".export.docx"), recording, transcriptText, labels),
+            TranscriptExportFormat.Docx => WriteDocx(ExportPath(recording, ".export.docx"), recording, transcriptText, labels, summaryMarkdown),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
         };
+    }
+
+    /// <summary>
+    /// Exports an Obsidian-ready Markdown note with YAML frontmatter, tags,
+    /// summary, bookmarks, and transcript directly into a target vault folder.
+    /// </summary>
+    public static string ExportToObsidianVault(
+        RecordingItem recording,
+        string vaultFolderPath,
+        string transcriptText,
+        string? summaryMarkdown = null,
+        TranscriptExportLabels? labels = null)
+    {
+        ArgumentNullException.ThrowIfNull(recording);
+        ArgumentException.ThrowIfNullOrWhiteSpace(vaultFolderPath);
+        var effectiveLabels = labels ?? TranscriptExportLabels.English;
+        var safeFileName = $"{FileNameSanitizer.SanitizedBaseName(recording.DisplayName)}.md";
+        var destination = StoragePath.CombineContained(vaultFolderPath, safeFileName);
+        var content = BuildObsidianMarkdown(recording, transcriptText, summaryMarkdown, effectiveLabels);
+        return WriteText(destination, content);
+    }
+
+    public static string BuildObsidianMarkdown(
+        RecordingItem recording,
+        string transcriptText,
+        string? summaryMarkdown,
+        TranscriptExportLabels labels)
+    {
+        var tags = (recording.Metadata.Tags ?? [])
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var builder = new StringBuilder();
+        builder.AppendLine("---");
+        builder.AppendLine($"id: \"{recording.Id:D}\"");
+        builder.AppendLine($"title: \"{recording.DisplayName.Replace("\"", "\\\"")}\"");
+        builder.AppendLine($"recorded: \"{recording.StartedAt:O}\"");
+        builder.AppendLine($"duration: \"{TimeSpan.FromSeconds(recording.DurationSeconds):hh\\:mm\\:ss}\"");
+        builder.AppendLine($"source: \"{labels.SourceValue ?? recording.Source.ToDisplayName()}\"");
+        if (recording.Metadata.IsFavorite)
+        {
+            builder.AppendLine("favorite: true");
+        }
+
+        if (tags.Count > 0)
+        {
+            builder.AppendLine("tags:");
+            foreach (var tag in tags)
+            {
+                builder.AppendLine($"  - {tag}");
+            }
+        }
+
+        builder.AppendLine("---");
+        builder.AppendLine();
+        builder.Append(Markdown(recording, transcriptText, labels, summaryMarkdown));
+        return builder.ToString();
     }
 
     public static string PreviewText(
@@ -84,7 +144,8 @@ public static class TranscriptExporter
     private static string Markdown(
         RecordingItem recording,
         string transcriptText,
-        TranscriptExportLabels labels)
+        TranscriptExportLabels labels,
+        string? summaryMarkdown = null)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"# {recording.DisplayName}");
@@ -93,6 +154,26 @@ public static class TranscriptExporter
         builder.AppendLine($"- {labels.Recorded}: {recording.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}");
         builder.AppendLine($"- {labels.Duration}: {TimeSpan.FromSeconds(recording.DurationSeconds):hh\\:mm\\:ss}");
         builder.AppendLine();
+        if (!string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            builder.AppendLine(summaryMarkdown.Trim());
+            builder.AppendLine();
+        }
+
+        if (recording.Metadata.Bookmarks is { Count: > 0 } bookmarks)
+        {
+            builder.AppendLine("## Bookmarks");
+            builder.AppendLine();
+            foreach (var bookmark in bookmarks.OrderBy(b => b.TimestampSeconds))
+            {
+                var label = string.IsNullOrWhiteSpace(bookmark.Label) ? "Bookmark" : bookmark.Label.Trim();
+                var noteSuffix = string.IsNullOrWhiteSpace(bookmark.Note) ? "" : $" — {bookmark.Note.Trim()}";
+                builder.AppendLine($"- [{Timestamp(bookmark.TimestampSeconds)}] **{label}**{noteSuffix}");
+            }
+
+            builder.AppendLine();
+        }
+
         builder.AppendLine($"## {labels.Transcript}");
         builder.AppendLine();
         builder.AppendLine(transcriptText.Trim());
@@ -100,12 +181,21 @@ public static class TranscriptExporter
         return builder.ToString();
     }
 
-    private static string PlainText(RecordingItem recording, string transcriptText)
+    private static string PlainText(
+        RecordingItem recording,
+        string transcriptText,
+        string? summaryMarkdown = null)
     {
         var builder = new StringBuilder();
         builder.AppendLine(recording.DisplayName);
         builder.AppendLine(new string('=', recording.DisplayName.Length));
         builder.AppendLine();
+        if (!string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            builder.AppendLine(summaryMarkdown.Trim());
+            builder.AppendLine();
+        }
+
         builder.AppendLine(transcriptText.Trim());
 
         return builder.ToString();
@@ -133,7 +223,8 @@ public static class TranscriptExporter
         string path,
         RecordingItem recording,
         string transcriptText,
-        TranscriptExportLabels labels)
+        TranscriptExportLabels labels,
+        string? summaryMarkdown = null)
     {
         StorageFile.Write(path, stream =>
         {
@@ -152,7 +243,7 @@ public static class TranscriptExporter
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>
 """);
-            AddEntry(archive, "word/document.xml", DocxDocument(recording, transcriptText, labels));
+            AddEntry(archive, "word/document.xml", DocxDocument(recording, transcriptText, labels, summaryMarkdown));
         });
         return path;
     }
@@ -171,15 +262,26 @@ public static class TranscriptExporter
     private static string DocxDocument(
         RecordingItem recording,
         string transcriptText,
-        TranscriptExportLabels labels)
+        TranscriptExportLabels labels,
+        string? summaryMarkdown = null)
     {
         var paragraphs = new List<string>
         {
             Paragraph(recording.DisplayName, bold: true),
             Paragraph($"{labels.Source}: {labels.SourceValue ?? recording.Source.ToDisplayName()}"),
-            Paragraph($"{labels.Recorded}: {recording.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}"),
-            Paragraph(labels.Transcript, bold: true)
+            Paragraph($"{labels.Recorded}: {recording.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}")
         };
+
+        if (!string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            paragraphs.Add(Paragraph("Summary", bold: true));
+            foreach (var line in summaryMarkdown.Split('\n'))
+            {
+                paragraphs.Add(Paragraph(line.TrimEnd('\r')));
+            }
+        }
+
+        paragraphs.Add(Paragraph(labels.Transcript, bold: true));
 
         foreach (var line in transcriptText.Split('\n'))
         {

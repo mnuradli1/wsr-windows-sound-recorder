@@ -30,6 +30,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IAudioDeviceCatalog deviceCatalog;
     private readonly AppSettings settings;
     private readonly SemaphoreSlim audioDeviceInitializationGate = new(1, 1);
+    private readonly Dictionary<string, string> sessionSecrets = new(StringComparer.OrdinalIgnoreCase);
     private bool synchronizingAudioDevices;
     private bool synchronizingRememberApiKeys;
 
@@ -83,6 +84,48 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool minimizeToTray;
+
+    [ObservableProperty]
+    private bool localOnlyMode;
+
+    [ObservableProperty]
+    private bool enableDualChannelRecording;
+
+    [ObservableProperty]
+    private string localWhisperModel = "base";
+
+    [ObservableProperty]
+    private TextAIProvider selectedTextProvider = TextAIProvider.OpenAI;
+
+    [ObservableProperty]
+    private string customLlmEndpoint = "http://localhost:11434/v1";
+
+    [ObservableProperty]
+    private string customLlmModel = "llama3.2";
+
+    [ObservableProperty]
+    private SummaryTemplateKind selectedSummaryTemplate = SummaryTemplateKind.General;
+
+    [ObservableProperty]
+    private string customSummaryPrompt = "";
+
+    [ObservableProperty]
+    private bool enablePostStopM4aArchival;
+
+    [ObservableProperty]
+    private bool cloudflareR2BackupEnabled;
+
+    [ObservableProperty]
+    private bool cloudflareR2EncryptBackups = true;
+
+    [ObservableProperty]
+    private string cloudflareR2AccountId = "";
+
+    [ObservableProperty]
+    private string cloudflareR2BucketName = "";
+
+    [ObservableProperty]
+    private string obsidianVaultPath = "";
 
     [ObservableProperty]
     private string apiKeyDraft = "";
@@ -139,6 +182,20 @@ public partial class SettingsViewModel : ObservableObject
         autoNameRecordings = settings.AutoNameRecordings;
         enableGlobalHotkey = settings.EnableGlobalHotkey;
         minimizeToTray = settings.MinimizeToTray;
+        localOnlyMode = settings.LocalOnlyMode;
+        enableDualChannelRecording = settings.EnableDualChannelRecording;
+        localWhisperModel = string.IsNullOrWhiteSpace(settings.LocalWhisperModel) ? "base" : settings.LocalWhisperModel;
+        selectedTextProvider = settings.TextProvider;
+        customLlmEndpoint = string.IsNullOrWhiteSpace(settings.CustomLlmEndpoint) ? "http://localhost:11434/v1" : settings.CustomLlmEndpoint;
+        customLlmModel = string.IsNullOrWhiteSpace(settings.CustomLlmModel) ? "llama3.2" : settings.CustomLlmModel;
+        selectedSummaryTemplate = settings.SummaryTemplate;
+        customSummaryPrompt = settings.CustomSummaryPrompt ?? "";
+        enablePostStopM4aArchival = settings.EnablePostStopM4aArchival;
+        cloudflareR2BackupEnabled = settings.CloudflareR2BackupEnabled;
+        cloudflareR2EncryptBackups = settings.CloudflareR2EncryptBackups;
+        cloudflareR2AccountId = settings.CloudflareR2AccountId ?? "";
+        cloudflareR2BucketName = settings.CloudflareR2BucketName ?? "";
+        obsidianVaultPath = settings.ObsidianVaultPath ?? "";
 
         recordingsFolderPath = settings.RecordingsFolderPath?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(recordingsFolderPath))
@@ -191,7 +248,57 @@ public partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<AppThemePreference> ThemeOptions { get; } = Enum.GetValues<AppThemePreference>();
     public IReadOnlyList<AIProvider> Providers { get; } = Enum.GetValues<AIProvider>();
+    public IReadOnlyList<TextAIProvider> TextProviders { get; } = Enum.GetValues<TextAIProvider>();
+    public IReadOnlyList<SummaryTemplateKind> SummaryTemplates { get; } = Enum.GetValues<SummaryTemplateKind>();
     public IReadOnlyList<AudioSource> Sources { get; } = Enum.GetValues<AudioSource>();
+
+    public string? ReadNamedSecret(string secretName)
+    {
+        if (sessionSecrets.TryGetValue(secretName, out var inMemory) && !string.IsNullOrWhiteSpace(inMemory))
+        {
+            return inMemory;
+        }
+
+        try
+        {
+            var persisted = credentialStore.ReadSecret(secretName);
+            if (!string.IsNullOrWhiteSpace(persisted))
+            {
+                sessionSecrets[secretName] = persisted;
+                return persisted;
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    public void WriteNamedSecret(string secretName, string secretValue)
+    {
+        var trimmed = secretValue?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            DeleteNamedSecret(secretName);
+            return;
+        }
+
+        sessionSecrets[secretName] = trimmed;
+        credentialStore.WriteSecret(secretName, trimmed);
+    }
+
+    public void DeleteNamedSecret(string secretName)
+    {
+        sessionSecrets.Remove(secretName);
+        try
+        {
+            credentialStore.DeleteSecret(secretName);
+        }
+        catch
+        {
+        }
+    }
 
     public double WindowWidth => settings.WindowWidth;
     public double WindowHeight => settings.WindowHeight;
@@ -203,6 +310,7 @@ public partial class SettingsViewModel : ObservableObject
         !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(SelectedProvider));
 
     public bool HasApiKey(AIProvider provider) =>
+        provider == AIProvider.LocalWhisper ||
         !string.IsNullOrWhiteSpace(apiKeyEnvironment.ReadApiKey(provider));
 
     public string ApiKeyStatus => HasApiKeyForSelectedProvider
@@ -225,9 +333,10 @@ public partial class SettingsViewModel : ObservableObject
 
     public string DeviceStatusText => IsAudioDevicesInitializing || !IsAudioDevicesInitialized
         ? L("AudioDevicesLoading")
-        : CanRecordSelectedSource
-            ? L("DevicesReady")
-            : LocalizedDisplayNames.AudioDeviceReadiness(MicrophoneReadiness.Message);
+        : SelectedSource is AudioSource.Microphone or AudioSource.MicAndSystem &&
+          (!MicrophoneReadiness.CanRecord || MicrophoneReadiness.IsWarning)
+            ? LocalizedDisplayNames.AudioDeviceReadiness(MicrophoneReadiness.Message)
+            : L("DevicesReady");
 
     partial void OnSelectedThemeChanged(AppThemePreference value)
     {
@@ -339,6 +448,90 @@ public partial class SettingsViewModel : ObservableObject
     {
         settings.MinimizeToTray = value;
         PersistSettings(L("TrayPreferenceSaved"));
+    }
+
+    partial void OnLocalOnlyModeChanged(bool value)
+    {
+        settings.LocalOnlyMode = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableDualChannelRecordingChanged(bool value)
+    {
+        settings.EnableDualChannelRecording = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnLocalWhisperModelChanged(string value)
+    {
+        settings.LocalWhisperModel = string.IsNullOrWhiteSpace(value) ? "base" : value.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnSelectedTextProviderChanged(TextAIProvider value)
+    {
+        settings.TextProvider = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCustomLlmEndpointChanged(string value)
+    {
+        settings.CustomLlmEndpoint = value?.Trim() ?? "";
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCustomLlmModelChanged(string value)
+    {
+        settings.CustomLlmModel = value?.Trim() ?? "";
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnSelectedSummaryTemplateChanged(SummaryTemplateKind value)
+    {
+        settings.SummaryTemplate = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCustomSummaryPromptChanged(string value)
+    {
+        settings.CustomSummaryPrompt = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnablePostStopM4aArchivalChanged(bool value)
+    {
+        settings.EnablePostStopM4aArchival = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCloudflareR2BackupEnabledChanged(bool value)
+    {
+        settings.CloudflareR2BackupEnabled = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCloudflareR2EncryptBackupsChanged(bool value)
+    {
+        settings.CloudflareR2EncryptBackups = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCloudflareR2AccountIdChanged(string value)
+    {
+        settings.CloudflareR2AccountId = value?.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCloudflareR2BucketNameChanged(string value)
+    {
+        settings.CloudflareR2BucketName = value?.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnObsidianVaultPathChanged(string value)
+    {
+        settings.ObsidianVaultPath = value?.Trim();
+        PersistSettings(L("SettingsReady"));
     }
 
     partial void OnRememberApiKeysChanged(bool value)
@@ -761,7 +954,7 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        foreach (var provider in Providers)
+        foreach (var provider in Providers.Where(p => p != AIProvider.LocalWhisper))
         {
             try
             {
@@ -785,12 +978,13 @@ public partial class SettingsViewModel : ObservableObject
         previousCredentials = [];
         try
         {
-            foreach (var provider in Providers)
+            var cloudProviders = Providers.Where(p => p != AIProvider.LocalWhisper).ToList();
+            foreach (var provider in cloudProviders)
             {
                 previousCredentials[provider] = credentialStore.ReadApiKey(provider);
             }
 
-            foreach (var provider in Providers)
+            foreach (var provider in cloudProviders)
             {
                 var activeKey = apiKeyEnvironment.ReadApiKey(provider);
                 if (remember && !string.IsNullOrWhiteSpace(activeKey))

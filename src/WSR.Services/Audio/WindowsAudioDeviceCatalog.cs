@@ -17,14 +17,18 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
         };
 
         using var enumerator = new MMDeviceEnumerator();
-        foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+        var endpoints = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
+        foreach (var device in endpoints)
         {
-            devices.Add(new AudioCaptureDevice
+            using (device)
             {
-                Id = device.ID,
-                Name = device.FriendlyName,
-                Channel = AudioSignalChannel.Microphone
-            });
+                devices.Add(new AudioCaptureDevice
+                {
+                    Id = device.ID,
+                    Name = device.FriendlyName,
+                    Channel = AudioSignalChannel.Microphone
+                });
+            }
         }
 
         return devices;
@@ -43,14 +47,18 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
         };
 
         using var enumerator = new MMDeviceEnumerator();
-        foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+        var endpoints = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+        foreach (var device in endpoints)
         {
-            devices.Add(new AudioCaptureDevice
+            using (device)
             {
-                Id = device.ID,
-                Name = device.FriendlyName,
-                Channel = AudioSignalChannel.System
-            });
+                devices.Add(new AudioCaptureDevice
+                {
+                    Id = device.ID,
+                    Name = device.FriendlyName,
+                    Channel = AudioSignalChannel.System
+                });
+            }
         }
 
         return devices;
@@ -93,9 +101,12 @@ public sealed class WindowsAudioDeviceCatalog : IAudioDeviceCatalog
             {
                 if (device.AudioEndpointVolume.Mute || device.AudioEndpointVolume.MasterVolumeLevelScalar <= 0.001f)
                 {
+                    // Surface an actionable warning instead of hard-blocking recording,
+                    // because users often unmute right after pressing Record.
                     return new AudioDeviceReadiness(
-                        false,
-                        "The selected microphone is muted in Windows. Unmute it in Settings > System > Sound > Input, then try again.");
+                        CanRecord: true,
+                        Message: "The selected microphone is muted in Windows. Unmute it in Settings > System > Sound > Input, then try again.",
+                        IsWarning: true);
                 }
             }
             catch

@@ -1,5 +1,20 @@
 namespace WSR.Core.Models;
 
+public enum RecordingChannelLayout
+{
+    Standard,
+    DualMeRemote
+}
+
+public sealed class RecordingBookmark
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public double TimestampSeconds { get; set; }
+    public string Label { get; set; } = "";
+    public string? Note { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class RecordingMetadata
 {
     public const string CurrentSchema = "wsr.recording";
@@ -27,6 +42,10 @@ public sealed class RecordingMetadata
     public string? RecoveryNote { get; set; }
     public int? SegmentCount { get; set; }
     public DateTimeOffset? ImportedAt { get; set; }
+    public RecordingChannelLayout ChannelLayout { get; set; } = RecordingChannelLayout.Standard;
+    public List<RecordingBookmark>? Bookmarks { get; set; }
+    public List<string>? Tags { get; set; }
+    public bool IsFavorite { get; set; }
 }
 
 public sealed class RecordingItem

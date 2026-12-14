@@ -59,7 +59,14 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
         elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         elapsedTimer.Tick += OnElapsedTimerTick;
         recorder.SourceLevelUpdated += OnSourceLevelUpdated;
+        coordinator.LowDiskSpaceWarning += OnCoordinatorLowDiskSpaceWarning;
+        coordinator.AutoPaused += OnCoordinatorAutoPaused;
+        coordinator.SegmentRotated += OnCoordinatorSegmentRotated;
     }
+
+    public event Action<long>? LowDiskSpaceWarning;
+    public event Action<RecordingSessionSnapshot, string>? AutoPaused;
+    public event Action<RecordingSessionSnapshot>? SegmentRotated;
 
     public bool IsRecording => Snapshot.State is
         RecordingSessionCoordinatorState.Capturing or
@@ -70,7 +77,7 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
     public TimeSpan CurrentDuration => coordinator.CurrentDuration;
     public ObservableCollection<double> LiveWaveformPeaks { get; }
     public double MeterOpacity => IsRecording ? 1 : 0.58;
-    public string MicrophoneStatus => !MicrophoneReadiness.CanRecord
+    public string MicrophoneStatus => !MicrophoneReadiness.CanRecord || MicrophoneReadiness.IsWarning
         ? L("StatusMutedInWindows")
         : L(IsPaused
             ? "StatusPausedLower"
@@ -111,6 +118,14 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
     {
         return await RunSnapshotOperationAsync(
             () => coordinator.ResumeAsync(cancellationToken));
+    }
+
+    public async Task<RecordingSessionSnapshot> RotateSegmentAsync(
+        RecordingPauseReason reason = RecordingPauseReason.DeviceChange,
+        CancellationToken cancellationToken = default)
+    {
+        return await RunSnapshotOperationAsync(
+            () => coordinator.RotateSegmentAsync(reason, cancellationToken));
     }
 
     public async Task<RecordingStopResult> StopAsync(
@@ -308,6 +323,45 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
             ? $"{(int)value.TotalHours:00}:{value.Minutes:00}:{value.Seconds:00}"
             : $"{value.Minutes:00}:{value.Seconds:00}";
 
+    private void OnCoordinatorLowDiskSpaceWarning(long availableBytes)
+    {
+        dispatch(() =>
+        {
+            if (!disposed)
+            {
+                LowDiskSpaceWarning?.Invoke(availableBytes);
+            }
+        });
+    }
+
+    private void OnCoordinatorAutoPaused(RecordingSessionSnapshot pausedSnapshot, string message)
+    {
+        dispatch(() =>
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            Snapshot = pausedSnapshot;
+            AutoPaused?.Invoke(pausedSnapshot, message);
+        });
+    }
+
+    private void OnCoordinatorSegmentRotated(RecordingSessionSnapshot rotatedSnapshot)
+    {
+        dispatch(() =>
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            Snapshot = rotatedSnapshot;
+            SegmentRotated?.Invoke(rotatedSnapshot);
+        });
+    }
+
     public void Dispose()
     {
         if (disposed)
@@ -319,6 +373,10 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
         elapsedTimer.Stop();
         elapsedTimer.Tick -= OnElapsedTimerTick;
         recorder.SourceLevelUpdated -= OnSourceLevelUpdated;
+        coordinator.LowDiskSpaceWarning -= OnCoordinatorLowDiskSpaceWarning;
+        coordinator.AutoPaused -= OnCoordinatorAutoPaused;
+        coordinator.SegmentRotated -= OnCoordinatorSegmentRotated;
+        coordinator.Dispose();
         GC.SuppressFinalize(this);
     }
 

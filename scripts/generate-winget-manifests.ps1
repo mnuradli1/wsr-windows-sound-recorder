@@ -9,7 +9,7 @@ param(
     [string]$ChecksumPath = "",
     [string]$OutputDirectory = "",
     [string]$ArchivePath = "",
-    [string]$License = "Proprietary",
+    [string]$License = "MIT",
     [string]$LicenseUrl = "",
     [string]$ManifestVersion = "1.10.0",
     [switch]$SkipWingetValidation
@@ -177,6 +177,9 @@ $packageIdYaml = ConvertTo-YamlScalar $PackageIdentifier
 $versionYaml = ConvertTo-YamlScalar $Version
 $manifestVersionYaml = ConvertTo-YamlScalar $ManifestVersion
 $repositoryUrl = "https://github.com/$RepositoryOwner/$RepositoryName"
+if ([string]::IsNullOrWhiteSpace($LicenseUrl) -and (Test-Path -LiteralPath (Join-Path $repoRoot "LICENSE") -PathType Leaf)) {
+    $LicenseUrl = "$repositoryUrl/blob/main/LICENSE"
+}
 $releaseTag = "v$Version"
 $assetName = [IO.Path]::GetFileName($ZipPath)
 $installerUrl = "$repositoryUrl/releases/download/$releaseTag/$assetName"
