@@ -43,6 +43,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly SemaphoreSlim initializationGate = new(1, 1);
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private readonly List<RecordingBookmark> pendingRecordingBookmarks = [];
+    private readonly SilenceAutoPauseTracker silenceAutoPauseTracker = new();
+    private MeetingAutoDetectService? meetingAutoDetectService;
+    private LiveCaptionsService? liveCaptionsService;
+    private int silenceAutoPauseInFlight;
     private CancellationTokenSource? sidecarLoadCancellation;
     private CancellationTokenSource? summarizeCancellation;
     private CancellationTokenSource? cloudBackupCancellation;
@@ -76,6 +80,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<RecordingBookmark> selectedRecordingBookmarks = [];
+
+    [ObservableProperty]
+    private ObservableCollection<RecordingChapter> selectedRecordingChapters = [];
+
+    [ObservableProperty]
+    private bool isGeneratingChapters;
+
+    [ObservableProperty]
+    private string liveCaptionText = "";
+
+    [ObservableProperty]
+    private string detectedMeetingPromptText = "";
 
     [ObservableProperty]
     private bool isSelectedRecordingFavorite;
@@ -200,6 +216,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         jobStore = new TranscriptionJobStore(folder);
         Queue = CreateQueueViewModel(CreateQueueService(reconcileInterruptedJobs: false));
         Playback = new PlaybackViewModel(Settings.PlaybackSpeed, playbackEngine: playbackEngine);
+        Playback.EnableSmartSpeedSkipSilence = Settings.EnableSmartSpeedSkipSilence;
+        Playback.EnableLoudnessNormalization = Settings.EnablePlaybackLoudnessNormalization;
         Playback.PropertyChanged += OnPlaybackPropertyChanged;
         Playback.NotificationRaised += OnPlaybackNotificationRaised;
         Playback.PlaybackSpeedPreferenceChanged += OnPlaybackSpeedPreferenceChanged;
@@ -304,6 +322,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Library.StartWatching();
             await RefreshPendingRecoveryCountAsync(lifetimeCancellation.Token);
             SetLibraryAvailable();
+            StartMeetingAutoDetect();
 
             if (Queue.AllJobs.Any(job => job.Status == TranscriptionJobStatus.Queued))
             {
@@ -592,7 +611,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ? !string.IsNullOrWhiteSpace(Settings.CustomLlmEndpoint) && !string.IsNullOrWhiteSpace(Settings.CustomLlmModel)
         : Settings.HasApiKey(AIProvider.OpenAI);
     public bool HasSelectedRecordingBookmarks => SelectedRecordingBookmarks.Count > 0;
+    public bool HasSelectedRecordingChapters => SelectedRecordingChapters.Count > 0;
+    public bool HasLiveCaption => !string.IsNullOrWhiteSpace(LiveCaptionText);
+    public bool HasMeetingDetectedPrompt => !string.IsNullOrWhiteSpace(DetectedMeetingPromptText);
+    public bool IsSelectedRecordingOffloaded => SelectedRecording?.IsAudioOffloaded == true;
+    public bool CanOffloadSelectedRecordingAudio =>
+        CanMutateSelectedRecording &&
+        SelectedRecording is { HasLocalAudio: true, IsAudioOffloaded: false } &&
+        HasCloudflareR2Credentials &&
+        !Settings.LocalOnlyMode &&
+        !IsCloudBackupBusy;
+    public bool CanGenerateChapters => CanMutateSelectedRecording && !IsGeneratingChapters && HasTranscriptText;
+    public string HeaderModePillText => Settings.LocalOnlyMode
+        ? "Air-Gap"
+        : Settings.CloudflareR2BackupEnabled && HasCloudflareR2Credentials
+            ? "R2 Cloud"
+            : Settings.SelectedProvider == AIProvider.LocalWhisper
+                ? "Local Whisper"
+                : Settings.SelectedProvider.ToDisplayName();
     public bool CanExportToObsidian => CanUseSelectedRecordingActions && HasTranscriptText;
+
+    partial void OnLiveCaptionTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasLiveCaption));
+    }
+
+    partial void OnDetectedMeetingPromptTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasMeetingDetectedPrompt));
+    }
+
+    partial void OnIsGeneratingChaptersChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanGenerateChapters));
+    }
     public string SummaryViewToggleLabel => ShowRawSummaryMarkdown ? "Rendered preview" : "Raw markdown";
     public string FavoriteToggleLabel => IsSelectedRecordingFavorite ? "Remove from favorites" : "Add to favorites";
 
@@ -748,7 +800,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (e.PropertyName is nameof(RecordingSessionViewModel.IsRecording) or
             nameof(RecordingSessionViewModel.IsPaused))
         {
+            if (!IsRecording || IsRecordingPaused)
+            {
+                silenceAutoPauseTracker.Reset();
+            }
+
             RefreshDerivedState();
+        }
+
+        if (e.PropertyName is nameof(RecordingSessionViewModel.MicrophoneLevel) or
+            nameof(RecordingSessionViewModel.SystemLevel))
+        {
+            CheckSilenceAutoPauseGuard();
         }
     }
 
@@ -926,10 +989,28 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RenameDraft = recording?.DisplayName ?? "";
         LastExportPath = "";
         RefreshSelectedRecordingBookmarks(recording);
+        RefreshSelectedRecordingChapters(recording);
         IsSelectedRecordingFavorite = recording?.Metadata.IsFavorite == true;
+        OnPropertyChanged(nameof(IsSelectedRecordingOffloaded));
+        OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
+        OnPropertyChanged(nameof(CanGenerateChapters));
         Playback.LoadRecording(recording);
+        if (recording?.SearchMatchTimestampSeconds is { } matchTs && matchTs > 0 && recording.HasLocalAudio)
+        {
+            Playback.PlaybackPositionSeconds = Math.Clamp(matchTs, 0, Playback.SelectedRecordingDurationSeconds);
+        }
+
         InvalidateExportPreview();
         RefreshDerivedState();
+    }
+
+    private void RefreshSelectedRecordingChapters(RecordingItem? recording)
+    {
+        var items = recording?.Metadata.Chapters?
+            .OrderBy(c => c.TimestampSeconds)
+            .ToList() ?? [];
+        SelectedRecordingChapters = new ObservableCollection<RecordingChapter>(items);
+        OnPropertyChanged(nameof(HasSelectedRecordingChapters));
     }
 
     private void RefreshSelectedRecordingBookmarks(RecordingItem? recording)
@@ -1002,6 +1083,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case nameof(SettingsViewModel.SelectedProvider):
             case nameof(SettingsViewModel.HasApiKeyForSelectedProvider):
                 RefreshAiSettingsDependentState();
+                OnPropertyChanged(nameof(HeaderModePillText));
                 break;
             case nameof(SettingsViewModel.SelectedSource):
                 OnPropertyChanged(nameof(SourceHintText));
@@ -1020,6 +1102,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case nameof(SettingsViewModel.LocalOnlyMode):
                 OnPropertyChanged(nameof(PrivacyBoundaryText));
+                OnPropertyChanged(nameof(HeaderModePillText));
+                OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
+                break;
+            case nameof(SettingsViewModel.CloudflareR2BackupEnabled):
+                OnPropertyChanged(nameof(HeaderModePillText));
+                break;
+            case nameof(SettingsViewModel.EnableSmartSpeedSkipSilence):
+                Playback.EnableSmartSpeedSkipSilence = Settings.EnableSmartSpeedSkipSilence;
+                break;
+            case nameof(SettingsViewModel.EnablePlaybackLoudnessNormalization):
+                Playback.EnableLoudnessNormalization = Settings.EnablePlaybackLoudnessNormalization;
                 break;
             case nameof(SettingsViewModel.SelectedTextProvider):
             case nameof(SettingsViewModel.CustomLlmEndpoint):
@@ -1483,6 +1576,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Settings.CommitRecordingsFolderChange(selectedFolderPath);
             configuredFolderInitializationError = null;
             SetLibraryAvailable();
+            StartMeetingAutoDetect();
             LoadJobs();
             await RefreshPendingRecoveryCountAsync(lifetimeCancellation.Token);
             RefreshDerivedState();
@@ -2069,10 +2163,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             pendingRecordingBookmarks.Clear();
+            silenceAutoPauseTracker.Reset();
+            DetectedMeetingPromptText = "";
+            LiveCaptionText = "";
             _ = await Recording.StartAsync(
                 Settings.SelectedSource,
                 CurrentCaptureOptions(),
                 lifetimeCancellation.Token);
+            StartLiveCaptionsIfEnabled();
             ShowSleepResumePrompt = false;
             StatusMessage = F("RecordingSourceActive", LocalizedDisplayNames.AudioSource(Settings.SelectedSource));
         }
@@ -2098,6 +2196,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var result = await Recording.StopAsync();
+            StopLiveCaptions();
+            silenceAutoPauseTracker.Reset();
             var savedRecording = result.Recording;
 
             var metadataModified = false;
@@ -2431,7 +2531,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             new TranscriptionAudioPreparer(
                 shouldCompress: () => Settings.CompressAudioBeforeUpload),
             isAutomaticTitleEnabled: () => Settings.AutoNameRecordings,
-            reconcileInterruptedJobsOnConstruction: reconcileInterruptedJobs);
+            reconcileInterruptedJobsOnConstruction: reconcileInterruptedJobs,
+            isRecordingActive: () => IsRecording);
     }
 
     private QueueViewModel CreateQueueViewModel(TranscriptionQueueService service)
@@ -2906,6 +3007,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         disposed = true;
+        StopLiveCaptions();
+        meetingAutoDetectService?.Dispose();
+        meetingAutoDetectService = null;
         transcriptAutosaveTimer.Stop();
         transcriptAutosaveTimer.Tick -= OnTranscriptAutosaveTick;
         TranscriptSegments.CollectionChanged -= OnTranscriptSegmentsCollectionChanged;
@@ -3401,7 +3505,381 @@ public partial class MainViewModel : ObservableObject, IDisposable
         StatusMessage = $"Jumped to bookmark '{bookmark.Label}' ({FormatDuration(TimeSpan.FromSeconds(bookmark.TimestampSeconds))}).";
     }
 
+    [RelayCommand]
+    private void JumpToChapter(RecordingChapter? chapter)
+    {
+        if (chapter is null || SelectedRecording is null)
+        {
+            return;
+        }
+
+        Playback.PlaybackPositionSeconds = Math.Clamp(
+            chapter.TimestampSeconds,
+            0,
+            Playback.SelectedRecordingDurationSeconds);
+        StatusMessage = $"Jumped to chapter '{chapter.Title}' ({FormatDuration(TimeSpan.FromSeconds(chapter.TimestampSeconds))}).";
+    }
+
+    [RelayCommand]
+    private async Task GenerateChaptersAsync()
+    {
+        var recording = SelectedRecording;
+        if (recording is null || !CanMutateSelectedRecording || IsGeneratingChapters || string.IsNullOrWhiteSpace(TranscriptText))
+        {
+            return;
+        }
+
+        IsGeneratingChapters = true;
+        StatusMessage = "Generating topic chapters...";
+        try
+        {
+            IReadOnlyList<RecordingChapter> chapters;
+            if (HasSummaryProviderReady)
+            {
+                using var handler = new LocalOnlyHttpMessageHandler(() => Settings.LocalOnlyMode);
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(3) };
+                var chat = new OpenAICompatibleChatProvider(client);
+                var endpoint = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmEndpoint
+                    : "https://api.openai.com/v1";
+                var model = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmModel
+                    : Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
+                var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
+                    ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
+                    : null;
+                chapters = await chat.GenerateChaptersAsync(
+                    TranscriptText,
+                    TranscriptSegments,
+                    recording.DurationSeconds,
+                    endpoint,
+                    model,
+                    apiKey,
+                    lifetimeCancellation.Token);
+            }
+            else
+            {
+                chapters = OpenAICompatibleChatProvider.GenerateHeuristicChapters(
+                    TranscriptSegments,
+                    recording.DurationSeconds);
+            }
+
+            recording.Metadata.Chapters = [.. chapters];
+            library.UpdateMetadata(recording);
+            RefreshSelectedRecordingChapters(recording);
+            InvalidateExportPreview();
+            StatusMessage = chapters.Count > 0
+                ? $"Generated {chapters.Count} chapter(s) for '{recording.DisplayName}'."
+                : "Not enough timestamped segments to generate chapters.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not generate chapters: {ExceptionMessage(ex)}");
+        }
+        finally
+        {
+            IsGeneratingChapters = false;
+        }
+    }
+
+    public void UpdateSelectedRecordingTags(string rawTags)
+    {
+        var selected = SelectedRecording;
+        if (selected is null || !CanMutateSelectedRecording)
+        {
+            return;
+        }
+
+        var parsed = (rawTags ?? "")
+            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.TrimStart('#').Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        selected.Metadata.Tags = parsed;
+        library.UpdateMetadata(selected);
+        InvalidateExportPreview();
+        _ = Library.RefreshAsync(lifetimeCancellation.Token);
+        StatusMessage = parsed.Count > 0
+            ? $"Updated tags: {string.Join(", ", parsed.Select(t => $"#{t}"))}"
+            : $"Cleared tags for '{selected.DisplayName}'.";
+    }
+
+    [RelayCommand]
+    private async Task OffloadSelectedRecordingAudioAsync()
+    {
+        var selected = SelectedRecording;
+        if (selected is null || !CanOffloadSelectedRecordingAudio)
+        {
+            return;
+        }
+
+        if (!TryBuildCloudflareR2Configuration(out var config, out var validationError))
+        {
+            ShowError(validationError);
+            return;
+        }
+
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        cloudBackupCancellation = operationCts;
+        IsCloudBackupBusy = true;
+        CloudBackupStatusText = $"Verifying '{selected.DisplayName}' in Cloudflare R2 before freeing local space...";
+        try
+        {
+            Playback.StopPlayback(resetPosition: true);
+            using var service = CreateCloudBackupService(config!);
+            var freed = await service.OffloadLocalAudioAsync(library, selected, operationCts.Token);
+            await Library.RefreshAsync(operationCts.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == selected.Id);
+            CloudBackupStatusText = $"Freed {FormatByteSize(freed)} locally. Audio remains safely archived in Cloudflare R2.";
+            StatusMessage = CloudBackupStatusText;
+        }
+        catch (Exception ex)
+        {
+            CloudBackupStatusText = $"Could not offload audio: {ExceptionMessage(ex)}";
+            ShowError(CloudBackupStatusText);
+        }
+        finally
+        {
+            if (ReferenceEquals(cloudBackupCancellation, operationCts))
+            {
+                cloudBackupCancellation = null;
+            }
+
+            IsCloudBackupBusy = false;
+            OnPropertyChanged(nameof(IsSelectedRecordingOffloaded));
+            OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadSelectedRecordingAudioAsync()
+    {
+        var selected = SelectedRecording;
+        if (selected is null || IsCloudBackupBusy)
+        {
+            return;
+        }
+
+        if (!TryBuildCloudflareR2Configuration(out var config, out var validationError))
+        {
+            ShowError(validationError);
+            return;
+        }
+
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        cloudBackupCancellation = operationCts;
+        IsCloudBackupBusy = true;
+        CloudBackupStatusText = $"Downloading '{selected.DisplayName}' audio from Cloudflare R2...";
+        try
+        {
+            using var service = CreateCloudBackupService(config!);
+            var bytes = await service.DownloadOffloadedAudioAsync(library, selected, operationCts.Token);
+            await Library.RefreshAsync(operationCts.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == selected.Id);
+            CloudBackupStatusText = $"Downloaded {FormatByteSize(bytes)} from Cloudflare R2. Ready to play.";
+            StatusMessage = CloudBackupStatusText;
+        }
+        catch (Exception ex)
+        {
+            CloudBackupStatusText = $"Could not download audio from R2: {ExceptionMessage(ex)}";
+            ShowError(CloudBackupStatusText);
+        }
+        finally
+        {
+            if (ReferenceEquals(cloudBackupCancellation, operationCts))
+            {
+                cloudBackupCancellation = null;
+            }
+
+            IsCloudBackupBusy = false;
+            OnPropertyChanged(nameof(IsSelectedRecordingOffloaded));
+            OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
+        }
+    }
+
+    [RelayCommand]
+    private async Task OffloadOlderRecordingsAsync()
+    {
+        if (IsCloudBackupBusy)
+        {
+            return;
+        }
+
+        if (!TryBuildCloudflareR2Configuration(out var config, out var validationError))
+        {
+            ShowError(validationError);
+            return;
+        }
+
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        cloudBackupCancellation = operationCts;
+        IsCloudBackupBusy = true;
+        var days = Math.Max(1, Settings.AutoOffloadDays);
+        CloudBackupStatusText = $"Freeing local audio for verified R2 recordings older than {days} days...";
+        try
+        {
+            using var service = CreateCloudBackupService(config!);
+            var summary = await service.OffloadOlderVerifiedRecordingsAsync(library, days, operationCts.Token);
+            if (summary.RecordingsOffloaded > 0)
+            {
+                await Library.RefreshAsync(operationCts.Token);
+            }
+
+            CloudBackupStatusText =
+                $"Freed {FormatByteSize(summary.BytesFreed)} across {summary.RecordingsOffloaded} recording(s) (skipped {summary.RecordingsSkipped}).";
+            StatusMessage = CloudBackupStatusText;
+        }
+        catch (Exception ex)
+        {
+            CloudBackupStatusText = $"Space offload failed: {ExceptionMessage(ex)}";
+            ShowError(CloudBackupStatusText);
+        }
+        finally
+        {
+            if (ReferenceEquals(cloudBackupCancellation, operationCts))
+            {
+                cloudBackupCancellation = null;
+            }
+
+            IsCloudBackupBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartDetectedMeetingRecordingAsync()
+    {
+        DetectedMeetingPromptText = "";
+        if (!IsRecording)
+        {
+            await ToggleRecordingAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void DismissMeetingDetected()
+    {
+        DetectedMeetingPromptText = "";
+    }
+
+    private void StartMeetingAutoDetect()
+    {
+        if (meetingAutoDetectService is not null)
+        {
+            return;
+        }
+
+        meetingAutoDetectService = new MeetingAutoDetectService(
+            isEnabled: () => Settings.EnableMeetingAutoDetect && !disposed && !shuttingDown,
+            isRecording: () => IsRecording);
+        meetingAutoDetectService.MeetingDetected += evt =>
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            void ShowPrompt()
+            {
+                if (!IsRecording && Settings.EnableMeetingAutoDetect)
+                {
+                    DetectedMeetingPromptText = $"Meeting detected ({evt.AppDisplayName}) — start recording with WSR?";
+                }
+            }
+
+            if (dispatcher is null || dispatcher.CheckAccess())
+            {
+                ShowPrompt();
+            }
+            else if (!dispatcher.HasShutdownStarted)
+            {
+                dispatcher.BeginInvoke(ShowPrompt, DispatcherPriority.Background);
+            }
+        };
+        meetingAutoDetectService.Start();
+    }
+
+    private void StartLiveCaptionsIfEnabled()
+    {
+        StopLiveCaptions();
+        if (!Settings.EnableLiveCaptions)
+        {
+            return;
+        }
+
+        liveCaptionsService = new LiveCaptionsService(
+            activeAudioPathProvider: () => Recording.ActiveSegmentPath,
+            modelIdProvider: () => Settings.LocalWhisperModel,
+            modelManager: WhisperModels);
+        liveCaptionsService.CaptionUpdated += text =>
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            void UpdateCaption()
+            {
+                if (IsRecording && Settings.EnableLiveCaptions)
+                {
+                    LiveCaptionText = text;
+                }
+            }
+
+            if (dispatcher is null || dispatcher.CheckAccess())
+            {
+                UpdateCaption();
+            }
+            else if (!dispatcher.HasShutdownStarted)
+            {
+                dispatcher.BeginInvoke(UpdateCaption, DispatcherPriority.Background);
+            }
+        };
+        liveCaptionsService.Start();
+    }
+
+    private void StopLiveCaptions()
+    {
+        liveCaptionsService?.Dispose();
+        liveCaptionsService = null;
+        LiveCaptionText = "";
+    }
+
+    private void CheckSilenceAutoPauseGuard()
+    {
+        if (!IsRecording || IsRecordingPaused || Settings.SilenceAutoPauseMinutes <= 0)
+        {
+            return;
+        }
+
+        var triggered = silenceAutoPauseTracker.Update(
+            Recording.MicrophoneLevel,
+            Recording.SystemLevel,
+            TimeSpan.FromMinutes(Settings.SilenceAutoPauseMinutes),
+            DateTimeOffset.UtcNow,
+            out _);
+        if (!triggered || Interlocked.Exchange(ref silenceAutoPauseInFlight, 1) != 0)
+        {
+            return;
+        }
+
+        _ = AutoPauseAfterExtendedSilenceAsync();
+    }
+
+    private async Task AutoPauseAfterExtendedSilenceAsync()
+    {
+        try
+        {
+            if (IsRecording && !IsRecordingPaused)
+            {
+                await Recording.PauseAsync(RecordingPauseReason.Manual, lifetimeCancellation.Token);
+                StopLiveCaptions();
+                StatusMessage = $"Auto-paused recording after {Settings.SilenceAutoPauseMinutes} minutes of continuous silence (Lupa-Stop Guard).";
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            Interlocked.Exchange(ref silenceAutoPauseInFlight, 0);
+        }
+    }
+
     public event EventHandler? RenameRequested;
+    public event EventHandler? ManageTagsRequested;
 
     [RelayCommand]
     private void RequestRenameSelected(RecordingItem? recording = null)
@@ -3418,6 +3896,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         RenameDraft = SelectedRecording.DisplayName;
         RenameRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void RequestManageTags(RecordingItem? recording = null)
+    {
+        if (recording is not null && !ReferenceEquals(SelectedRecording, recording))
+        {
+            SelectedRecording = recording;
+        }
+
+        if (SelectedRecording is null || !CanMutateSelectedRecording)
+        {
+            return;
+        }
+
+        ManageTagsRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]

@@ -1,0 +1,120 @@
+<Window x:Class="WSR.Windows.ActionItemsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Action Items Across Meetings"
+        Icon="Assets/wsr.ico"
+        Width="740"
+        Height="560"
+        MinWidth="580"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Action Items Hub" Style="{StaticResource PanelTitle}" />
+                <TextBlock x:Name="SummaryCountText"
+                           FontSize="13"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           Margin="0,3,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="HideCompletedCheckBox"
+                      Grid.Column="1"
+                      Content="Hide completed"
+                      VerticalAlignment="Center"
+                      Checked="FilterChanged"
+                      Unchecked="FilterChanged" />
+        </Grid>
+
+        <Border Grid.Row="1" Height="1" Background="{DynamicResource BorderBrushMuted}" Margin="0,0,0,12" />
+
+        <ListBox x:Name="ActionItemsList"
+                 Grid.Row="2"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0,0,0,8" />
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource CardSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMuted}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox IsChecked="{Binding IsCompleted, Mode=TwoWay}"
+                                      Click="ItemCheckBox_Click"
+                                      Tag="{Binding}"
+                                      VerticalAlignment="Top"
+                                      Margin="0,2,10,0" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Text}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding SourceMeta}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Button Grid.Column="2"
+                                    Content="Open"
+                                    Style="{StaticResource QuietButton}"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="10,2"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Tag="{Binding}"
+                                    Click="OpenRecording_Click" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="EmptyStateText"
+                   Grid.Row="2"
+                   Text="No action items found yet. Generate summaries for your meetings and action items will automatically appear here."
+                   TextWrapping="Wrap"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   Visibility="Collapsed" />
+
+        <StackPanel Grid.Row="3"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+            <Button Content="Refresh"
+                    Click="Refresh_Click"
+                    Margin="0,0,8,0" />
+            <Button Content="Close"
+                    Width="96"
+                    IsCancel="True"
+                    Click="Close_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

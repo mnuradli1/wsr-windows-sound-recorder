@@ -79,6 +79,7 @@ public sealed class TranscriptionQueueService : IDisposable, IAsyncDisposable
     private readonly ITranscriptionAudioPreparer audioPreparer;
     private readonly Func<AIProvider, bool> isProviderReady;
     private readonly Func<bool> isAutomaticTitleEnabled;
+    private readonly Func<bool> isRecordingActive;
     private readonly TranscriptionQueueOptions options;
     private IReadOnlyList<TranscriptionJob> cachedJobs = [];
     private Task? processingTask;
@@ -98,7 +99,8 @@ public sealed class TranscriptionQueueService : IDisposable, IAsyncDisposable
         ITranscriptionAudioPreparer? audioPreparer = null,
         TranscriptionQueueOptions? options = null,
         Func<bool>? isAutomaticTitleEnabled = null,
-        bool reconcileInterruptedJobsOnConstruction = true)
+        bool reconcileInterruptedJobsOnConstruction = true,
+        Func<bool>? isRecordingActive = null)
     {
         this.library = library ?? throw new ArgumentNullException(nameof(library));
         this.jobStore = jobStore ?? throw new ArgumentNullException(nameof(jobStore));
@@ -109,6 +111,7 @@ public sealed class TranscriptionQueueService : IDisposable, IAsyncDisposable
             shouldCompress: () => this.options.CompressAudioBeforeUpload);
         this.isAutomaticTitleEnabled = isAutomaticTitleEnabled
             ?? (() => this.options.GenerateAutomaticTitles);
+        this.isRecordingActive = isRecordingActive ?? (() => false);
 
         if (this.options.TitleTimeout <= TimeSpan.Zero)
         {
@@ -677,13 +680,52 @@ public sealed class TranscriptionQueueService : IDisposable, IAsyncDisposable
                     SaveJobUnsafe(job);
                 }
             }
+            if (job.Provider == AIProvider.LocalWhisper && isRecordingActive())
+            {
+                RaiseState(
+                    TranscriptionQueueStage.Queued,
+                    $"Paused local Whisper for {recording.DisplayName} while recording is active...",
+                    0.05,
+                    job.Id);
+                while (isRecordingActive())
+                {
+                    await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             RaiseState(
                 TranscriptionQueueStage.Transcribing,
                 $"Transcribing {recording.DisplayName}.",
-                0.6,
+                0.25,
                 job.Id);
+            var transcribeStopwatch = Stopwatch.StartNew();
+            var audioDurationSeconds = Math.Max(1.0, recording.DurationSeconds);
             var response = await aiService
-                .TranscribeAsync(prepared.FilePath, job.Provider, cancellationToken)
+                .TranscribeAsync(
+                    prepared.FilePath,
+                    job.Provider,
+                    ratio =>
+                    {
+                        var clamped = Math.Clamp(ratio, 0, 1);
+                        var mappedProgress = 0.25 + clamped * 0.65;
+                        var elapsed = transcribeStopwatch.Elapsed.TotalSeconds;
+                        var detail = $"{clamped * 100:0}%";
+                        if (clamped >= 0.03 && elapsed >= 1.0)
+                        {
+                            var remainingSec = Math.Max(0, elapsed * (1.0 - clamped) / clamped);
+                            var speed = (audioDurationSeconds * clamped) / elapsed;
+                            var eta = TimeSpan.FromSeconds(remainingSec);
+                            var etaStr = eta.TotalHours >= 1 ? eta.ToString(@"hh\:mm\:ss") : eta.ToString(@"mm\:ss");
+                            detail = $"{clamped * 100:0}% · ~{etaStr} left · {speed:0.0}x realtime";
+                        }
+
+                        RaiseState(
+                            TranscriptionQueueStage.Transcribing,
+                            $"Transcribing {recording.DisplayName} ({detail})",
+                            mappedProgress,
+                            job.Id);
+                    },
+                    cancellationToken)
                 .ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(response.Text))

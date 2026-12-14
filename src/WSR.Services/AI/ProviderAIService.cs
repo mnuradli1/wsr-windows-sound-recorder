@@ -56,25 +56,40 @@ public sealed class ProviderAIService : IAIService
         this.openAiMaxChunkDurationSeconds = Math.Max(1, openAiMaxChunkDurationSeconds);
     }
 
-    public Task<TranscribeResponse> TranscribeAsync(string audioPath, AIProvider provider, CancellationToken cancellationToken = default)
+    public Task<TranscribeResponse> TranscribeAsync(string audioPath, AIProvider provider, CancellationToken cancellationToken = default) =>
+        TranscribeAsync(audioPath, provider, onProgress: null, cancellationToken);
+
+    public Task<TranscribeResponse> TranscribeAsync(
+        string audioPath,
+        AIProvider provider,
+        Action<double>? onProgress,
+        CancellationToken cancellationToken = default)
     {
         return provider switch
         {
             AIProvider.ElevenLabs => TranscribeWithElevenLabsAsync(audioPath, cancellationToken),
             AIProvider.OpenAI => TranscribeWithOpenAIAsync(audioPath, cancellationToken),
-            AIProvider.LocalWhisper => TranscribeWithLocalWhisperAsync(audioPath, cancellationToken),
+            AIProvider.LocalWhisper => TranscribeWithLocalWhisperAsync(audioPath, onProgress, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
         };
     }
 
-    private Task<TranscribeResponse> TranscribeWithLocalWhisperAsync(string audioPath, CancellationToken cancellationToken)
+    private Task<TranscribeResponse> TranscribeWithLocalWhisperAsync(
+        string audioPath,
+        Action<double>? onProgress,
+        CancellationToken cancellationToken)
     {
         var client = localWhisperClient ?? new LocalWhisperWorkerClient();
         var modelManager = whisperModelManager ?? new WhisperModelManager();
         var modelId = selectedWhisperModelProvider?.Invoke() ?? "base";
         var modelPath = modelManager.GetModelPath(modelId);
         var isDualChannel = dualChannelDetector?.Invoke(audioPath) ?? DetectDualChannelSidecar(audioPath);
-        return client.TranscribeAsync(audioPath, modelPath, dualChannel: isDualChannel, cancellationToken: cancellationToken);
+        return client.TranscribeAsync(
+            audioPath,
+            modelPath,
+            dualChannel: isDualChannel,
+            onProgress: onProgress,
+            cancellationToken: cancellationToken);
     }
 
     private static bool DetectDualChannelSidecar(string audioPath)

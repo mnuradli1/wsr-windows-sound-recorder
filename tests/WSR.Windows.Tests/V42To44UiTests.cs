@@ -187,6 +187,60 @@ public sealed class V42To44UiTests : IDisposable
         Assert.True(viewModel.HasSummaryProviderReady);
     }
 
+    [Fact]
+    public void SmartPlaybackSampleProvider_BoostsQuietAudioAndSkipsSustainedSilence()
+    {
+        // Build 2 seconds of quiet speech (0.04) + 1.5 seconds of dead silence (0.0) + 0.5s speech
+        var sr = 16000;
+        var samples = new float[sr * 4];
+        for (var i = 0; i < sr * 2; i++) samples[i] = 0.04f * MathF.Sin(2 * MathF.PI * 440 * i / sr);
+        for (var i = sr * 3 + sr / 2; i < sr * 4; i++) samples[i] = 0.05f * MathF.Sin(2 * MathF.PI * 440 * i / sr);
+
+        var monoSource = new MonoTestProvider(samples, sr);
+        var smart = new WasapiAudioPlaybackEngine.SmartPlaybackSampleProvider(monoSource)
+        {
+            EnableLoudnessNormalization = true,
+            EnableSkipSilence = true
+        };
+
+        var buf = new float[1600]; // 100ms chunks
+        float maxOutputPeak = 0;
+        while (true)
+        {
+            var read = smart.Read(buf, 0, buf.Length);
+            if (read == 0) break;
+            for (var i = 0; i < read; i++) maxOutputPeak = Math.Max(maxOutputPeak, MathF.Abs(buf[i]));
+        }
+
+        Assert.True(maxOutputPeak > 0.08f, $"Expected loudness normalization to boost quiet 0.04 signal, got {maxOutputPeak}");
+        Assert.True(smart.SilenceSkippedSeconds >= 0.8, $"Expected silence skipping >= 0.8s, got {smart.SilenceSkippedSeconds}");
+    }
+
+    [Fact]
+    public void SpeakerBadgeBrushConverter_AssignsDistinctColorsPerSpeaker()
+    {
+        var converter = new SpeakerBadgeBrushConverter();
+        var me = converter.Convert("Me", typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture);
+        var remote = converter.Convert("Remote", typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.NotNull(me);
+        Assert.NotNull(remote);
+        Assert.NotEqual(me, remote);
+    }
+
+    private sealed class MonoTestProvider(float[] data, int sampleRate) : ISampleProvider
+    {
+        private int offset;
+        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1);
+
+        public int Read(float[] buffer, int destOffset, int count)
+        {
+            var available = Math.Min(count, data.Length - offset);
+            Array.Copy(data, offset, buffer, destOffset, available);
+            offset += available;
+            return available;
+        }
+    }
+
     private static MainViewModel CreateTestMainViewModel(string folder, InMemoryCredentialStore creds)
     {
         var settings = new AppSettings { RecordingsFolderPath = folder };

@@ -102,6 +102,12 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private DualChannelMonitorMode selectedMonitorMode = DualChannelMonitorMode.CenteredMono;
 
+    [ObservableProperty]
+    private bool enableSmartSpeedSkipSilence;
+
+    [ObservableProperty]
+    private bool enableLoudnessNormalization = true;
+
     public PlaybackViewModel(
         double initialPlaybackSpeed = 1,
         Func<string, IReadOnlyList<double>>? waveformReader = null,
@@ -151,6 +157,22 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
         {
             wasapi.MonitorMode = value;
+        }
+    }
+
+    partial void OnEnableSmartSpeedSkipSilenceChanged(bool value)
+    {
+        if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
+        {
+            wasapi.EnableSmartSpeedSkipSilence = value;
+        }
+    }
+
+    partial void OnEnableLoudnessNormalizationChanged(bool value)
+    {
+        if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
+        {
+            wasapi.EnableLoudnessNormalization = value;
         }
     }
 

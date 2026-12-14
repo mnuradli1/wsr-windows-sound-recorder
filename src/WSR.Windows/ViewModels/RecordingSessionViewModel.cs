@@ -94,6 +94,8 @@ public sealed partial class RecordingSessionViewModel : ObservableObject, IDispo
                 ? "StatusCapturingAudio"
                 : "StatusIdle");
 
+    public string? ActiveSegmentPath => coordinator.Snapshot.ActiveSegmentPath;
+
     public async Task<RecordingSessionSnapshot> StartAsync(
         AudioSource source,
         AudioCaptureOptions options,

@@ -60,6 +60,19 @@ public partial class SettingsWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    private void SettingsProviderKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.Settings.ApiKeyDraft = SettingsProviderKeyBox.Password;
+        }
+    }
+
+    private void SettingsUseKey_Click(object sender, RoutedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() => SettingsProviderKeyBox.Clear(), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private void SaveR2Credentials_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel)

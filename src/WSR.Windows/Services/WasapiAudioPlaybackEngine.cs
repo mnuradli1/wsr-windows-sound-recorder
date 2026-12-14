@@ -23,7 +23,10 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
     private AudioFileReader? reader;
     private WasapiOut? output;
     private ChannelMonitorSampleProvider? monitorProvider;
+    private SmartPlaybackSampleProvider? smartProvider;
     private DualChannelMonitorMode monitorMode = DualChannelMonitorMode.OriginalStereo;
+    private bool enableSmartSpeedSkipSilence;
+    private bool enableLoudnessNormalization = true;
     private string? openedPath;
     private double speedRatio = 1.0;
     private bool expectedStop;
@@ -48,6 +51,43 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
                 }
             }
         }
+    }
+
+    public bool EnableSmartSpeedSkipSilence
+    {
+        get { lock (gate) { return enableSmartSpeedSkipSilence; } }
+        set
+        {
+            lock (gate)
+            {
+                enableSmartSpeedSkipSilence = value;
+                if (smartProvider is not null)
+                {
+                    smartProvider.EnableSkipSilence = value;
+                }
+            }
+        }
+    }
+
+    public bool EnableLoudnessNormalization
+    {
+        get { lock (gate) { return enableLoudnessNormalization; } }
+        set
+        {
+            lock (gate)
+            {
+                enableLoudnessNormalization = value;
+                if (smartProvider is not null)
+                {
+                    smartProvider.EnableLoudnessNormalization = value;
+                }
+            }
+        }
+    }
+
+    public double SilenceSkippedSeconds
+    {
+        get { lock (gate) { return smartProvider?.SilenceSkippedSeconds ?? 0; } }
     }
 
     public TimeSpan Position
@@ -97,9 +137,14 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             {
                 reader = new AudioFileReader(audioPath);
                 monitorProvider = new ChannelMonitorSampleProvider(reader) { Mode = monitorMode };
+                smartProvider = new SmartPlaybackSampleProvider(monitorProvider)
+                {
+                    EnableSkipSilence = enableSmartSpeedSkipSilence,
+                    EnableLoudnessNormalization = enableLoudnessNormalization
+                };
                 output = new WasapiOut(AudioClientShareMode.Shared, latency: 100);
                 output.PlaybackStopped += OnOutputPlaybackStopped;
-                output.Init(monitorProvider);
+                output.Init(smartProvider);
                 openedPath = audioPath;
             }
             catch (Exception ex)
@@ -204,9 +249,14 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             monitorProvider = new ChannelMonitorSampleProvider(reader) { Mode = monitorMode };
+            smartProvider = new SmartPlaybackSampleProvider(monitorProvider)
+            {
+                EnableSkipSilence = enableSmartSpeedSkipSilence,
+                EnableLoudnessNormalization = enableLoudnessNormalization
+            };
             output = new WasapiOut(AudioClientShareMode.Shared, latency: 100);
             output.PlaybackStopped += OnOutputPlaybackStopped;
-            output.Init(monitorProvider);
+            output.Init(smartProvider);
             openedPath = path;
             expectedStop = false;
             output.Play();
@@ -233,6 +283,7 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
         reader?.Dispose();
         reader = null;
         monitorProvider = null;
+        smartProvider = null;
         openedPath = null;
     }
 
@@ -285,6 +336,103 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             return read;
+        }
+    }
+
+    /// <summary>
+    /// Non-destructive playback DSP providing:
+    /// (1) Loudness Normalization (smooth RMS AGC + soft-knee limiter so quiet
+    /// remote participants and louder local microphones play at balanced volume).
+    /// (2) Smart Speed (Skip Silence) that skips sustained dead air (&lt; -42 dBFS
+    /// for &gt; 450 ms) during review without modifying the underlying audio file.
+    /// </summary>
+    public sealed class SmartPlaybackSampleProvider(ISampleProvider source) : ISampleProvider
+    {
+        private const float SilenceRmsThreshold = 0.008f; // ~ -42 dBFS
+        private const float TargetRms = 0.14f;
+        private const float MaxGain = 3.5f;
+        private const float MinGain = 0.4f;
+        private const double SilenceGraceSeconds = 0.45;
+        private const int MaxConsecutiveSkipReads = 12;
+
+        private float currentGain = 1.0f;
+        private double consecutiveSilentSeconds;
+        private double silenceSkippedSeconds;
+
+        public bool EnableSkipSilence { get; set; }
+        public bool EnableLoudnessNormalization { get; set; } = true;
+        public double SilenceSkippedSeconds => Volatile.Read(ref silenceSkippedSeconds);
+
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            var sampleRate = Math.Max(8000, WaveFormat.SampleRate);
+            var channels = Math.Max(1, WaveFormat.Channels);
+            var read = source.Read(buffer, offset, count);
+
+            if (EnableSkipSilence && read > 0)
+            {
+                var skippedReads = 0;
+                while (read > 0 && skippedReads < MaxConsecutiveSkipReads)
+                {
+                    var chunkRms = ComputeRms(buffer, offset, read);
+                    var chunkDuration = (double)read / (sampleRate * channels);
+                    if (chunkRms < SilenceRmsThreshold)
+                    {
+                        consecutiveSilentSeconds += chunkDuration;
+                        if (consecutiveSilentSeconds >= SilenceGraceSeconds)
+                        {
+                            silenceSkippedSeconds += chunkDuration;
+                            skippedReads++;
+                            read = source.Read(buffer, offset, count);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        consecutiveSilentSeconds = 0;
+                    }
+
+                    break;
+                }
+            }
+            else
+            {
+                consecutiveSilentSeconds = 0;
+            }
+
+            if (EnableLoudnessNormalization && read > 0)
+            {
+                var rms = ComputeRms(buffer, offset, read);
+                var desiredGain = rms > 0.003f
+                    ? Math.Clamp(TargetRms / rms, MinGain, MaxGain)
+                    : 1.0f;
+                // Smooth gain transitions so background noise never pumps harshly.
+                currentGain = currentGain * 0.85f + desiredGain * 0.15f;
+                for (var i = offset; i < offset + read; i++)
+                {
+                    var scaled = buffer[i] * currentGain;
+                    // Soft-knee limiter preventing harsh digital clipping
+                    buffer[i] = MathF.Abs(scaled) > 0.85f
+                        ? MathF.Tanh(scaled)
+                        : scaled;
+                }
+            }
+
+            return read;
+        }
+
+        private static float ComputeRms(float[] buffer, int offset, int count)
+        {
+            double sumSquares = 0;
+            for (var i = offset; i < offset + count; i++)
+            {
+                var s = buffer[i];
+                sumSquares += s * s;
+            }
+
+            return count > 0 ? (float)Math.Sqrt(sumSquares / count) : 0f;
         }
     }
 }

@@ -353,7 +353,7 @@ public sealed class RecordingLibrary
         }
 
         var item = new RecordingItem(metadata!, FolderPath);
-        return File.Exists(item.AudioPath) ? item : null;
+        return File.Exists(item.AudioPath) || item.Metadata.IsAudioOffloaded ? item : null;
     }
 
     private RecordingItem? ReadLegacyRecordingOrNull(string metadataPath)

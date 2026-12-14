@@ -128,6 +128,27 @@ public partial class SettingsViewModel : ObservableObject
     private string obsidianVaultPath = "";
 
     [ObservableProperty]
+    private bool enableFloatingRecordingPill = true;
+
+    [ObservableProperty]
+    private bool enableMeetingAutoDetect = true;
+
+    [ObservableProperty]
+    private int silenceAutoPauseMinutes = 12;
+
+    [ObservableProperty]
+    private bool enableSmartSpeedSkipSilence;
+
+    [ObservableProperty]
+    private bool enablePlaybackLoudnessNormalization = true;
+
+    [ObservableProperty]
+    private bool enableLiveCaptions;
+
+    [ObservableProperty]
+    private int autoOffloadDays = 30;
+
+    [ObservableProperty]
     private string apiKeyDraft = "";
 
     [ObservableProperty]
@@ -196,6 +217,13 @@ public partial class SettingsViewModel : ObservableObject
         cloudflareR2AccountId = settings.CloudflareR2AccountId ?? "";
         cloudflareR2BucketName = settings.CloudflareR2BucketName ?? "";
         obsidianVaultPath = settings.ObsidianVaultPath ?? "";
+        enableFloatingRecordingPill = settings.EnableFloatingRecordingPill;
+        enableMeetingAutoDetect = settings.EnableMeetingAutoDetect;
+        silenceAutoPauseMinutes = Math.Clamp(settings.SilenceAutoPauseMinutes, 0, 120);
+        enableSmartSpeedSkipSilence = settings.EnableSmartSpeedSkipSilence;
+        enablePlaybackLoudnessNormalization = settings.EnablePlaybackLoudnessNormalization;
+        enableLiveCaptions = settings.EnableLiveCaptions;
+        autoOffloadDays = Math.Clamp(settings.AutoOffloadDays, 1, 365);
 
         recordingsFolderPath = settings.RecordingsFolderPath?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(recordingsFolderPath))
@@ -247,6 +275,7 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     public IReadOnlyList<AppThemePreference> ThemeOptions { get; } = Enum.GetValues<AppThemePreference>();
+    public IReadOnlyList<AppLanguagePreference> LanguageOptions { get; } = Enum.GetValues<AppLanguagePreference>();
     public IReadOnlyList<AIProvider> Providers { get; } = Enum.GetValues<AIProvider>();
     public IReadOnlyList<TextAIProvider> TextProviders { get; } = Enum.GetValues<TextAIProvider>();
     public IReadOnlyList<SummaryTemplateKind> SummaryTemplates { get; } = Enum.GetValues<SummaryTemplateKind>();
@@ -534,6 +563,48 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnObsidianVaultPathChanged(string value)
     {
         settings.ObsidianVaultPath = value?.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableFloatingRecordingPillChanged(bool value)
+    {
+        settings.EnableFloatingRecordingPill = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableMeetingAutoDetectChanged(bool value)
+    {
+        settings.EnableMeetingAutoDetect = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnSilenceAutoPauseMinutesChanged(int value)
+    {
+        settings.SilenceAutoPauseMinutes = Math.Clamp(value, 0, 120);
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableSmartSpeedSkipSilenceChanged(bool value)
+    {
+        settings.EnableSmartSpeedSkipSilence = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnablePlaybackLoudnessNormalizationChanged(bool value)
+    {
+        settings.EnablePlaybackLoudnessNormalization = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableLiveCaptionsChanged(bool value)
+    {
+        settings.EnableLiveCaptions = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnAutoOffloadDaysChanged(int value)
+    {
+        settings.AutoOffloadDays = Math.Clamp(value, 1, 365);
         PersistSettings(L("SettingsReady"));
     }
 

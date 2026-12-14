@@ -1,10 +1,17 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using WSR.Core.Models;
 using WSR.Core.Storage;
 
 namespace WSR.Services.AI;
+
+public sealed record MeetingCitation(
+    Guid RecordingId,
+    string RecordingTitle,
+    double TimestampSeconds,
+    string DisplayLabel);
 
 public sealed record ScopedMeetingContext(
     Guid RecordingId,
@@ -116,9 +123,202 @@ public sealed class OpenAICompatibleChatProvider
             baseUrl,
             model,
             apiKey,
-            systemPrompt: "Answer the user's question strictly from the provided meeting excerpts. Cite recording titles when stating decisions or facts. If the answer is not in the excerpts, say so clearly.",
+            systemPrompt: "Answer the user's question strictly from the provided meeting excerpts. Whenever you cite a decision or fact, include an inline citation formatted as [Recording Title · HH:MM:SS] (or [Recording Title · MM:SS] if under 1 hour). If the answer is not in the excerpts, say so clearly.",
             userPrompt: $"Meetings:\n{contextBuilder}\nQuestion:\n{question.Trim()}",
             cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RecordingChapter>> GenerateChaptersAsync(
+        string transcript,
+        IReadOnlyList<TranscriptSegment> segments,
+        double durationSeconds,
+        string baseUrl,
+        string model,
+        string? apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        var input = BuildTimestampedTranscript(transcript, segments);
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return [];
+        }
+
+        if (input.Length > 36_000)
+        {
+            input = input[..36_000];
+        }
+
+        var response = await CompleteChatAsync(
+            baseUrl,
+            model,
+            apiKey,
+            systemPrompt: "Divide this meeting into 4 to 10 logical topic chapters. Return ONLY one chapter per line formatted strictly as: [HH:MM:SS] Short Chapter Title",
+            userPrompt: $"Total Duration: {TimeSpan.FromSeconds(Math.Max(0, durationSeconds)):hh\\:mm\\:ss}\n\nTranscript:\n{input}",
+            cancellationToken).ConfigureAwait(false);
+
+        var parsed = ParseChaptersFromText(response, durationSeconds);
+        return parsed.Count > 0 ? parsed : GenerateHeuristicChapters(segments, durationSeconds);
+    }
+
+    public static IReadOnlyList<RecordingChapter> ParseChaptersFromText(string text, double maxDurationSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var chapters = new List<RecordingChapter>();
+        var regex = new Regex(@"^\s*(?:[-*]\s*)?\[?(?<ts>(?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*[-–—:·]?\s*(?<title>.+)$", RegexOptions.Multiline);
+        foreach (Match match in regex.Matches(text))
+        {
+            if (!TryParseTimestampSeconds(match.Groups["ts"].Value, out var seconds))
+            {
+                continue;
+            }
+
+            var title = match.Groups["title"].Value.Trim().Trim('*', '"', '\'');
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            if (maxDurationSeconds > 0)
+            {
+                seconds = Math.Clamp(seconds, 0, maxDurationSeconds);
+            }
+
+            chapters.Add(new RecordingChapter { TimestampSeconds = seconds, Title = title });
+        }
+
+        return chapters
+            .OrderBy(c => c.TimestampSeconds)
+            .GroupBy(c => (int)c.TimestampSeconds)
+            .Select(g => g.First())
+            .ToList();
+    }
+
+    public static IReadOnlyList<RecordingChapter> GenerateHeuristicChapters(
+        IReadOnlyList<TranscriptSegment> segments,
+        double durationSeconds)
+    {
+        if (segments is null || segments.Count == 0 || durationSeconds <= 60)
+        {
+            return [];
+        }
+
+        var bucketSeconds = durationSeconds >= 3600 ? 600.0 : 180.0;
+        var chapters = new List<RecordingChapter>();
+        double nextBucket = 0;
+        var chapterIndex = 1;
+        foreach (var seg in segments.Where(s => s.StartTime.HasValue && !string.IsNullOrWhiteSpace(s.Text)))
+        {
+            var start = seg.StartTime!.Value;
+            if (start < nextBucket)
+            {
+                continue;
+            }
+
+            var words = seg.Text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(6);
+            var snippet = string.Join(' ', words);
+            chapters.Add(new RecordingChapter
+            {
+                TimestampSeconds = start,
+                Title = string.IsNullOrWhiteSpace(snippet) ? $"Part {chapterIndex}" : snippet
+            });
+            chapterIndex++;
+            nextBucket = start + bucketSeconds;
+            if (chapters.Count >= 12)
+            {
+                break;
+            }
+        }
+
+        return chapters;
+    }
+
+    public static IReadOnlyList<MeetingCitation> ParseCitations(
+        string answer,
+        IReadOnlyList<ScopedMeetingContext> meetings)
+    {
+        if (string.IsNullOrWhiteSpace(answer) || meetings is null || meetings.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<MeetingCitation>();
+        var regex = new Regex(@"\[(?<title>[^\]·|]+?)\s*[·|]\s*(?<ts>(?:\d{1,2}:)?\d{1,2}:\d{2})\]");
+        foreach (Match match in regex.Matches(answer))
+        {
+            var title = match.Groups["title"].Value.Trim();
+            if (!TryParseTimestampSeconds(match.Groups["ts"].Value, out var seconds))
+            {
+                continue;
+            }
+
+            var matchedMeeting = meetings.FirstOrDefault(m =>
+                string.Equals(m.DisplayName, title, StringComparison.OrdinalIgnoreCase) ||
+                m.DisplayName.Contains(title, StringComparison.OrdinalIgnoreCase) ||
+                title.Contains(m.DisplayName, StringComparison.OrdinalIgnoreCase));
+            if (matchedMeeting is null)
+            {
+                continue;
+            }
+
+            var tsLabel = TimeSpan.FromSeconds(seconds).TotalHours >= 1
+                ? TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss")
+                : TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss");
+            results.Add(new MeetingCitation(
+                matchedMeeting.RecordingId,
+                matchedMeeting.DisplayName,
+                seconds,
+                $"{matchedMeeting.DisplayName} · {tsLabel}"));
+        }
+
+        return results
+            .DistinctBy(c => (c.RecordingId, (int)c.TimestampSeconds))
+            .ToList();
+    }
+
+    private static string BuildTimestampedTranscript(string transcript, IReadOnlyList<TranscriptSegment> segments)
+    {
+        if (segments is { Count: > 0 } && segments.Any(s => s.StartTime.HasValue))
+        {
+            var sb = new StringBuilder();
+            foreach (var s in segments.Where(s => !string.IsNullOrWhiteSpace(s.Text)))
+            {
+                var ts = TimeSpan.FromSeconds(Math.Max(0, s.StartTime ?? 0));
+                var speaker = string.IsNullOrWhiteSpace(s.Speaker) ? "" : $"{s.Speaker}: ";
+                sb.AppendLine($"[{ts:hh\\:mm\\:ss}] {speaker}{s.Text.Trim()}");
+            }
+
+            return sb.ToString();
+        }
+
+        return transcript?.Trim() ?? "";
+    }
+
+    public static bool TryParseTimestampSeconds(string value, out double seconds)
+    {
+        seconds = 0;
+        var parts = value.Trim().Split(':');
+        if (parts.Length == 2 &&
+            int.TryParse(parts[0], out var m) &&
+            int.TryParse(parts[1], out var s))
+        {
+            seconds = m * 60 + s;
+            return true;
+        }
+
+        if (parts.Length == 3 &&
+            int.TryParse(parts[0], out var h) &&
+            int.TryParse(parts[1], out var min) &&
+            int.TryParse(parts[2], out var sec))
+        {
+            seconds = h * 3600 + min * 60 + sec;
+            return true;
+        }
+
+        return false;
     }
 
     public async Task<string> CompleteChatAsync(

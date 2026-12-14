@@ -102,6 +102,13 @@ public sealed class AppSettings
     public string? CloudflareR2AccountId { get; set; }
     public string? CloudflareR2BucketName { get; set; }
     public string? ObsidianVaultPath { get; set; }
+    public bool EnableFloatingRecordingPill { get; set; } = true;
+    public bool EnableMeetingAutoDetect { get; set; } = true;
+    public int SilenceAutoPauseMinutes { get; set; } = 12;
+    public bool EnableSmartSpeedSkipSilence { get; set; }
+    public bool EnablePlaybackLoudnessNormalization { get; set; } = true;
+    public bool EnableLiveCaptions { get; set; }
+    public int AutoOffloadDays { get; set; } = 30;
 }
 
 [JsonConverter(typeof(AppLanguagePreferenceJsonConverter))]
@@ -209,7 +216,9 @@ public enum TranscriptExportFormat
     Markdown,
     Text,
     Srt,
-    Docx
+    Docx,
+    HtmlRecap,
+    PdfRecap
 }
 
 public sealed class TranscribeResponse

@@ -26,7 +26,8 @@ public sealed record RecordingSessionSnapshot(
     int CompletedSegmentCount,
     bool HasActiveSegment,
     Guid? FinalRecordingId,
-    string? RecoveryNote)
+    string? RecoveryNote,
+    string? ActiveSegmentPath = null)
 {
     public bool HasSession => SessionId is not null;
 }
@@ -935,7 +936,10 @@ public sealed class RecordingSessionCoordinator : IDisposable
             current?.CompletedSegments.Count ?? 0,
             current?.ActiveSegment is not null,
             current?.FinalRecordingId,
-            current?.RecoveryNote);
+            current?.RecoveryNote,
+            current?.ActiveSegment?.FileName is { } activeFileName
+                ? Path.Combine(library.FolderPath, activeFileName)
+                : null);
     }
 
     private RecordingSessionManifest RequiredManifestLocked()

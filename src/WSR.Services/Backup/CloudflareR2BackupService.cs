@@ -34,6 +34,11 @@ public sealed record BackupRestoreSummary(
     int FilesSkippedAlreadyLocal,
     long BytesRestored);
 
+public sealed record BackupOffloadSummary(
+    int RecordingsOffloaded,
+    long BytesFreed,
+    int RecordingsSkipped);
+
 /// <summary>
 /// Opt-in 1-way Auto-Backup and On-Demand Restore engine for Cloudflare R2
 /// (S3-compatible, zero egress fees). Uses incremental SHA-256 change tracking
@@ -154,6 +159,10 @@ public sealed class CloudflareR2BackupService : IDisposable
                 return new BackupSyncSummary(recordings.Count, uploadedFiles, skippedFiles, bytesUploaded, PausedBecauseRecordingOrAirGapped: true);
             }
 
+            var recordingAudioUploadedOrVerified = false;
+            var audioFileName = Path.GetFileName(recording.AudioPath);
+            var expectedAudioKey = $"{NormalizedPrefix()}{recording.StorageKey}/{(config.EncryptBackups ? $"{audioFileName}{EncryptedSuffix}" : audioFileName)}";
+
             foreach (var localPath in OwnedLocalFiles(recording))
             {
                 if (!File.Exists(localPath))
@@ -168,6 +177,11 @@ public sealed class CloudflareR2BackupService : IDisposable
                     string.Equals(previousHash, sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     skippedFiles++;
+                    if (string.Equals(fileName, audioFileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        recordingAudioUploadedOrVerified = true;
+                    }
+
                     continue;
                 }
 
@@ -176,7 +190,28 @@ public sealed class CloudflareR2BackupService : IDisposable
                 state.UploadedHashes[stateKey] = sha256;
                 uploadedFiles++;
                 bytesUploaded += uploadedSize;
+                if (string.Equals(fileName, audioFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    recordingAudioUploadedOrVerified = true;
+                }
+
                 SaveState(state);
+            }
+
+            if (recordingAudioUploadedOrVerified &&
+                (recording.Metadata.CloudSyncStatus != CloudSyncStatus.Synced ||
+                 !string.Equals(recording.Metadata.CloudAudioObjectKey, expectedAudioKey, StringComparison.Ordinal)))
+            {
+                recording.Metadata.CloudSyncStatus = CloudSyncStatus.Synced;
+                recording.Metadata.CloudAudioObjectKey = expectedAudioKey;
+                recording.Metadata.CloudSyncedAt = DateTimeOffset.UtcNow;
+                try
+                {
+                    library.UpdateMetadata(recording);
+                }
+                catch
+                {
+                }
             }
         }
 
@@ -276,6 +311,158 @@ public sealed class CloudflareR2BackupService : IDisposable
         while (!string.IsNullOrEmpty(continuationToken));
 
         return new BackupRestoreSummary(restored, skipped, bytesRestored);
+    }
+
+    /// <summary>
+    /// Smart Local Space Offload: verifies the recording's audio object exists in
+    /// Cloudflare R2 first (fail-closed), then deletes only the large local audio
+    /// file while preserving metadata, transcript, segments, and summary locally so
+    /// FTS5 search and notes remain 100% instant.
+    /// </summary>
+    public async Task<long> OffloadLocalAudioAsync(
+        RecordingLibrary library,
+        RecordingItem recording,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(recording);
+        EnsureCloudAllowed();
+
+        if (!File.Exists(recording.AudioPath))
+        {
+            return 0;
+        }
+
+        var audioFileName = Path.GetFileName(recording.AudioPath);
+        var objectKey = !string.IsNullOrWhiteSpace(recording.Metadata.CloudAudioObjectKey)
+            ? recording.Metadata.CloudAudioObjectKey!
+            : $"{NormalizedPrefix()}{recording.StorageKey}/{(config.EncryptBackups ? $"{audioFileName}{EncryptedSuffix}" : audioFileName)}";
+
+        // Fail-closed: verify object exists and is non-empty in R2 before freeing local audio.
+        var head = await s3Client.GetObjectMetadataAsync(
+            new GetObjectMetadataRequest
+            {
+                BucketName = config.BucketName.Trim(),
+                Key = objectKey
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (head.ContentLength <= 0)
+        {
+            throw new InvalidOperationException("Cloudflare R2 verification failed: remote audio object is empty.");
+        }
+
+        var freedBytes = new FileInfo(recording.AudioPath).Length;
+        recording.Metadata.CloudAudioObjectKey = objectKey;
+        recording.Metadata.IsAudioOffloaded = true;
+        recording.Metadata.CloudSyncStatus = CloudSyncStatus.OffloadedToCloud;
+        library.UpdateMetadata(recording);
+
+        File.Delete(recording.AudioPath);
+        return freedBytes;
+    }
+
+    /// <summary>
+    /// On-demand 1-click download &amp; decrypt of an offloaded recording's audio
+    /// from Cloudflare R2 (zero egress fees) back to local disk.
+    /// </summary>
+    public async Task<long> DownloadOffloadedAudioAsync(
+        RecordingLibrary library,
+        RecordingItem recording,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(recording);
+        EnsureCloudAllowed();
+
+        if (File.Exists(recording.AudioPath))
+        {
+            if (recording.Metadata.IsAudioOffloaded)
+            {
+                recording.Metadata.IsAudioOffloaded = false;
+                recording.Metadata.CloudSyncStatus = CloudSyncStatus.Synced;
+                library.UpdateMetadata(recording);
+            }
+
+            return new FileInfo(recording.AudioPath).Length;
+        }
+
+        var audioFileName = Path.GetFileName(recording.AudioPath);
+        var objectKey = !string.IsNullOrWhiteSpace(recording.Metadata.CloudAudioObjectKey)
+            ? recording.Metadata.CloudAudioObjectKey!
+            : $"{NormalizedPrefix()}{recording.StorageKey}/{(config.EncryptBackups ? $"{audioFileName}{EncryptedSuffix}" : audioFileName)}";
+
+        using var getResponse = await s3Client.GetObjectAsync(
+            new GetObjectRequest
+            {
+                BucketName = config.BucketName.Trim(),
+                Key = objectKey
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        using var memory = new MemoryStream();
+        await getResponse.ResponseStream.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
+        var rawBytes = memory.ToArray();
+        var isEncrypted = objectKey.EndsWith(EncryptedSuffix, StringComparison.OrdinalIgnoreCase);
+        var finalBytes = isEncrypted
+            ? BackupEncryption.Decrypt(rawBytes, config.EncryptionPassphrase ?? "")
+            : rawBytes;
+
+        var tempPath = Path.Combine(recording.FolderPath, $".ondemand-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllBytesAsync(tempPath, finalBytes, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, recording.AudioPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
+
+        recording.Metadata.IsAudioOffloaded = false;
+        recording.Metadata.CloudSyncStatus = CloudSyncStatus.Synced;
+        library.UpdateMetadata(recording);
+        return finalBytes.Length;
+    }
+
+    public async Task<BackupOffloadSummary> OffloadOlderVerifiedRecordingsAsync(
+        RecordingLibrary library,
+        int olderThanDays,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        EnsureCloudAllowed();
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, olderThanDays));
+        var recordings = library.LoadRecordings();
+        var offloaded = 0;
+        var skipped = 0;
+        long bytesFreed = 0;
+
+        foreach (var recording in recordings)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!recording.HasLocalAudio ||
+                recording.StartedAt > cutoff ||
+                recording.Metadata.CloudSyncStatus != CloudSyncStatus.Synced)
+            {
+                skipped++;
+                continue;
+            }
+
+            try
+            {
+                bytesFreed += await OffloadLocalAudioAsync(library, recording, cancellationToken).ConfigureAwait(false);
+                offloaded++;
+            }
+            catch
+            {
+                skipped++;
+            }
+        }
+
+        return new BackupOffloadSummary(offloaded, bytesFreed, skipped);
     }
 
     private async Task<long> UploadFileAsync(

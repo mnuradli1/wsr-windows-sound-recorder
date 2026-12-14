@@ -45,6 +45,8 @@ public static class TranscriptExporter
             TranscriptExportFormat.Text => WriteText(ExportPath(recording, ".export.txt"), PlainText(recording, transcriptText, summaryMarkdown)),
             TranscriptExportFormat.Srt => WriteText(ExportPath(recording, ".export.srt"), Srt(segments)),
             TranscriptExportFormat.Docx => WriteDocx(ExportPath(recording, ".export.docx"), recording, transcriptText, labels, summaryMarkdown),
+            TranscriptExportFormat.HtmlRecap => WriteText(ExportPath(recording, ".recap.html"), HtmlRecap(recording, transcriptText, labels, summaryMarkdown)),
+            TranscriptExportFormat.PdfRecap => WritePdfRecap(ExportPath(recording, ".recap.pdf"), recording, transcriptText, labels, summaryMarkdown),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
         };
     }
@@ -131,8 +133,147 @@ public static class TranscriptExporter
             TranscriptExportFormat.Text => PlainText(recording, transcriptText),
             TranscriptExportFormat.Srt => Srt(segments),
             TranscriptExportFormat.Docx => PlainText(recording, transcriptText),
+            TranscriptExportFormat.HtmlRecap => Markdown(recording, transcriptText, labels),
+            TranscriptExportFormat.PdfRecap => Markdown(recording, transcriptText, labels),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
         };
+    }
+
+    private static string HtmlRecap(
+        RecordingItem recording,
+        string transcriptText,
+        TranscriptExportLabels labels,
+        string? summaryMarkdown)
+    {
+        var esc = SecurityElement.Escape;
+        var sb = new StringBuilder();
+        sb.AppendLine("<!DOCTYPE html>");
+        sb.AppendLine("<html lang=\"en\"><head><meta charset=\"utf-8\" />");
+        sb.AppendLine($"<title>{esc(recording.DisplayName)} — Executive Recap</title>");
+        sb.AppendLine("<style>");
+        sb.AppendLine("body{font-family:'Segoe UI',system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 24px;color:#0f172a;line-height:1.6}");
+        sb.AppendLine(".header{border-bottom:3px solid #dc2626;padding-bottom:14px;margin-bottom:24px}");
+        sb.AppendLine("h1{margin:0 0 8px;font-size:26px}h2{margin:24px 0 10px;font-size:18px;color:#1e293b;border-bottom:1px solid #e2e8f0;padding-bottom:4px}");
+        sb.AppendLine(".meta{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:#475569}.pill{background:#f1f5f9;padding:3px 10px;border-radius:99px}");
+        sb.AppendLine(".card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px 18px;margin-bottom:18px}");
+        sb.AppendLine("pre{white-space:pre-wrap;font-family:inherit;margin:0}ul{padding-left:20px;margin:6px 0}li{margin:4px 0}");
+        sb.AppendLine(".ts{font-family:Consolas,monospace;color:#2563eb;font-weight:600;margin-right:8px}");
+        sb.AppendLine("@media print{body{margin:0;max-width:none}.card{break-inside:avoid}}");
+        sb.AppendLine("</style></head><body>");
+        sb.AppendLine("<div class=\"header\">");
+        sb.AppendLine($"<h1>{esc(recording.DisplayName)}</h1>");
+        sb.AppendLine("<div class=\"meta\">");
+        sb.AppendLine($"<span class=\"pill\">{esc(labels.Recorded)}: {recording.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}</span>");
+        sb.AppendLine($"<span class=\"pill\">{esc(labels.Duration)}: {TimeSpan.FromSeconds(recording.DurationSeconds):hh\\:mm\\:ss}</span>");
+        sb.AppendLine($"<span class=\"pill\">{esc(labels.Source)}: {esc(labels.SourceValue ?? recording.Source.ToDisplayName())}</span>");
+        if (recording.Metadata.Tags is { Count: > 0 } tags)
+        {
+            sb.AppendLine($"<span class=\"pill\">{esc(string.Join(" ", tags.Select(t => t.StartsWith('#') ? t : $"#{t}")))}</span>");
+        }
+
+        sb.AppendLine("</div></div>");
+
+        if (!string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            sb.AppendLine("<div class=\"card\"><h2>Executive Summary &amp; Action Items</h2>");
+            sb.AppendLine($"<pre>{esc(summaryMarkdown.Trim())}</pre></div>");
+        }
+
+        if (recording.Metadata.Chapters is { Count: > 0 } chapters)
+        {
+            sb.AppendLine("<div class=\"card\"><h2>Chapters</h2><ul>");
+            foreach (var chapter in chapters.OrderBy(c => c.TimestampSeconds))
+            {
+                sb.AppendLine($"<li><span class=\"ts\">{Timestamp(chapter.TimestampSeconds)}</span><strong>{esc(chapter.Title)}</strong></li>");
+            }
+
+            sb.AppendLine("</ul></div>");
+        }
+
+        if (recording.Metadata.Bookmarks is { Count: > 0 } bookmarks)
+        {
+            sb.AppendLine("<div class=\"card\"><h2>Bookmarks</h2><ul>");
+            foreach (var bookmark in bookmarks.OrderBy(b => b.TimestampSeconds))
+            {
+                var note = string.IsNullOrWhiteSpace(bookmark.Note) ? "" : $" &mdash; {esc(bookmark.Note)}";
+                sb.AppendLine($"<li><span class=\"ts\">{Timestamp(bookmark.TimestampSeconds)}</span><strong>{esc(bookmark.Label)}</strong>{note}</li>");
+            }
+
+            sb.AppendLine("</ul></div>");
+        }
+
+        sb.AppendLine($"<h2>{esc(labels.Transcript)}</h2>");
+        sb.AppendLine($"<div class=\"card\"><pre>{esc(transcriptText.Trim())}</pre></div>");
+        sb.AppendLine("</body></html>");
+        return sb.ToString();
+    }
+
+    private static string WritePdfRecap(
+        string path,
+        RecordingItem recording,
+        string transcriptText,
+        TranscriptExportLabels labels,
+        string? summaryMarkdown)
+    {
+        var lines = new List<ExecutivePdfWriter.PdfLine>
+        {
+            new(recording.DisplayName, IsBold: true, FontSize: 18, SpacingAfter: 4),
+            new($"{labels.Recorded}: {recording.StartedAt.LocalDateTime:yyyy-MM-dd HH:mm}  |  {labels.Duration}: {TimeSpan.FromSeconds(recording.DurationSeconds):hh\\:mm\\:ss}  |  {labels.Source}: {labels.SourceValue ?? recording.Source.ToDisplayName()}", IsBold: false, FontSize: 10, SpacingAfter: 12)
+        };
+
+        if (!string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            lines.Add(new("Executive Summary & Action Items", IsBold: true, FontSize: 13, SpacingAfter: 4));
+            foreach (var rawLine in summaryMarkdown.Replace("\r\n", "\n").Split('\n'))
+            {
+                var trimmed = rawLine.Trim();
+                if (trimmed.StartsWith('#'))
+                {
+                    lines.Add(new(trimmed.TrimStart('#', ' '), IsBold: true, FontSize: 11.5, SpacingAfter: 2));
+                }
+                else if (!string.IsNullOrWhiteSpace(trimmed))
+                {
+                    lines.Add(new(trimmed, IsBold: false, FontSize: 10, SpacingAfter: 2));
+                }
+            }
+
+            lines.Add(new("", IsBold: false, FontSize: 6, SpacingAfter: 6));
+        }
+
+        if (recording.Metadata.Chapters is { Count: > 0 } chapters)
+        {
+            lines.Add(new("Chapters", IsBold: true, FontSize: 13, SpacingAfter: 4));
+            foreach (var ch in chapters.OrderBy(c => c.TimestampSeconds))
+            {
+                lines.Add(new($"[{Timestamp(ch.TimestampSeconds)}] {ch.Title}", IsBold: false, FontSize: 10, SpacingAfter: 2));
+            }
+
+            lines.Add(new("", IsBold: false, FontSize: 6, SpacingAfter: 6));
+        }
+
+        if (recording.Metadata.Bookmarks is { Count: > 0 } bookmarks)
+        {
+            lines.Add(new("Bookmarks", IsBold: true, FontSize: 13, SpacingAfter: 4));
+            foreach (var b in bookmarks.OrderBy(b => b.TimestampSeconds))
+            {
+                var note = string.IsNullOrWhiteSpace(b.Note) ? "" : $" - {b.Note}";
+                lines.Add(new($"[{Timestamp(b.TimestampSeconds)}] {b.Label}{note}", IsBold: false, FontSize: 10, SpacingAfter: 2));
+            }
+
+            lines.Add(new("", IsBold: false, FontSize: 6, SpacingAfter: 6));
+        }
+
+        lines.Add(new(labels.Transcript, IsBold: true, FontSize: 13, SpacingAfter: 4));
+        foreach (var rawLine in transcriptText.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (!string.IsNullOrWhiteSpace(rawLine))
+            {
+                lines.Add(new(rawLine.Trim(), IsBold: false, FontSize: 9.5, SpacingAfter: 2));
+            }
+        }
+
+        ExecutivePdfWriter.WriteDocument(path, lines);
+        return path;
     }
 
     private static string WriteText(string path, string value)
@@ -157,6 +298,18 @@ public static class TranscriptExporter
         if (!string.IsNullOrWhiteSpace(summaryMarkdown))
         {
             builder.AppendLine(summaryMarkdown.Trim());
+            builder.AppendLine();
+        }
+
+        if (recording.Metadata.Chapters is { Count: > 0 } chapters)
+        {
+            builder.AppendLine("## Chapters");
+            builder.AppendLine();
+            foreach (var chapter in chapters.OrderBy(c => c.TimestampSeconds))
+            {
+                builder.AppendLine($"- [{Timestamp(chapter.TimestampSeconds)}] **{chapter.Title.Trim()}**");
+            }
+
             builder.AppendLine();
         }
 

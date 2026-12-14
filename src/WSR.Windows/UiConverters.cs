@@ -227,14 +227,19 @@ internal static class LocalizedDisplayNames
         _ => throw new ArgumentOutOfRangeException(nameof(sort), sort, null)
     });
 
-    public static string ExportFormat(TranscriptExportFormat format) => LocalizationService.Current.Get(format switch
+    public static string ExportFormat(TranscriptExportFormat format) => format switch
     {
-        TranscriptExportFormat.Markdown => "ExportMarkdown",
-        TranscriptExportFormat.Text => "ExportText",
-        TranscriptExportFormat.Srt => "ExportSrt",
-        TranscriptExportFormat.Docx => "ExportDocx",
-        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
-    });
+        TranscriptExportFormat.HtmlRecap => "HTML Executive Recap (.html)",
+        TranscriptExportFormat.PdfRecap => "PDF Executive Recap (.pdf)",
+        _ => LocalizationService.Current.Get(format switch
+        {
+            TranscriptExportFormat.Markdown => "ExportMarkdown",
+            TranscriptExportFormat.Text => "ExportText",
+            TranscriptExportFormat.Srt => "ExportSrt",
+            TranscriptExportFormat.Docx => "ExportDocx",
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
+        })
+    };
 
     public static string TranscriptionJobStatus(TranscriptionJobStatus status) => LocalizationService.Current.Get(status switch
     {
@@ -278,6 +283,79 @@ public sealed class RecoveryNoteDisplayConverter : IValueConverter
         return value is string note && !string.IsNullOrWhiteSpace(note)
             ? note
             : LocalizationService.Current.Get("RecoveredTooltip");
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+}
+
+public sealed class SpeakerBadgeBrushConverter : IValueConverter
+{
+    private static readonly System.Windows.Media.Brush[] Palette =
+    [
+        CreateFrozen(37, 99, 235),   // Blue
+        CreateFrozen(220, 38, 38),   // Crimson
+        CreateFrozen(5, 150, 105),   // Emerald
+        CreateFrozen(147, 51, 234),  // Purple
+        CreateFrozen(217, 119, 6),   // Amber
+        CreateFrozen(8, 145, 178),   // Cyan
+        CreateFrozen(219, 39, 119),  // Pink
+        CreateFrozen(79, 70, 229)    // Indigo
+    ];
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var speaker = (value as string)?.Trim();
+        if (string.IsNullOrEmpty(speaker))
+        {
+            return UiThemeResource.Brush("TextSecondaryBrush");
+        }
+
+        var lower = speaker.ToLowerInvariant();
+        if (lower == "me")
+        {
+            return Palette[0];
+        }
+
+        if (lower == "remote")
+        {
+            return Palette[2];
+        }
+
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (var ch in speaker.ToLowerInvariant())
+            {
+                hash = (hash ^ ch) * 16777619;
+            }
+
+            return Palette[hash % Palette.Length];
+        }
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return System.Windows.Data.Binding.DoNothing;
+    }
+
+    private static System.Windows.Media.SolidColorBrush CreateFrozen(byte r, byte g, byte b)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+public sealed class NonEmptyToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value is string text && !string.IsNullOrWhiteSpace(text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

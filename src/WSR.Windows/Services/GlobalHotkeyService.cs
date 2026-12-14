@@ -13,9 +13,15 @@ internal sealed class GlobalHotkeyService : IDisposable
     // range when a window handle is supplied. A process-id-derived value can
     // exceed that range and make registration fail on every normal process.
     private const int HotkeyId = 0x5753;
+    private readonly int registrationId;
     private HwndSource? source;
     private nint windowHandle;
     private bool registered;
+
+    public GlobalHotkeyService(int hotkeyId = HotkeyId)
+    {
+        registrationId = Math.Clamp(hotkeyId, 0x0001, 0xBFFF);
+    }
 
     public event Action? Pressed;
 
@@ -31,7 +37,7 @@ internal sealed class GlobalHotkeyService : IDisposable
 
         source.AddHook(WindowProc);
         var virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
-        registered = RegisterHotKey(windowHandle, HotkeyId, (uint)modifiers | ModNoRepeat, virtualKey);
+        registered = RegisterHotKey(windowHandle, registrationId, (uint)modifiers | ModNoRepeat, virtualKey);
         if (!registered)
         {
             source.RemoveHook(WindowProc);
@@ -49,7 +55,7 @@ internal sealed class GlobalHotkeyService : IDisposable
 
     private nint WindowProc(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (message == WmHotkey && wParam.ToInt32() == HotkeyId)
+        if (message == WmHotkey && wParam.ToInt32() == registrationId)
         {
             handled = true;
             Pressed?.Invoke();
@@ -62,7 +68,7 @@ internal sealed class GlobalHotkeyService : IDisposable
     {
         if (registered && windowHandle != 0)
         {
-            _ = UnregisterHotKey(windowHandle, HotkeyId);
+            _ = UnregisterHotKey(windowHandle, registrationId);
         }
 
         if (source is not null)

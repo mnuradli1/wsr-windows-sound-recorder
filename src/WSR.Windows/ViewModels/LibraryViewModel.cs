@@ -6,11 +6,20 @@ using System.Threading;
 using System.Windows.Threading;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using WSR.Core.Models;
 using WSR.Services.Library;
 using WSR.Windows.Services;
 
 namespace WSR.Windows.ViewModels;
+
+public enum LibraryQuickFilter
+{
+    All,
+    Favorites,
+    Transcribed,
+    DualChannel
+}
 
 /// <summary>
 /// Bindable presentation state for a recording library. Persistence and
@@ -47,6 +56,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
 
     [ObservableProperty]
     private RecordingSortOption selectedSort = RecordingSortOption.NewestFirst;
+
+    [ObservableProperty]
+    private LibraryQuickFilter selectedQuickFilter = LibraryQuickFilter.All;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
@@ -175,6 +187,35 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
             preferredSelectionId: SelectedRecording?.Id,
             successMessage: null,
             CancellationToken.None);
+    }
+
+    partial void OnSelectedQuickFilterChanged(LibraryQuickFilter value)
+    {
+        OnPropertyChanged(nameof(HasLibraryFilter));
+        OnPropertyChanged(nameof(IsAllQuickFilter));
+        OnPropertyChanged(nameof(IsFavoritesQuickFilter));
+        OnPropertyChanged(nameof(IsTranscribedQuickFilter));
+        OnPropertyChanged(nameof(IsDualChannelQuickFilter));
+        _ = ScheduleFilter(
+            debounce: false,
+            refresh: false,
+            preferredSelectionId: SelectedRecording?.Id,
+            successMessage: null,
+            CancellationToken.None);
+    }
+
+    public bool IsAllQuickFilter => SelectedQuickFilter == LibraryQuickFilter.All;
+    public bool IsFavoritesQuickFilter => SelectedQuickFilter == LibraryQuickFilter.Favorites;
+    public bool IsTranscribedQuickFilter => SelectedQuickFilter == LibraryQuickFilter.Transcribed;
+    public bool IsDualChannelQuickFilter => SelectedQuickFilter == LibraryQuickFilter.DualChannel;
+
+    [RelayCommand]
+    private void SetQuickFilter(string? filterName)
+    {
+        if (Enum.TryParse<LibraryQuickFilter>(filterName, ignoreCase: true, out var parsed))
+        {
+            SelectedQuickFilter = parsed;
+        }
     }
 
     /// <summary>
@@ -549,8 +590,48 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
                 await Task.Delay(searchDebounce, cancellationToken).ConfigureAwait(false);
             }
 
-            var results = await workspace.QueryAsync(search, sort, refresh, cancellationToken)
-                .ConfigureAwait(false);
+            var quickFilter = SelectedQuickFilter;
+            IReadOnlyList<RecordingItem> results;
+            Dictionary<Guid, RecordingSearchHit>? searchHits = null;
+            var trimmedSearch = search?.Trim() ?? "";
+            if (trimmedSearch.StartsWith('#') && trimmedSearch.Length > 1)
+            {
+                var tagNeedle = trimmedSearch[1..].Trim();
+                var all = await workspace.QueryAsync(null, sort, refresh, cancellationToken).ConfigureAwait(false);
+                results = all.Where(r => r.Metadata.Tags?.Any(t =>
+                    t.TrimStart('#').Contains(tagNeedle, StringComparison.OrdinalIgnoreCase)) == true).ToList();
+            }
+            else
+            {
+                results = await workspace.QueryAsync(search, sort, refresh, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(trimmedSearch))
+                {
+                    try
+                    {
+                        var hits = workspace.SearchIndex.Search(trimmedSearch);
+                        searchHits = hits.ToDictionary(h => h.RecordingId);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            results = ApplyQuickFilter(results, quickFilter);
+            foreach (var item in results)
+            {
+                if (searchHits is not null && searchHits.TryGetValue(item.Id, out var hit))
+                {
+                    item.SearchMatchSnippet = hit.Snippet;
+                    item.SearchMatchTimestampSeconds = hit.MatchedTimestampSeconds;
+                }
+                else
+                {
+                    item.SearchMatchSnippet = null;
+                    item.SearchMatchTimestampSeconds = null;
+                }
+            }
             cancellationToken.ThrowIfCancellationRequested();
             if (version != Volatile.Read(ref filterVersion))
             {
@@ -736,8 +817,24 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
                a.ImportedAt == b.ImportedAt &&
                left.HasTranscript == right.HasTranscript &&
                left.HasTranscriptSegments == right.HasTranscriptSegments &&
-               left.HasSummary == right.HasSummary;
+               left.HasSummary == right.HasSummary &&
+               left.HasLocalAudio == right.HasLocalAudio &&
+               a.IsFavorite == b.IsFavorite &&
+               a.CloudSyncStatus == b.CloudSyncStatus &&
+               a.IsAudioOffloaded == b.IsAudioOffloaded &&
+               string.Equals(left.TagsDisplay, right.TagsDisplay, StringComparison.Ordinal) &&
+               string.Equals(left.SearchMatchSnippet, right.SearchMatchSnippet, StringComparison.Ordinal);
     }
+
+    private static IReadOnlyList<RecordingItem> ApplyQuickFilter(
+        IReadOnlyList<RecordingItem> items,
+        LibraryQuickFilter filter) => filter switch
+    {
+        LibraryQuickFilter.Favorites => items.Where(r => r.Metadata.IsFavorite).ToList(),
+        LibraryQuickFilter.Transcribed => items.Where(r => r.HasTranscript).ToList(),
+        LibraryQuickFilter.DualChannel => items.Where(r => r.IsDualChannel).ToList(),
+        _ => items
+    };
 
     private Guid? FindSelectionAfterDelete(Guid recordingId)
     {

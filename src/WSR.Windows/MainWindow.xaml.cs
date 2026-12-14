@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private bool restoreSettingsFocusOnClose;
     private bool restoreRenameFocusOnClose;
     private GlobalHotkeyService? globalHotkey;
+    private GlobalHotkeyService? globalBookmarkHotkey;
+    private FloatingRecordingPillWindow? floatingPill;
     private TrayIconService? trayIcon;
     private HwndSource? windowHwndSource;
     private const int WmGetMinMaxInfo = 0x0024;
@@ -119,6 +121,20 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void OpenFullSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (SettingsPopup.IsOpen)
+        {
+            SettingsToggle.IsChecked = false;
+        }
+
+        var dialog = new SettingsWindow(DataContext, initialTabIndex: 0)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
     private void OpenAdvancedSettings_Click(object sender, RoutedEventArgs e)
     {
         if (SettingsPopup.IsOpen)
@@ -127,6 +143,31 @@ public partial class MainWindow : Window
         }
 
         var dialog = new SettingsWindow(DataContext, initialTabIndex: 2)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void OpenActionItems_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dialog = new ActionItemsWindow(
+            viewModel,
+            recordingId =>
+            {
+                var target = viewModel.Library.Recordings.FirstOrDefault(r => r.Id == recordingId)
+                    ?? viewModel.Library.AllRecordings.FirstOrDefault(r => r.Id == recordingId);
+                if (target is not null)
+                {
+                    viewModel.SelectedRecording = target;
+                    WorkspaceTabs.SelectedIndex = 1;
+                }
+            })
         {
             Owner = this
         };
@@ -274,6 +315,7 @@ public partial class MainWindow : Window
             }
 
             DisposeGlobalHotkey();
+            CloseFloatingPill();
             DisposeTrayIcon();
             if (windowHwndSource is not null)
             {
@@ -354,18 +396,90 @@ public partial class MainWindow : Window
         }
 
         globalHotkey = hotkey;
+
+        if (globalBookmarkHotkey is null)
+        {
+            var bookmarkHotkey = new GlobalHotkeyService(0x5754);
+            bookmarkHotkey.Pressed += OnShellBookmarkRequested;
+            if (bookmarkHotkey.Register(this, ModifierKeys.Control | ModifierKeys.Shift, Key.M))
+            {
+                globalBookmarkHotkey = bookmarkHotkey;
+            }
+            else
+            {
+                bookmarkHotkey.Pressed -= OnShellBookmarkRequested;
+                bookmarkHotkey.Dispose();
+            }
+        }
+    }
+
+    private void OnShellBookmarkRequested()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (DataContext is not MainViewModel viewModel)
+            {
+                return;
+            }
+
+            viewModel.AddLiveBookmarkCommand.Execute(null);
+            if (!IsVisible && trayIcon is not null)
+            {
+                trayIcon.ShowBalloon("WSR Bookmark", viewModel.StatusMessage);
+            }
+        });
     }
 
     private void DisposeGlobalHotkey()
     {
-        if (globalHotkey is null)
+        if (globalHotkey is not null)
+        {
+            globalHotkey.Pressed -= OnShellToggleRecordingRequested;
+            globalHotkey.Dispose();
+            globalHotkey = null;
+        }
+
+        if (globalBookmarkHotkey is not null)
+        {
+            globalBookmarkHotkey.Pressed -= OnShellBookmarkRequested;
+            globalBookmarkHotkey.Dispose();
+            globalBookmarkHotkey = null;
+        }
+    }
+
+    private void UpdateFloatingRecordingPill(MainViewModel viewModel)
+    {
+        if (viewModel.IsRecording && viewModel.Settings.EnableFloatingRecordingPill)
+        {
+            if (floatingPill is null)
+            {
+                floatingPill = new FloatingRecordingPillWindow(viewModel);
+                floatingPill.Closed += (_, _) => floatingPill = null;
+                floatingPill.Show();
+            }
+        }
+        else
+        {
+            CloseFloatingPill();
+        }
+    }
+
+    private void CloseFloatingPill()
+    {
+        if (floatingPill is null)
         {
             return;
         }
 
-        globalHotkey.Pressed -= OnShellToggleRecordingRequested;
-        globalHotkey.Dispose();
-        globalHotkey = null;
+        var pill = floatingPill;
+        floatingPill = null;
+        try
+        {
+            pill.Close();
+        }
+        catch
+        {
+        }
     }
 
     private void DisposeTrayIcon()
@@ -445,6 +559,7 @@ public partial class MainWindow : Window
             attachedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             attachedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
             attachedViewModel.RenameRequested -= OnViewModelRenameRequested;
+            attachedViewModel.ManageTagsRequested -= OnViewModelManageTagsRequested;
         }
 
         attachedViewModel = viewModel;
@@ -453,6 +568,7 @@ public partial class MainWindow : Window
             attachedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             attachedViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
             attachedViewModel.RenameRequested += OnViewModelRenameRequested;
+            attachedViewModel.ManageTagsRequested += OnViewModelManageTagsRequested;
             Dispatcher.BeginInvoke(() =>
             {
                 UpdateWaveformMarkers();
@@ -476,6 +592,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsRecording) && sender is MainViewModel stateViewModel)
         {
             trayIcon?.UpdateRecordingState(stateViewModel.IsRecording);
+            Dispatcher.BeginInvoke(() => UpdateFloatingRecordingPill(stateViewModel), DispatcherPriority.Normal);
         }
 
         if (e.PropertyName == nameof(MainViewModel.SummaryText) && sender is MainViewModel summaryVm)
@@ -491,7 +608,9 @@ public partial class MainWindow : Window
             or nameof(MainViewModel.TrimStartSeconds)
             or nameof(MainViewModel.TrimEndSeconds)
             or nameof(MainViewModel.SelectedRecordingDurationSeconds)
-            or nameof(MainViewModel.HasActiveTrim))
+            or nameof(MainViewModel.HasActiveTrim)
+            or nameof(MainViewModel.SelectedRecordingBookmarks)
+            or nameof(MainViewModel.SelectedRecordingChapters))
         {
             Dispatcher.BeginInvoke(UpdateWaveformMarkers, DispatcherPriority.Background);
         }
@@ -723,6 +842,70 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    private void OnViewModelManageTagsRequested(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (DataContext is not MainViewModel { SelectedRecording: { } selected } viewModel)
+            {
+                return;
+            }
+
+            var dialog = new Window
+            {
+                Title = "Manage Tags",
+                Owner = this,
+                Width = 420,
+                Height = 190,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
+            };
+            var tagsBox = new System.Windows.Controls.TextBox
+            {
+                Text = selected.TagsDisplay,
+                Margin = new Thickness(0, 6, 0, 14)
+            };
+            var saveButton = new System.Windows.Controls.Button
+            {
+                Content = "Save Tags",
+                Style = (Style)FindResource("PrimaryButton"),
+                IsDefault = true,
+                Width = 104
+            };
+            var cancelButton = new System.Windows.Controls.Button
+            {
+                Content = LocalizationService.Current.Get("Cancel"),
+                IsCancel = true,
+                Width = 90,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            saveButton.Click += (_, _) =>
+            {
+                viewModel.UpdateSelectedRecordingTags(tagsBox.Text);
+                dialog.DialogResult = true;
+            };
+            var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Tags (comma or space separated, e.g. #client #weekly #design)",
+                Style = (Style)FindResource("SectionLabel")
+            });
+            panel.Children.Add(tagsBox);
+            var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+            buttons.Children.Add(cancelButton);
+            buttons.Children.Add(saveButton);
+            panel.Children.Add(buttons);
+            dialog.Content = panel;
+            dialog.Loaded += (_, _) =>
+            {
+                tagsBox.Focus();
+                tagsBox.SelectAll();
+            };
+            dialog.ShowDialog();
+        }, DispatcherPriority.Input);
+    }
+
     private void AskMeetings_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel)
@@ -730,11 +913,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var candidates = viewModel.Library.Recordings
-            .Where(r => r.HasTranscript)
-            .Take(5)
-            .ToList();
-        if (candidates.Count == 0)
+        if (!viewModel.Library.AllRecordings.Any(r => r.HasTranscript))
         {
             System.Windows.MessageBox.Show(
                 this,
@@ -745,93 +924,25 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new Window
-        {
-            Title = "Ask AI Across Meetings",
-            Owner = this,
-            Width = 620,
-            Height = 480,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
-        };
-
-        var endpoint = viewModel.Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
-            ? viewModel.Settings.CustomLlmEndpoint
-            : "https://api.openai.com/v1";
-        var scopeInfo = new TextBlock
-        {
-            Text = $"Scope: {candidates.Count} transcribed recording(s) · Endpoint: {endpoint}",
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (System.Windows.Media.Brush)FindResource("TextMutedBrush"),
-            Margin = new Thickness(0, 0, 0, 10)
-        };
-        var questionBox = new System.Windows.Controls.TextBox
-        {
-            Height = 36,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        var askButton = new System.Windows.Controls.Button
-        {
-            Content = "Ask",
-            Style = (Style)FindResource("PrimaryButton"),
-            IsDefault = true,
-            Width = 88
-        };
-        var answerBox = new System.Windows.Controls.TextBox
-        {
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-
-        askButton.Click += async (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(questionBox.Text))
+        var dialog = new AskMeetingsWindow(
+            viewModel,
+            (recordingId, timestampSeconds) =>
             {
-                return;
-            }
-
-            askButton.IsEnabled = false;
-            answerBox.Text = "Thinking...";
-            try
-            {
-                answerBox.Text = await viewModel.AskSelectedRecordingsAsync(questionBox.Text.Trim(), candidates);
-            }
-            catch (Exception ex)
-            {
-                answerBox.Text = $"Error: {ex.Message}";
-            }
-            finally
-            {
-                askButton.IsEnabled = true;
-            }
+                var target = viewModel.Library.Recordings.FirstOrDefault(r => r.Id == recordingId)
+                    ?? viewModel.Library.AllRecordings.FirstOrDefault(r => r.Id == recordingId);
+                if (target is not null)
+                {
+                    viewModel.SelectedRecording = target;
+                    viewModel.Playback.PlaybackPositionSeconds = Math.Clamp(
+                        timestampSeconds,
+                        0,
+                        viewModel.Playback.SelectedRecordingDurationSeconds);
+                    WorkspaceTabs.SelectedIndex = 0;
+                }
+            })
+        {
+            Owner = this
         };
-
-        var rootGrid = new Grid { Margin = new Thickness(18) };
-        rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
-        Grid.SetRow(scopeInfo, 0);
-        rootGrid.Children.Add(scopeInfo);
-
-        var inputGrid = new Grid();
-        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(questionBox, 0);
-        Grid.SetColumn(askButton, 1);
-        inputGrid.Children.Add(questionBox);
-        inputGrid.Children.Add(askButton);
-        Grid.SetRow(inputGrid, 1);
-        rootGrid.Children.Add(inputGrid);
-
-        Grid.SetRow(answerBox, 2);
-        rootGrid.Children.Add(answerBox);
-
-        dialog.Content = rootGrid;
-        dialog.Loaded += (_, _) => questionBox.Focus();
         dialog.ShowDialog();
     }
 
@@ -1189,8 +1300,11 @@ public partial class MainWindow : Window
         var canShow = width > 0 && duration > 0;
 
         WaveformPlayhead.Visibility = canShow ? Visibility.Visible : Visibility.Collapsed;
+        WaveformPinsCanvas.Children.Clear();
         if (!canShow)
         {
+            TrimLeftShade.Visibility = Visibility.Collapsed;
+            TrimRightShade.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -1205,6 +1319,74 @@ public partial class MainWindow : Window
         Canvas.SetLeft(WaveformPlayhead, playheadLeft);
         Canvas.SetLeft(TrimStartHandle, trimStartLeft);
         Canvas.SetLeft(TrimEndHandle, trimEndLeft);
+
+        if (viewModel.HasActiveTrim)
+        {
+            TrimLeftShade.Visibility = Visibility.Visible;
+            TrimLeftShade.Height = height;
+            TrimLeftShade.Width = Math.Max(0, trimStartLeft);
+            Canvas.SetLeft(TrimLeftShade, 0);
+
+            var rightStart = Math.Min(width, trimEndLeft + TrimEndHandle.Width);
+            TrimRightShade.Visibility = Visibility.Visible;
+            TrimRightShade.Height = height;
+            TrimRightShade.Width = Math.Max(0, width - rightStart);
+            Canvas.SetLeft(TrimRightShade, rightStart);
+        }
+        else
+        {
+            TrimLeftShade.Visibility = Visibility.Collapsed;
+            TrimRightShade.Visibility = Visibility.Collapsed;
+        }
+
+        var bookmarkBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11));
+        bookmarkBrush.Freeze();
+        foreach (var bookmark in viewModel.SelectedRecordingBookmarks)
+        {
+            var pinX = PositionForSeconds(bookmark.TimestampSeconds, duration, width, 8);
+            var pin = new Border
+            {
+                Width = 8,
+                Height = 14,
+                CornerRadius = new CornerRadius(4),
+                Background = bookmarkBrush,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Bookmark: {bookmark.Label} ({TimeSpan.FromSeconds(bookmark.TimestampSeconds):mm\\:ss})"
+            };
+            pin.MouseLeftButtonDown += (_, args) =>
+            {
+                viewModel.JumpToBookmarkCommand.Execute(bookmark);
+                args.Handled = true;
+            };
+            Canvas.SetLeft(pin, pinX);
+            Canvas.SetTop(pin, 0);
+            WaveformPinsCanvas.Children.Add(pin);
+        }
+
+        var chapterBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(59, 130, 246));
+        chapterBrush.Freeze();
+        foreach (var chapter in viewModel.SelectedRecordingChapters)
+        {
+            var pinX = PositionForSeconds(chapter.TimestampSeconds, duration, width, 6);
+            var marker = new Border
+            {
+                Width = 4,
+                Height = height,
+                CornerRadius = new CornerRadius(2),
+                Background = chapterBrush,
+                Opacity = 0.72,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Chapter: {chapter.Title} ({TimeSpan.FromSeconds(chapter.TimestampSeconds):hh\\:mm\\:ss})"
+            };
+            marker.MouseLeftButtonDown += (_, args) =>
+            {
+                viewModel.JumpToChapterCommand.Execute(chapter);
+                args.Handled = true;
+            };
+            Canvas.SetLeft(marker, pinX);
+            Canvas.SetTop(marker, 0);
+            WaveformPinsCanvas.Children.Add(marker);
+        }
     }
 
     private static double PositionForSeconds(double seconds, double duration, double width, double markerWidth)

@@ -6,6 +6,21 @@ public enum RecordingChannelLayout
     DualMeRemote
 }
 
+public enum CloudSyncStatus
+{
+    LocalOnly,
+    Syncing,
+    Synced,
+    OffloadedToCloud
+}
+
+public sealed class RecordingChapter
+{
+    public double TimestampSeconds { get; set; }
+    public string Title { get; set; } = "";
+    public string? Summary { get; set; }
+}
+
 public sealed class RecordingBookmark
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -44,8 +59,13 @@ public sealed class RecordingMetadata
     public DateTimeOffset? ImportedAt { get; set; }
     public RecordingChannelLayout ChannelLayout { get; set; } = RecordingChannelLayout.Standard;
     public List<RecordingBookmark>? Bookmarks { get; set; }
+    public List<RecordingChapter>? Chapters { get; set; }
     public List<string>? Tags { get; set; }
     public bool IsFavorite { get; set; }
+    public CloudSyncStatus CloudSyncStatus { get; set; } = CloudSyncStatus.LocalOnly;
+    public string? CloudAudioObjectKey { get; set; }
+    public DateTimeOffset? CloudSyncedAt { get; set; }
+    public bool IsAudioOffloaded { get; set; }
 }
 
 public sealed class RecordingItem
@@ -57,6 +77,7 @@ public sealed class RecordingItem
         HasTranscript = File.Exists(TranscriptPath);
         HasTranscriptSegments = File.Exists(TranscriptSegmentsPath);
         HasSummary = File.Exists(SummaryPath);
+        HasLocalAudio = File.Exists(AudioPath);
     }
 
     public RecordingMetadata Metadata { get; }
@@ -71,6 +92,27 @@ public sealed class RecordingItem
     public bool HasTranscript { get; }
     public bool HasTranscriptSegments { get; }
     public bool HasSummary { get; }
+    public bool HasLocalAudio { get; }
+    public bool IsAudioOffloaded => Metadata.IsAudioOffloaded && !HasLocalAudio;
+    public bool IsDualChannel => Metadata.ChannelLayout == RecordingChannelLayout.DualMeRemote;
+    public CloudSyncStatus CloudSyncStatus => IsAudioOffloaded
+        ? CloudSyncStatus.OffloadedToCloud
+        : Metadata.CloudSyncStatus;
+    public bool IsCloudSynced => CloudSyncStatus is CloudSyncStatus.Synced or CloudSyncStatus.OffloadedToCloud;
+    public string CloudSyncBadgeText => CloudSyncStatus switch
+    {
+        CloudSyncStatus.OffloadedToCloud => "R2 Cloud",
+        CloudSyncStatus.Synced => "R2",
+        CloudSyncStatus.Syncing => "Syncing",
+        _ => ""
+    };
+    public string TagsDisplay => Metadata.Tags is { Count: > 0 }
+        ? string.Join(" ", Metadata.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.StartsWith('#') ? t : $"#{t}"))
+        : "";
+    public bool HasTags => !string.IsNullOrEmpty(TagsDisplay);
+    public string? SearchMatchSnippet { get; set; }
+    public double? SearchMatchTimestampSeconds { get; set; }
+    public bool HasSearchMatchSnippet => !string.IsNullOrWhiteSpace(SearchMatchSnippet);
     public string? RecoveryNote => Metadata.RecoveryNote;
 
     public string StorageKey => string.IsNullOrWhiteSpace(Metadata.StorageKey)

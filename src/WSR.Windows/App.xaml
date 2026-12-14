@@ -18,6 +18,8 @@
             <local:SegmentTimestampConverter x:Key="SegmentTimestampConverter" />
             <local:RecoveryNoteDisplayConverter x:Key="RecoveryNoteDisplayConverter" />
             <local:TranscriptionJobStatusDisplayConverter x:Key="TranscriptionJobStatusDisplayConverter" />
+            <local:SpeakerBadgeBrushConverter x:Key="SpeakerBadgeBrushConverter" />
+            <local:NonEmptyToVisibilityConverter x:Key="NonEmptyToVisibilityConverter" />
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
 
             <sys:Double x:Key="FontSizeCaption" xmlns:sys="clr-namespace:System;assembly=mscorlib">13</sys:Double>
