@@ -67,6 +67,31 @@ public sealed class DisplayNameConverter : IValueConverter
         {
             AudioSource source => LocalizedDisplayNames.AudioSource(source),
             AIProvider provider => provider.ToDisplayName(),
+            TextAIProvider textProvider => textProvider switch
+            {
+                TextAIProvider.OpenAI => "OpenAI (Cloud)",
+                TextAIProvider.OpenAICompatible => "OpenAI-Compatible (Ollama / LM Studio / Groq)",
+                TextAIProvider.None => "Disabled (None)",
+                _ => textProvider.ToString()
+            },
+            SummaryTemplateKind template => template switch
+            {
+                SummaryTemplateKind.General => "General Meeting",
+                SummaryTemplateKind.OneOnOne => "1:1 Meeting",
+                SummaryTemplateKind.Standup => "Daily Standup",
+                SummaryTemplateKind.Interview => "Interview Notes",
+                SummaryTemplateKind.TechDesign => "Tech Design Review",
+                SummaryTemplateKind.Custom => "Custom Prompt",
+                _ => template.ToString()
+            },
+            DualChannelMonitorMode monitorMode => monitorMode switch
+            {
+                DualChannelMonitorMode.CenteredMono => "Centered Mono (Me + Remote)",
+                DualChannelMonitorMode.SoloLeftMe => "Solo Me (Left)",
+                DualChannelMonitorMode.SoloRightRemote => "Solo Remote (Right)",
+                DualChannelMonitorMode.OriginalStereo => "Original Stereo (L/R)",
+                _ => monitorMode.ToString()
+            },
             RecordingSortOption sort => LocalizedDisplayNames.Sort(sort),
             TranscriptExportFormat format => LocalizedDisplayNames.ExportFormat(format),
             AppThemePreference theme => LocalizedDisplayNames.Theme(theme),

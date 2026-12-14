@@ -9,7 +9,8 @@
         MinWidth="680"
         MinHeight="560"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource WindowBrush}">
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -18,419 +19,541 @@
 
         <TabControl x:Name="SettingsTabs">
             <TabItem Header="General">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,4,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
-                        <TextBlock Text="Appearance &amp; Language" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                        <Grid Margin="0,0,0,14">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="{loc:Str Appearance}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding Settings.ThemeOptions}"
-                                          SelectedItem="{Binding Settings.SelectedTheme}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Appearance &amp; Language" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Str Appearance}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding Settings.ThemeOptions}"
+                                                  SelectedItem="{Binding Settings.SelectedTheme}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Str Language}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding Settings.LanguageOptions}"
+                                                  SelectedItem="{Binding Settings.SelectedLanguage}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="{loc:Str Language}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding Settings.LanguageOptions}"
-                                          SelectedItem="{Binding Settings.SelectedLanguage}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Meeting Workflow &amp; Shortcuts" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <CheckBox Content="Show Floating Mini Recording Pill (always-on-top timer, Stop &amp; Quick Note)"
+                                          IsChecked="{Binding Settings.EnableFloatingRecordingPill}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="Auto-detect Zoom / Teams / Browser meetings and prompt to record"
+                                          IsChecked="{Binding Settings.EnableMeetingAutoDetect}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="{loc:Str EnableGlobalHotkey}"
+                                          IsChecked="{Binding Settings.EnableGlobalHotkey}"
+                                          Margin="0,0,0,4" />
+                                <TextBlock Text="Global shortcuts: Ctrl+Shift+R (Start/Stop Recording) · Ctrl+Shift+M (Drop Live Bookmark anywhere)"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="27,0,0,10" />
+                                <CheckBox Content="{loc:Str MinimizeToTray}"
+                                          IsChecked="{Binding Settings.MinimizeToTray}"
+                                          Margin="0,0,0,14" />
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Lupa-Stop Guard — auto-pause after continuous silence (minutes, 0 = off):"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,0,10,0" />
+                                    <TextBox Text="{Binding Settings.SilenceAutoPauseMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                             Width="64"
+                                             HorizontalContentAlignment="Center" />
+                                </StackPanel>
                             </StackPanel>
-                        </Grid>
+                        </Border>
 
-                        <TextBlock Text="Meeting Workflow &amp; Shortcuts" Style="{StaticResource PanelTitle}" Margin="0,6,0,10" />
-                        <CheckBox Content="Show Floating Mini Recording Pill (always-on-top timer, Stop &amp; Quick Note)"
-                                  IsChecked="{Binding Settings.EnableFloatingRecordingPill}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Auto-detect Zoom / Teams / Browser meetings and prompt to record"
-                                  IsChecked="{Binding Settings.EnableMeetingAutoDetect}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="{loc:Str EnableGlobalHotkey}"
-                                  IsChecked="{Binding Settings.EnableGlobalHotkey}"
-                                  Margin="0,0,0,4" />
-                        <TextBlock Text="Global shortcuts: Ctrl+Shift+R (Start/Stop Recording) · Ctrl+Shift+M (Drop Live Bookmark anywhere)"
-                                   FontSize="12.5"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="24,0,0,10" />
-                        <CheckBox Content="{loc:Str MinimizeToTray}"
-                                  IsChecked="{Binding Settings.MinimizeToTray}"
-                                  Margin="0,0,0,12" />
-
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,16">
-                            <TextBlock Text="Lupa-Stop Guard — auto-pause after continuous silence (minutes, 0 = off):"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,10,0" />
-                            <TextBox Text="{Binding Settings.SilenceAutoPauseMinutes, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="64"
-                                     HorizontalContentAlignment="Center" />
-                        </StackPanel>
-
-                        <Button Content="Open Logs Folder"
-                                Command="{Binding OpenLogsFolderCommand}"
-                                HorizontalAlignment="Left" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Diagnostic Logs" Style="{StaticResource PanelTitle}" />
+                                    <TextBlock Text="Inspect daily rolling application and capture logs stored in %LocalAppData%\WSR\Logs."
+                                               FontSize="12.5"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Margin="0,3,12,0"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Content="Open Logs Folder"
+                                        Command="{Binding OpenLogsFolderCommand}"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Audio &amp; Self-Test">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,4,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
-                        <TextBlock Text="Capture Devices" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="{loc:Str Microphone}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
-                                <ComboBox ItemsSource="{Binding Settings.MicrophoneDevices}"
-                                          SelectedItem="{Binding Settings.SelectedMicrophoneDevice}"
-                                          DisplayMemberPath="DisplayName"
-                                          IsEnabled="{Binding CanSelectRecordings}" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Capture Devices" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Str Microphone}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                        <ComboBox ItemsSource="{Binding Settings.MicrophoneDevices}"
+                                                  SelectedItem="{Binding Settings.SelectedMicrophoneDevice}"
+                                                  IsEnabled="{Binding CanSelectRecordings}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayName}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Str SystemOutput}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                        <ComboBox ItemsSource="{Binding Settings.SystemDevices}"
+                                                  SelectedItem="{Binding Settings.SelectedSystemDevice}"
+                                                  IsEnabled="{Binding CanSelectRecordings}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayName}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{Binding Settings.DeviceStatusText}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="13"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="{loc:Str SystemOutput}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
-                                <ComboBox ItemsSource="{Binding Settings.SystemDevices}"
-                                          SelectedItem="{Binding Settings.SelectedSystemDevice}"
-                                          DisplayMemberPath="DisplayName"
-                                          IsEnabled="{Binding CanSelectRecordings}" />
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Smart Playback &amp; Capture DSP" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <CheckBox Content="Smart Speed — skip sustained dead-air silence during playback (non-destructive)"
+                                          IsChecked="{Binding Settings.EnableSmartSpeedSkipSilence}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="Playback Loudness Normalization (balance quiet remote voices &amp; loud mic)"
+                                          IsChecked="{Binding Settings.EnablePlaybackLoudnessNormalization}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="{loc:Str SilenceDetection}"
+                                          IsChecked="{Binding Settings.EnableSilenceDetection}" />
                             </StackPanel>
-                        </Grid>
-                        <TextBlock Text="{Binding Settings.DeviceStatusText}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                        </Border>
 
-                        <TextBlock Text="Smart Playback &amp; Capture DSP" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <CheckBox Content="Smart Speed — skip sustained dead-air silence during playback (non-destructive)"
-                                  IsChecked="{Binding Settings.EnableSmartSpeedSkipSilence}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Playback Loudness Normalization (balance quiet remote voices &amp; loud mic)"
-                                  IsChecked="{Binding Settings.EnablePlaybackLoudnessNormalization}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="{loc:Str SilenceDetection}"
-                                  IsChecked="{Binding Settings.EnableSilenceDetection}"
-                                  Margin="0,0,0,14" />
-
-                        <TextBlock Text="Hardware &amp; Codec Diagnostics" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <Button Content="Run Audio &amp; AAC Self-Test"
-                                Style="{StaticResource PrimaryButton}"
-                                Command="{Binding RunAudioSelfTestCommand}"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,10" />
-                        <TextBlock Text="{Binding AudioSelfTestStatusText}"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16">
+                            <StackPanel>
+                                <TextBlock Text="Hardware &amp; Codec Diagnostics" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="Verify active microphone readiness, WASAPI loopback output, Windows Media Foundation AAC encoder, and free disk space."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,12" />
+                                <Button Content="Run Audio &amp; AAC Self-Test"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding RunAudioSelfTestCommand}"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,0,0,10" />
+                                <TextBlock Text="{Binding AudioSelfTestStatusText}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="AI &amp; Privacy">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,4,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
-                        <TextBlock Text="Local-First Privacy &amp; Capture" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
-                        <TextBlock Text="Transcription Provider (Speech-to-Text)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                        <ComboBox x:Name="TranscriptionProviderComboBox"
-                                  ItemsSource="{Binding Settings.Providers}"
-                                  SelectedItem="{Binding Settings.SelectedProvider}"
-                                  Width="300"
-                                  HorizontalAlignment="Left"
-                                  Margin="0,0,0,12">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <CheckBox Content="Local-Only / Air-Gap Mode (block all non-loopback network requests)"
-                                  IsChecked="{Binding Settings.LocalOnlyMode}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Preserve Dual-Channel Stereo (L = Mic, R = System) for Local Diarization"
-                                  IsChecked="{Binding Settings.EnableDualChannelRecording}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Live Captions while recording (chunked local Whisper tiny/base)"
-                                  IsChecked="{Binding Settings.EnableLiveCaptions}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="{loc:Str CompressAudioBeforeUpload}"
-                                  IsChecked="{Binding Settings.CompressAudioBeforeUpload}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="{loc:Str AutoNameRecordings}"
-                                  IsChecked="{Binding Settings.AutoNameRecordings}"
-                                  Margin="0,0,0,16" />
-
-                        <TextBlock Text="Cloud Provider API Key (OpenAI / ElevenLabs)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-                        <TextBlock Text="{Binding Settings.AiSettingsHelpText}"
-                                   FontSize="12.5"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,8" />
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <PasswordBox x:Name="SettingsProviderKeyBox"
-                                         PasswordChanged="SettingsProviderKeyBox_PasswordChanged" />
-                            <Button Grid.Column="1"
-                                    Content="{loc:Str UseKey}"
-                                    Command="{Binding Settings.ApplySessionKeyCommand}"
-                                    Click="SettingsUseKey_Click"
-                                    Margin="8,0,0,0" />
-                        </Grid>
-                        <WrapPanel Margin="0,0,0,16">
-                            <CheckBox Content="{loc:Str RememberKey}"
-                                      IsChecked="{Binding Settings.RememberApiKeys}"
-                                      Margin="0,0,12,0" />
-                            <Button Content="{loc:Str ForgetKey}"
-                                    Command="{Binding Settings.ForgetSelectedProviderKeyCommand}"
-                                    Style="{StaticResource QuietButton}" />
-                        </WrapPanel>
-
-                        <TextBlock Text="Local Whisper (Offline Transcription Worker)" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="Whisper GGML Model (downloaded on-demand to %LocalAppData%\WSR\Models)"
-                                   Style="{StaticResource SectionLabel}"
-                                   Margin="0,0,0,6" />
-                        <ComboBox x:Name="WhisperModelComboBox"
-                                  ItemsSource="{Binding AvailableWhisperModels}"
-                                  DisplayMemberPath="DisplayName"
-                                  SelectedValuePath="Id"
-                                  SelectedValue="{Binding Settings.LocalWhisperModel}"
-                                  Width="360"
-                                  HorizontalAlignment="Left"
-                                  Margin="0,0,0,10" />
-
-                        <ProgressBar x:Name="WhisperDownloadProgressBar"
-                                     Minimum="0"
-                                     Maximum="100"
-                                     Height="10"
-                                     Value="{Binding WhisperDownloadProgressPercent}"
-                                     Margin="0,0,0,8" />
-
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button x:Name="DownloadWhisperModelButton"
-                                    Content="Download Model"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Command="{Binding DownloadSelectedWhisperModelCommand}"
-                                    IsEnabled="{Binding CanDownloadWhisperModel}"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Cancel Download"
-                                    Command="{Binding CancelWhisperDownloadCommand}"
-                                    Visibility="{Binding IsDownloadingWhisperModel, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Delete Model"
-                                    Command="{Binding DeleteSelectedWhisperModelCommand}"
-                                    IsEnabled="{Binding CanDownloadWhisperModel}"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Check Worker Health"
-                                    Command="{Binding CheckWhisperWorkerHealthCommand}"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Open Models Folder"
-                                    Command="{Binding OpenModelsFolderCommand}"
-                                    Margin="0,0,0,6" />
-                        </WrapPanel>
-
-                        <TextBlock x:Name="WhisperModelStatusTextBlock"
-                                   Text="{Binding WhisperModelStatusText}"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,0,18" />
-
-                        <TextBlock Text="Summarization &amp; Chat LLM Provider" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="Text AI Provider" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Settings.TextProviders}"
-                                          SelectedItem="{Binding Settings.SelectedTextProvider}" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Local-First Privacy &amp; Capture" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <TextBlock Text="Transcription Provider (Speech-to-Text)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                <ComboBox x:Name="TranscriptionProviderComboBox"
+                                          ItemsSource="{Binding Settings.Providers}"
+                                          SelectedItem="{Binding Settings.SelectedProvider}"
+                                          Width="320"
+                                          HorizontalAlignment="Left"
+                                          Margin="0,0,0,14">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <CheckBox Content="Local-Only / Air-Gap Mode (block all non-loopback network requests)"
+                                          IsChecked="{Binding Settings.LocalOnlyMode}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="Preserve Dual-Channel Stereo (L = Mic, R = System) for Local Diarization"
+                                          IsChecked="{Binding Settings.EnableDualChannelRecording}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="Live Captions while recording (chunked local Whisper tiny/base)"
+                                          IsChecked="{Binding Settings.EnableLiveCaptions}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="{loc:Str CompressAudioBeforeUpload}"
+                                          IsChecked="{Binding Settings.CompressAudioBeforeUpload}"
+                                          Margin="0,0,0,10" />
+                                <CheckBox Content="{loc:Str AutoNameRecordings}"
+                                          IsChecked="{Binding Settings.AutoNameRecordings}" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Summary Template" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding Settings.SummaryTemplates}"
-                                          SelectedItem="{Binding Settings.SelectedSummaryTemplate}" />
-                            </StackPanel>
-                        </Grid>
+                        </Border>
 
-                        <TextBlock Text="OpenAI-Compatible Chat Endpoint (OpenAI, Ollama, LM Studio, Groq)"
-                                   Style="{StaticResource SectionLabel}"
-                                   Margin="0,0,0,6" />
-                        <TextBox Text="{Binding Settings.CustomLlmEndpoint, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,0,0,8" />
-                        <TextBlock Text="Summary / Chat Model"
-                                   Style="{StaticResource SectionLabel}"
-                                   Margin="0,0,0,6" />
-                        <TextBox Text="{Binding Settings.CustomLlmModel, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,0,0,8" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Cloud Provider API Key (OpenAI / ElevenLabs)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding Settings.AiSettingsHelpText}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox x:Name="SettingsProviderKeyBox"
+                                                 PasswordChanged="SettingsProviderKeyBox_PasswordChanged" />
+                                    <Button Grid.Column="1"
+                                            Content="{loc:Str UseKey}"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding Settings.ApplySessionKeyCommand}"
+                                            Click="SettingsUseKey_Click"
+                                            Margin="8,0,0,0" />
+                                </Grid>
+                                <WrapPanel>
+                                    <CheckBox Content="{loc:Str RememberKey}"
+                                              IsChecked="{Binding Settings.RememberApiKeys}"
+                                              Margin="0,0,14,0" />
+                                    <Button Content="{loc:Str ForgetKey}"
+                                            Command="{Binding Settings.ForgetSelectedProviderKeyCommand}"
+                                            Style="{StaticResource QuietButton}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Local Whisper (Offline Transcription Worker)" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                                <TextBlock Text="Whisper GGML Model (downloaded on-demand to %LocalAppData%\WSR\Models)"
+                                           Style="{StaticResource SectionLabel}"
+                                           Margin="0,0,0,6" />
+                                <ComboBox x:Name="WhisperModelComboBox"
+                                          ItemsSource="{Binding AvailableWhisperModels}"
+                                          SelectedValuePath="Id"
+                                          SelectedValue="{Binding Settings.LocalWhisperModel}"
+                                          Width="380"
+                                          HorizontalAlignment="Left"
+                                          Margin="0,0,0,10">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+
+                                <ProgressBar x:Name="WhisperDownloadProgressBar"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             Height="10"
+                                             Value="{Binding WhisperDownloadProgressPercent}"
+                                             Margin="0,0,0,10" />
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="DownloadWhisperModelButton"
+                                            Content="Download Model"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding DownloadSelectedWhisperModelCommand}"
+                                            IsEnabled="{Binding CanDownloadWhisperModel}"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Cancel Download"
+                                            Command="{Binding CancelWhisperDownloadCommand}"
+                                            Visibility="{Binding IsDownloadingWhisperModel, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Delete Model"
+                                            Command="{Binding DeleteSelectedWhisperModelCommand}"
+                                            IsEnabled="{Binding CanDownloadWhisperModel}"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Check Worker Health"
+                                            Command="{Binding CheckWhisperWorkerHealthCommand}"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Open Models Folder"
+                                            Command="{Binding OpenModelsFolderCommand}"
+                                            Margin="0,0,0,6" />
+                                </WrapPanel>
+
+                                <TextBlock x:Name="WhisperModelStatusTextBlock"
+                                           Text="{Binding WhisperModelStatusText}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16">
+                            <StackPanel>
+                                <TextBlock Text="Summarization &amp; Chat LLM Provider" Style="{StaticResource PanelTitle}" Margin="0,0,0,12" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Text AI Provider" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                        <ComboBox ItemsSource="{Binding Settings.TextProviders}"
+                                                  SelectedItem="{Binding Settings.SelectedTextProvider}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Summary Template" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                        <ComboBox ItemsSource="{Binding Settings.SummaryTemplates}"
+                                                  SelectedItem="{Binding Settings.SelectedSummaryTemplate}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="OpenAI-Compatible Chat Endpoint (OpenAI, Ollama, LM Studio, Groq)"
+                                           Style="{StaticResource SectionLabel}"
+                                           Margin="0,0,0,5" />
+                                <TextBox Text="{Binding Settings.CustomLlmEndpoint, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,0,0,10" />
+                                <TextBlock Text="Summary / Chat Model"
+                                           Style="{StaticResource SectionLabel}"
+                                           Margin="0,0,0,5" />
+                                <TextBox Text="{Binding Settings.CustomLlmModel, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Storage &amp; Cloud Backup">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,4,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
                     <StackPanel>
-                        <TextBlock Text="Recordings Folder &amp; M4A Archival" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="{Binding FolderPath}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                        <Button Content="{loc:Str Change}"
-                                Command="{Binding Settings.RequestRecordingsFolderChangeCommand}"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,10" />
-                        <CheckBox Content="Archive finished WAV recordings to compact M4A (AAC-LC)"
-                                  IsChecked="{Binding Settings.EnablePostStopM4aArchival}"
-                                  Margin="0,0,0,14" />
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Recordings Folder &amp; M4A Archival" Style="{StaticResource PanelTitle}" Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushMuted}"
+                                            BorderThickness="1"
+                                            CornerRadius="7"
+                                            Padding="10,8"
+                                            Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding FolderPath}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding FolderPath}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Button Grid.Column="1"
+                                            Content="{loc:Str Change}"
+                                            Command="{Binding Settings.RequestRecordingsFolderChangeCommand}" />
+                                </Grid>
+                                <CheckBox Content="Archive finished WAV recordings to compact M4A (AAC-LC)"
+                                          IsChecked="{Binding Settings.EnablePostStopM4aArchival}"
+                                          Margin="0,0,0,14" />
 
-                        <TextBlock Text="Obsidian Vault Folder (Optional)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0"
-                                     Text="{Binding Settings.ObsidianVaultPath, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,0,8,0" />
-                            <Button Grid.Column="1"
-                                    Content="Browse..."
-                                    Click="BrowseObsidianVault_Click" />
-                        </Grid>
-
-                        <TextBlock Text="Cloudflare R2 Auto-Backup &amp; Smart Space Offload (Opt-In)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
-                        <TextBlock Text="1. Create an R2 Bucket  2. Create a bucket-scoped R2 API Token  3. Save Account ID, Bucket &amp; Keys  4. Test Connection &amp; Sync"
-                                   TextWrapping="Wrap"
-                                   FontSize="12.5"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,0,0,10" />
-                        <CheckBox Content="Enable automatic Cloudflare R2 backup after recording stops"
-                                  IsChecked="{Binding Settings.CloudflareR2BackupEnabled}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Encrypt backups client-side with AES-256-GCM (Recommended)"
-                                  IsChecked="{Binding Settings.CloudflareR2EncryptBackups}"
-                                  Margin="0,0,0,10" />
-
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="Cloudflare Account ID" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding Settings.CloudflareR2AccountId, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Obsidian Vault Folder (Optional)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding Settings.ObsidianVaultPath, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="0,0,8,0" />
+                                    <Button Grid.Column="1"
+                                            Content="Browse..."
+                                            Click="BrowseObsidianVault_Click" />
+                                </Grid>
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="R2 Bucket Name" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding Settings.CloudflareR2BucketName, UpdateSourceTrigger=PropertyChanged}" />
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16">
+                            <StackPanel>
+                                <TextBlock Text="Cloudflare R2 Auto-Backup &amp; Smart Space Offload (Opt-In)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="1. Create an R2 Bucket  2. Create a bucket-scoped R2 API Token  3. Save Account ID, Bucket &amp; Keys  4. Test Connection &amp; Sync"
+                                           TextWrapping="Wrap"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,0,0,12" />
+                                <CheckBox Content="Enable automatic Cloudflare R2 backup after recording stops"
+                                          IsChecked="{Binding Settings.CloudflareR2BackupEnabled}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Content="Encrypt backups client-side with AES-256-GCM (Recommended)"
+                                          IsChecked="{Binding Settings.CloudflareR2EncryptBackups}"
+                                          Margin="0,0,0,12" />
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Cloudflare Account ID" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding Settings.CloudflareR2AccountId, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="R2 Bucket Name" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding Settings.CloudflareR2BucketName, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="R2 Access Key ID (Windows Credential Manager)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="R2AccessKeyBox" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="R2 Secret Access Key" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="R2SecretKeyBox" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="Client-Side Encryption Passphrase (AES-256-GCM)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                <PasswordBox x:Name="R2PassphraseBox" Margin="0,0,0,10" />
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="SaveR2CredentialsButton"
+                                            Content="Save R2 Credentials"
+                                            Click="SaveR2Credentials_Click"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Forget R2 Credentials"
+                                            Style="{StaticResource QuietButton}"
+                                            Command="{Binding ForgetCloudflareR2SecretsCommand}"
+                                            Margin="0,0,8,6" />
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding CloudflareR2CredentialStatusText}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,0,0,12" />
+
+                                <WrapPanel Margin="0,0,0,10">
+                                    <Button x:Name="TestR2ConnectionButton"
+                                            Content="Test Connection"
+                                            Command="{Binding TestCloudflareR2ConnectionCommand}"
+                                            IsEnabled="{Binding CanRunCloudBackupActions}"
+                                            Margin="0,0,8,6" />
+                                    <Button x:Name="SyncR2NowButton"
+                                            Content="Sync Now"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding SyncCloudflareR2NowCommand}"
+                                            IsEnabled="{Binding CanRunCloudBackupActions}"
+                                            Margin="0,0,8,6" />
+                                    <Button x:Name="RestoreR2MissingButton"
+                                            Content="Restore Missing"
+                                            Command="{Binding RestoreCloudflareR2MissingCommand}"
+                                            IsEnabled="{Binding CanRunCloudBackupActions}"
+                                            Margin="0,0,8,6" />
+                                    <Button Content="Cancel"
+                                            Command="{Binding CancelCloudBackupCommand}"
+                                            Visibility="{Binding IsCloudBackupBusy, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            Margin="0,0,0,6" />
+                                </WrapPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,10">
+                                    <TextBlock Text="Free local audio for verified R2 recordings older than (days):"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,0,8,0" />
+                                    <TextBox Text="{Binding Settings.AutoOffloadDays, UpdateSourceTrigger=PropertyChanged}"
+                                             Width="56"
+                                             HorizontalContentAlignment="Center"
+                                             Margin="0,0,8,0" />
+                                    <Button Content="Free Local Space"
+                                            Command="{Binding OffloadOlderRecordingsCommand}"
+                                            IsEnabled="{Binding CanRunCloudBackupActions}" />
+                                </StackPanel>
+
+                                <ProgressBar IsIndeterminate="True"
+                                             Height="6"
+                                             Visibility="{Binding IsCloudBackupBusy, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                             Margin="0,0,0,8" />
+
+                                <TextBlock x:Name="CloudBackupStatusTextBlock"
+                                           Text="{Binding CloudBackupStatusText}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                             </StackPanel>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="R2 Access Key ID (Windows Credential Manager)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <PasswordBox x:Name="R2AccessKeyBox" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="R2 Secret Access Key" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                                <PasswordBox x:Name="R2SecretKeyBox" />
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock Text="Client-Side Encryption Passphrase (AES-256-GCM)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="R2PassphraseBox" Margin="0,0,0,8" />
-
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button x:Name="SaveR2CredentialsButton"
-                                    Content="Save R2 Credentials"
-                                    Click="SaveR2Credentials_Click"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Forget R2 Credentials"
-                                    Command="{Binding ForgetCloudflareR2SecretsCommand}"
-                                    Margin="0,0,8,6" />
-                        </WrapPanel>
-
-                        <TextBlock Text="{Binding CloudflareR2CredentialStatusText}"
-                                   TextWrapping="Wrap"
-                                   FontSize="12.5"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,0,0,12" />
-
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button x:Name="TestR2ConnectionButton"
-                                    Content="Test Connection"
-                                    Command="{Binding TestCloudflareR2ConnectionCommand}"
-                                    IsEnabled="{Binding CanRunCloudBackupActions}"
-                                    Margin="0,0,8,6" />
-                            <Button x:Name="SyncR2NowButton"
-                                    Content="Sync Now"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Command="{Binding SyncCloudflareR2NowCommand}"
-                                    IsEnabled="{Binding CanRunCloudBackupActions}"
-                                    Margin="0,0,8,6" />
-                            <Button x:Name="RestoreR2MissingButton"
-                                    Content="Restore Missing"
-                                    Command="{Binding RestoreCloudflareR2MissingCommand}"
-                                    IsEnabled="{Binding CanRunCloudBackupActions}"
-                                    Margin="0,0,8,6" />
-                            <Button Content="Cancel"
-                                    Command="{Binding CancelCloudBackupCommand}"
-                                    Visibility="{Binding IsCloudBackupBusy, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                    Margin="0,0,0,6" />
-                        </WrapPanel>
-
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,8">
-                            <TextBlock Text="Free local audio for verified R2 recordings older than (days):"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
-                            <TextBox Text="{Binding Settings.AutoOffloadDays, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="56"
-                                     HorizontalContentAlignment="Center"
-                                     Margin="0,0,8,0" />
-                            <Button Content="Free Local Space"
-                                    Command="{Binding OffloadOlderRecordingsCommand}"
-                                    IsEnabled="{Binding CanRunCloudBackupActions}" />
-                        </StackPanel>
-
-                        <ProgressBar IsIndeterminate="True"
-                                     Height="6"
-                                     Visibility="{Binding IsCloudBackupBusy, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                     Margin="0,0,0,8" />
-
-                        <TextBlock x:Name="CloudBackupStatusTextBlock"
-                                   Text="{Binding CloudBackupStatusText}"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{loc:Str About}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,16,4,8">
-                    <StackPanel>
-                        <TextBlock Text="WSR Windows Sound Recorder" Style="{StaticResource PanelTitle}" Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding Settings.ProductVersion}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,14" />
-                        <WrapPanel>
-                            <Button Content="{loc:Str Repository}" Command="{Binding Settings.OpenRepositoryCommand}" Margin="0,0,8,8" />
-                            <Button Content="{loc:Str Support}" Command="{Binding Settings.OpenSupportCommand}" Margin="0,0,8,8" />
-                            <Button Content="{loc:Str Privacy}" Command="{Binding Settings.OpenPrivacyCommand}" Margin="0,0,8,8" />
-                            <Button Content="{loc:Str CheckForUpdates}" Command="{Binding Settings.CheckForUpdatesCommand}" Margin="0,0,8,8" />
-                        </WrapPanel>
-                    </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
+                    <Border Style="{StaticResource CardBorder}" Padding="20">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+                                <Image Source="Assets/wsr-icon.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="WSR Windows Sound Recorder" Style="{StaticResource PanelTitle}" />
+                                    <TextBlock Text="{Binding Settings.ProductVersion}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="Local-first Windows audio recorder &amp; meeting assistant with WASAPI dual-channel capture, isolated Whisper.net transcription, multi-provider summarization, and optional encrypted Cloudflare R2 backup."
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,16" />
+                            <WrapPanel>
+                                <Button Content="{loc:Str Repository}" Command="{Binding Settings.OpenRepositoryCommand}" Margin="0,0,8,8" />
+                                <Button Content="{loc:Str Support}" Command="{Binding Settings.OpenSupportCommand}" Margin="0,0,8,8" />
+                                <Button Content="{loc:Str Privacy}" Command="{Binding Settings.OpenPrivacyCommand}" Margin="0,0,8,8" />
+                                <Button Content="{loc:Str CheckForUpdates}" Command="{Binding Settings.CheckForUpdatesCommand}" Margin="0,0,8,8" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                 </ScrollViewer>
             </TabItem>
         </TabControl>

@@ -8,7 +8,10 @@ public sealed record WhisperModelDescriptor(
     string FileName,
     string DownloadUrl,
     long ApproximateBytes,
-    string? ExpectedSha256 = null);
+    string? ExpectedSha256 = null)
+{
+    public override string ToString() => DisplayName;
+}
 
 /// <summary>
 /// Manages on-demand local GGML Whisper model downloads stored strictly in

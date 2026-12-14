@@ -792,8 +792,10 @@ public partial class MainWindow : Window
             Height = 250,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
-            Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
+            Background = (System.Windows.Media.Brush)FindResource("WindowBrush"),
+            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush")
         };
+        dialog.SourceInitialized += (_, _) => ApplyDialogDarkTitleBar(dialog);
 
         var speakerCombo = new System.Windows.Controls.ComboBox
         {
@@ -859,8 +861,10 @@ public partial class MainWindow : Window
                 Height = 190,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize,
-                Background = (System.Windows.Media.Brush)FindResource("WindowBrush")
+                Background = (System.Windows.Media.Brush)FindResource("WindowBrush"),
+                Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush")
             };
+            dialog.SourceInitialized += (_, _) => ApplyDialogDarkTitleBar(dialog);
             var tagsBox = new System.Windows.Controls.TextBox
             {
                 Text = selected.TagsDisplay,
@@ -1428,6 +1432,27 @@ public partial class MainWindow : Window
         mmi.MaxSize.X = Math.Abs(work.Right - work.Left);
         mmi.MaxSize.Y = Math.Abs(work.Bottom - work.Top);
         Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private static void ApplyDialogDarkTitleBar(Window dialog)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(dialog).Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var useDark = ThemeService.IsDarkTheme ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int));
+        }
+        catch
+        {
+        }
     }
 
     [DllImport("user32.dll")]

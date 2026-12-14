@@ -10,6 +10,7 @@
         MinWidth="960"
         MinHeight="640"
         Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         AllowDrop="True"
         DragOver="MainWindow_DragOver"
         Drop="MainWindow_Drop"
@@ -1175,41 +1176,85 @@
                     <WrapPanel DockPanel.Dock="Top"
                                Margin="0,0,0,10">
                         <Button Content="All"
-                                Style="{StaticResource QuietButton}"
                                 Command="{Binding Library.SetQuickFilterCommand}"
                                 CommandParameter="All"
                                 Height="28"
                                 MinHeight="28"
                                 Padding="9,2"
                                 FontSize="12.5"
-                                Margin="0,0,6,4" />
+                                Margin="0,0,6,4">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Library.IsAllQuickFilter}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Content="&#x2605; Fav"
-                                Style="{StaticResource QuietButton}"
                                 Command="{Binding Library.SetQuickFilterCommand}"
                                 CommandParameter="Favorites"
                                 Height="28"
                                 MinHeight="28"
                                 Padding="9,2"
                                 FontSize="12.5"
-                                Margin="0,0,6,4" />
+                                Margin="0,0,6,4">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Library.IsFavoritesQuickFilter}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Content="Notes"
-                                Style="{StaticResource QuietButton}"
                                 Command="{Binding Library.SetQuickFilterCommand}"
                                 CommandParameter="Transcribed"
                                 Height="28"
                                 MinHeight="28"
                                 Padding="9,2"
                                 FontSize="12.5"
-                                Margin="0,0,6,4" />
+                                Margin="0,0,6,4">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Library.IsTranscribedQuickFilter}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Content="Dual"
-                                Style="{StaticResource QuietButton}"
                                 Command="{Binding Library.SetQuickFilterCommand}"
                                 CommandParameter="DualChannel"
                                 Height="28"
                                 MinHeight="28"
                                 Padding="9,2"
                                 FontSize="12.5"
-                                Margin="0,0,6,4" />
+                                Margin="0,0,6,4">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Library.IsDualChannelQuickFilter}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Content="Tasks"
                                 Style="{StaticResource QuietButton}"
                                 Click="OpenActionItems_Click"
@@ -1896,7 +1941,13 @@
                                                           Height="30"
                                                           MinHeight="30"
                                                           Margin="0,0,10,0"
-                                                          ToolTip="Dual-channel stereo monitor mode (Centered Mono / Solo Me / Solo Remote)" />
+                                                          ToolTip="Dual-channel stereo monitor mode (Centered Mono / Solo Me / Solo Remote)">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource DisplayNameConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                                 <Button Content="+ Bookmark"
                                                         Style="{StaticResource QuietButton}"
                                                         Command="{Binding AddLiveBookmarkCommand}"
