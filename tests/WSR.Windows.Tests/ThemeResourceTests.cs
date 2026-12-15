@@ -174,6 +174,19 @@ public sealed class ThemeResourceTests
         }
     }
 
+    [Fact]
+    public void RenderingConfiguration_PreventsBlankWhiteWindowAndPillShaderThrash()
+    {
+        var appCode = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "App.xaml.cs"));
+        Assert.Contains("RenderMode.SoftwareOnly", appCode, StringComparison.Ordinal);
+
+        var mainWindowXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "MainWindow.xaml"));
+        Assert.DoesNotContain("GlassFrameThickness=\"-1\"", mainWindowXaml, StringComparison.Ordinal);
+
+        var pillXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "FloatingRecordingPillWindow.xaml"));
+        Assert.DoesNotContain("DropShadowEffect", pillXaml, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, System.Windows.Media.Color> ThemeHexColors(string fileName)
     {
         var path = Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "Themes", fileName);

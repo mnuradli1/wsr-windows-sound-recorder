@@ -78,6 +78,8 @@ public partial class MainWindow : Window
         try
         {
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
             powerEventsSubscribed = true;
         }
         catch
@@ -103,6 +105,10 @@ public partial class MainWindow : Window
                     LocalizationService.Current.Get("TrayStillRunningTitle"),
                     LocalizationService.Current.Get("TrayStillRunningMessage"));
             }
+        }
+        else if (WindowState != WindowState.Minimized)
+        {
+            ForceWindowRepaint();
         }
     }
 
@@ -347,6 +353,8 @@ public partial class MainWindow : Window
             if (powerEventsSubscribed)
             {
                 SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+                SystemEvents.SessionSwitch -= OnSessionSwitch;
                 powerEventsSubscribed = false;
             }
 
@@ -362,7 +370,7 @@ public partial class MainWindow : Window
             AttachViewModel(null);
             shutdownCompleted = true;
             shutdownStarted = false;
-            Close();
+            _ = Dispatcher.BeginInvoke(Close);
         }
     }
 
@@ -517,6 +525,8 @@ public partial class MainWindow : Window
         catch
         {
         }
+
+        ForceWindowRepaint();
     }
 
     private void DisposeTrayIcon()
@@ -545,6 +555,7 @@ public partial class MainWindow : Window
         Topmost = true;
         Topmost = false;
         Focus();
+        ForceWindowRepaint();
     }
 
     private async void OnShellToggleRecordingRequested()
@@ -577,11 +588,54 @@ public partial class MainWindow : Window
                     ? viewModel.HandleSystemSuspendAsync()
                     : viewModel.HandleSystemResumeAsync());
             await task;
+            if (e.Mode == PowerModes.Resume)
+            {
+                ForceWindowRepaint();
+            }
         }
         catch
         {
             // The view model surfaces actionable capture failures itself.
         }
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        ForceWindowRepaint();
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+        {
+            ForceWindowRepaint();
+        }
+    }
+
+    private void ForceWindowRepaint()
+    {
+        if (shutdownCompleted)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (shutdownCompleted || !IsVisible)
+            {
+                return;
+            }
+
+            InvalidateVisual();
+            RootLayout?.InvalidateVisual();
+            UpdateLayout();
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                _ = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwInvalidate | RdwErase | RdwFrame | RdwAllChildren | RdwUpdateNow);
+            }
+        }, DispatcherPriority.Render);
     }
 
     private void AttachViewModel(MainViewModel? viewModel)
@@ -1542,6 +1596,16 @@ public partial class MainWindow : Window
         {
         }
     }
+
+    private const uint RdwInvalidate = 0x0001;
+    private const uint RdwErase = 0x0004;
+    private const uint RdwAllChildren = 0x0080;
+    private const uint RdwUpdateNow = 0x0100;
+    private const uint RdwFrame = 0x0400;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);

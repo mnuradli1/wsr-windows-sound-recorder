@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using WSR.Core.Models;
 using WSR.Core.Storage;
@@ -20,6 +22,10 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Use deterministic WPF software rendering to avoid Intel/D3D9Ex blank-white-window
+        // surface loss on Windows 11 after long video calls, sleep/resume, or tray restores.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+
         if (e.Args.Any(argument =>
                 string.Equals(argument, "--smoke-test", StringComparison.OrdinalIgnoreCase)))
         {
