@@ -141,6 +141,39 @@ public sealed class ThemeResourceTests
         }
     }
 
+    [Fact]
+    public void CustomTabControlStyles_DoNotClipTabHeadersWithTabPanelItemMargin()
+    {
+        var path = Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "App.xaml");
+        var document = XDocument.Load(path);
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        foreach (var styleKey in new[] { "UnderlineTabControl", "SidebarNavTabControl" })
+        {
+            var tabStyle = document
+                .Descendants(presentation + "Style")
+                .Single(e => (string?)e.Attribute(xaml + "Key") == styleKey);
+
+            // WPF TabPanel subtracts Margin via GetDesiredSizeWithoutMargin and clips TabItem headers;
+            // custom tab controls must use StackPanel IsItemsHost="True" and zero TabItem Margin.
+            Assert.DoesNotContain(tabStyle.Descendants(presentation + "TabPanel"), _ => true);
+            Assert.Contains(
+                tabStyle.Descendants(presentation + "StackPanel"),
+                sp => (string?)sp.Attribute("IsItemsHost") == "True");
+
+            var itemStyle = tabStyle
+                .Descendants(presentation + "Style")
+                .Single(e => (string?)e.Attribute("TargetType") == "TabItem");
+            var marginSetter = itemStyle
+                .Elements(presentation + "Setter")
+                .FirstOrDefault(s => (string?)s.Attribute("Property") == "Margin");
+            Assert.True(
+                marginSetter is null || (string?)marginSetter.Attribute("Value") == "0",
+                $"{styleKey} TabItem Margin must be 0 to prevent clipped tab headers.");
+        }
+    }
+
     private static Dictionary<string, System.Windows.Media.Color> ThemeHexColors(string fileName)
     {
         var path = Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "Themes", fileName);

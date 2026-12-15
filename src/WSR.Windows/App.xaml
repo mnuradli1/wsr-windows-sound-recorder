@@ -922,7 +922,13 @@
                                                   VerticalAlignment="Center"
                                                   Margin="0,0,16,0"
                                                   TextElement.Foreground="{TemplateBinding Foreground}"
-                                                  RecognizesAccessKey="True" />
+                                                  RecognizesAccessKey="True">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="AccessText">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
                                 <Border x:Name="SwitchTrack"
                                         Grid.Column="1"
                                         Width="40"
@@ -967,7 +973,9 @@
                                         BorderBrush="{DynamicResource BorderBrushMuted}"
                                         BorderThickness="0,0,0,1"
                                         Margin="0,0,0,4">
-                                    <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                                    <StackPanel Orientation="Horizontal"
+                                                IsItemsHost="True"
+                                                KeyboardNavigation.TabIndex="1" />
                                 </Border>
                                 <ContentPresenter ContentSource="SelectedContent" />
                             </DockPanel>
@@ -980,8 +988,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                             <Setter Property="FontSize" Value="14" />
                             <Setter Property="FontWeight" Value="SemiBold" />
-                            <Setter Property="Padding" Value="4,10" />
-                            <Setter Property="Margin" Value="0,0,22,0" />
+                            <Setter Property="Padding" Value="2,10" />
+                            <Setter Property="Margin" Value="0" />
                             <Setter Property="Cursor" Value="Hand" />
                             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                             <Setter Property="Template">
@@ -991,7 +999,7 @@
                                                 Background="Transparent"
                                                 BorderBrush="Transparent"
                                                 BorderThickness="0,0,0,2"
-                                                Margin="0,0,0,-1">
+                                                Margin="0,0,24,-1">
                                             <ContentPresenter ContentSource="Header"
                                                               HorizontalAlignment="Left"
                                                               VerticalAlignment="Center"
@@ -1039,7 +1047,9 @@
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    Margin="10,0,0,10" />
-                                        <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                                        <StackPanel Orientation="Vertical"
+                                                    IsItemsHost="True"
+                                                    KeyboardNavigation.TabIndex="1" />
                                     </StackPanel>
                                 </Border>
                                 <Border Grid.Column="1"
@@ -1058,7 +1068,7 @@
                             <Setter Property="FontSize" Value="13.5" />
                             <Setter Property="FontWeight" Value="Medium" />
                             <Setter Property="Padding" Value="12,9" />
-                            <Setter Property="Margin" Value="0,0,0,3" />
+                            <Setter Property="Margin" Value="0" />
                             <Setter Property="HorizontalContentAlignment" Value="Left" />
                             <Setter Property="Cursor" Value="Hand" />
                             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1069,7 +1079,8 @@
                                                 Background="Transparent"
                                                 BorderBrush="Transparent"
                                                 BorderThickness="1"
-                                                CornerRadius="8">
+                                                CornerRadius="8"
+                                                Margin="0,0,0,4">
                                             <Grid>
                                                 <Border x:Name="NavPill"
                                                         Width="3"
