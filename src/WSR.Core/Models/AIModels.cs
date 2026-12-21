@@ -109,7 +109,26 @@ public sealed class AppSettings
     public bool EnablePlaybackLoudnessNormalization { get; set; } = true;
     public bool EnableLiveCaptions { get; set; }
     public int AutoOffloadDays { get; set; } = 30;
+    public bool AutoStartWithWindows { get; set; }
+    public bool StartMinimizedToTray { get; set; }
+    public bool EnablePlaybackVoiceClarity { get; set; }
+    public bool EnablePreTranscribeVoiceClarity { get; set; }
+    public string? CalendarIcsSource { get; set; }
+    public bool EnableAutoCheckUpdates { get; set; } = true;
+    public string? SelectedCustomSummaryTemplateId { get; set; }
+    public List<CustomSummaryTemplateItem> CustomSummaryTemplates { get; set; } = [];
 }
+
+public sealed class CustomSummaryTemplateItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "";
+    public string Prompt { get; set; } = "";
+
+    public override string ToString() => string.IsNullOrWhiteSpace(Name) ? "Untitled Template" : Name;
+}
+
+public sealed record ApiKeyTestResult(bool Success, string Message);
 
 [JsonConverter(typeof(AppLanguagePreferenceJsonConverter))]
 public enum AppLanguagePreference

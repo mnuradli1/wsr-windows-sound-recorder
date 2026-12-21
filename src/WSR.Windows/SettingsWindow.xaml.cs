@@ -111,6 +111,25 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void BrowseCalendarIcs_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select Calendar File (.ics)",
+            Filter = "iCalendar Files (*.ics)|*.ics|All Files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            viewModel.Settings.CalendarIcsSource = dialog.FileName;
+            viewModel.SyncCalendarCommand.Execute(null);
+        }
+    }
+
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();

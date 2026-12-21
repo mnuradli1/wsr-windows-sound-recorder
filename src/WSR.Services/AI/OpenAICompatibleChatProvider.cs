@@ -66,7 +66,8 @@ public sealed class OpenAICompatibleChatProvider
         string? apiKey,
         SummaryTemplateKind template = SummaryTemplateKind.General,
         string? customPrompt = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? additionalInstruction = null)
     {
         var normalized = transcript?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(normalized))
@@ -75,6 +76,11 @@ public sealed class OpenAICompatibleChatProvider
         }
 
         var instruction = SummaryPromptTemplates.BuildInstruction(template, customPrompt);
+        if (!string.IsNullOrWhiteSpace(additionalInstruction))
+        {
+            instruction = $"{instruction}\n\nAdditional user instruction:\n{additionalInstruction.Trim()}";
+        }
+
         return await CompleteChatAsync(
             baseUrl,
             model,
@@ -82,6 +88,107 @@ public sealed class OpenAICompatibleChatProvider
             systemPrompt: "You are a concise, accurate meeting notes assistant.",
             userPrompt: $"{instruction}\n\nTranscript:\n{normalized}",
             cancellationToken);
+    }
+
+    public async Task<string> SuggestSmartTitleAsync(
+        string transcript,
+        string baseUrl,
+        string model,
+        string? apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        var excerpt = (transcript ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(excerpt))
+        {
+            return "";
+        }
+
+        if (excerpt.Length > 8000)
+        {
+            excerpt = excerpt[..8000];
+        }
+
+        try
+        {
+            var raw = await CompleteChatAsync(
+                baseUrl,
+                model,
+                apiKey,
+                systemPrompt: "Generate a crisp, descriptive meeting title (3 to 7 words) in the same language as the transcript. Return ONLY the title without quotes or trailing period.",
+                userPrompt: excerpt,
+                cancellationToken).ConfigureAwait(false);
+            var cleaned = raw.Trim().Trim('"', '\'', ' ', '.', ':', '\r', '\n');
+            if (!string.IsNullOrWhiteSpace(cleaned))
+            {
+                return cleaned.Length > 72 ? cleaned[..72].Trim() : cleaned;
+            }
+        }
+        catch
+        {
+            // Fall back to deterministic extractive title below when offline or endpoint unavailable.
+        }
+
+        return SuggestHeuristicTitle(excerpt);
+    }
+
+    public static string SuggestHeuristicTitle(string transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript))
+        {
+            return "";
+        }
+
+        var lines = transcript
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => Regex.Replace(l.Trim(), @"^(?:Speaker\s+\d+|Me|Remote|You)\s*:\s*", "", RegexOptions.IgnoreCase).Trim())
+            .Select(l => l.TrimStart('#', '-', '*', ' '))
+            .Where(l => l.Length >= 12)
+            .ToList();
+
+        var candidate = lines.FirstOrDefault() ?? transcript.Trim();
+        var words = Regex.Matches(candidate, @"[\p{L}\p{N}][-\p{L}\p{N}'']*")
+            .Select(m => m.Value)
+            .Take(6)
+            .ToList();
+        if (words.Count == 0)
+        {
+            return "";
+        }
+
+        var title = string.Join(' ', words);
+        return char.ToUpperInvariant(title[0]) + title[1..];
+    }
+
+    public async Task<ApiKeyTestResult> TestEndpointAsync(
+        string baseUrl,
+        string? apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var uri = NormalizeCompletionsUri(baseUrl);
+            var modelsUri = new Uri(uri.ToString().Replace("/chat/completions", "/models", StringComparison.OrdinalIgnoreCase));
+            using var request = new HttpRequestMessage(HttpMethod.Get, modelsUri);
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await httpClient.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return new ApiKeyTestResult(true, $"Connected to LLM endpoint ({modelsUri.Host}).");
+            }
+
+            return new ApiKeyTestResult(false, $"LLM endpoint ({modelsUri.Host}) returned HTTP {(int)response.StatusCode}.");
+        }
+        catch (Exception ex)
+        {
+            return new ApiKeyTestResult(false, $"LLM endpoint check failed: {ex.Message}");
+        }
     }
 
     public static ScopedQuestionPreview BuildQuestionPreview(

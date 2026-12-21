@@ -72,14 +72,32 @@ public sealed class WindowsAudioDeviceMonitor : IAudioDeviceMonitor
             pendingDebounce = next;
         }
 
-        previous?.Cancel();
-        previous?.Dispose();
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = next.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
 
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(debounceWindow, next.Token).ConfigureAwait(false);
+                await Task.Delay(debounceWindow, token).ConfigureAwait(false);
                 AudioDeviceTopologyChange? toPublish;
                 lock (gate)
                 {
@@ -101,9 +119,21 @@ public sealed class WindowsAudioDeviceMonitor : IAudioDeviceMonitor
             catch (OperationCanceledException)
             {
             }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch
+            {
+            }
             finally
             {
-                next.Dispose();
+                try
+                {
+                    next.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         });
     }

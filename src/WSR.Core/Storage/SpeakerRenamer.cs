@@ -62,4 +62,24 @@ public static class SpeakerRenamer
 
         return (updatedText, updatedSegments, replaced);
     }
+
+    public static string RenameInSummary(string summaryText, string oldSpeaker, string newSpeaker)
+    {
+        if (string.IsNullOrWhiteSpace(summaryText) ||
+            string.IsNullOrWhiteSpace(oldSpeaker) ||
+            string.IsNullOrWhiteSpace(newSpeaker))
+        {
+            return summaryText ?? "";
+        }
+
+        var from = oldSpeaker.Trim();
+        var to = newSpeaker.Trim();
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        {
+            return summaryText;
+        }
+
+        var pattern = $@"(?<![A-Za-z0-9_]){Regex.Escape(from)}(?![A-Za-z0-9_])";
+        return Regex.Replace(summaryText, pattern, _ => to, RegexOptions.IgnoreCase);
+    }
 }

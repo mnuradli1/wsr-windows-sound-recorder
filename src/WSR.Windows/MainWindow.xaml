@@ -100,6 +100,33 @@
                                        Foreground="{Binding StatusPillForegroundBrush}" />
                         </StackPanel>
                     </Border>
+                    <Button x:Name="UpdateAvailableButton"
+                            Style="{StaticResource PrimaryButton}"
+                            Height="30"
+                            MinHeight="30"
+                            Padding="10,2"
+                            Margin="8,0,0,0"
+                            Command="{Binding OpenLatestUpdateCommand}"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            ToolTip="{Binding UpdateStatusText}">
+                        <TextBlock Text="Update Available" FontSize="12" FontWeight="SemiBold" />
+                    </Button>
+                    <Button x:Name="CommandPaletteButton"
+                            Style="{StaticResource QuietButton}"
+                            Height="34"
+                            MinHeight="34"
+                            Margin="8,0,0,0"
+                            Padding="10,4"
+                            Click="CommandPaletteButton_Click"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="Open Command Palette (Ctrl+K)"
+                            AutomationProperties.Name="Open Command Palette">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE721;" FontSize="12" />
+                            <TextBlock Text="Ctrl+K" FontSize="12" FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="QuickThemeToggleButton"
                             Style="{StaticResource QuietButton}"
                             Width="34"
@@ -1871,6 +1898,17 @@
                                                     ToolTip="Rename meeting (F2)">
                                                 <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE70F;" FontSize="13" />
                                             </Button>
+                                            <Button Style="{StaticResource QuietButton}"
+                                                    Command="{Binding SuggestSmartTitleForSelectedCommand}"
+                                                    IsEnabled="{Binding HasTranscriptText}"
+                                                    Width="30"
+                                                    Height="30"
+                                                    MinHeight="30"
+                                                    Padding="0"
+                                                    Margin="2,0,0,0"
+                                                    ToolTip="Smart Auto-Title from transcript">
+                                                <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE945;" FontSize="13" />
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
                                     <WrapPanel Margin="0,5,0,0" VerticalAlignment="Center">
@@ -2024,6 +2062,11 @@
                                                           Margin="0,0,10,0"
                                                           FontSize="12.5"
                                                           ToolTip="Normalize loudness so quiet remote voices match your microphone" />
+                                                <CheckBox Content="Voice Clarity"
+                                                          IsChecked="{Binding Playback.EnableVoiceClarity}"
+                                                          Margin="0,0,10,0"
+                                                          FontSize="12.5"
+                                                          ToolTip="100 Hz high-pass + vocal presence + soft de-noise filter during playback" />
                                                 <ComboBox ItemsSource="{Binding Playback.MonitorModes}"
                                                           SelectedItem="{Binding Playback.SelectedMonitorMode}"
                                                           Visibility="{Binding Playback.IsDualChannelSelectedRecording, Converter={StaticResource BooleanToVisibilityConverter}}"
@@ -2293,6 +2336,13 @@
                                                             IsEnabled="{Binding CanUseSelectedRecordingActions}"
                                                             Height="36"
                                                             Margin="8,0,0,0" />
+                                                    <Button Content="Export Clip"
+                                                            Style="{StaticResource PrimaryButton}"
+                                                            Click="ExportHighlightClip_Click"
+                                                            IsEnabled="{Binding CanUseSelectedRecordingActions}"
+                                                            Height="36"
+                                                            Margin="8,0,0,0"
+                                                            ToolTip="Export selected range as a shareable M4A or WAV highlight clip without modifying the original" />
                                                 </StackPanel>
                                             </Grid>
                                         </Expander>
@@ -2551,26 +2601,49 @@
                                             </DataGrid.Columns>
                                         </DataGrid>
 
-                                        <Grid Grid.Row="3"
-                                              Margin="0,16,0,0">
-                                            <TextBlock Text="{loc:Str Summary}"
-                                                       Style="{StaticResource PanelTitle}" />
-                                            <StackPanel Orientation="Horizontal"
-                                                        HorizontalAlignment="Right">
-                                                <Button Content="{Binding SummaryViewToggleLabel}"
-                                                        Style="{StaticResource QuietButton}"
-                                                        Command="{Binding ToggleSummaryViewModeCommand}"
-                                                        IsEnabled="{Binding CanCopySummary}"
-                                                        Height="36"
-                                                        Margin="0,0,8,0"
-                                                        ToolTip="Switch between rendered Markdown and raw text" />
-                                                <Button Content="{loc:Str Copy}"
-                                                        Command="{Binding CopySummaryCommand}"
-                                                        IsEnabled="{Binding CanCopySummary}"
-                                                        Height="36"
-                                                        ToolTip="{loc:Str CopySummaryTooltip}" />
-                                            </StackPanel>
-                                        </Grid>
+                                        <StackPanel Grid.Row="3" Margin="0,16,0,0">
+                                            <Grid>
+                                                <TextBlock Text="{loc:Str Summary}"
+                                                           Style="{StaticResource PanelTitle}"
+                                                           VerticalAlignment="Center" />
+                                                <StackPanel Orientation="Horizontal"
+                                                            HorizontalAlignment="Right">
+                                                    <Button Content="{Binding SummaryViewToggleLabel}"
+                                                            Style="{StaticResource QuietButton}"
+                                                            Command="{Binding ToggleSummaryViewModeCommand}"
+                                                            IsEnabled="{Binding CanCopySummary}"
+                                                            Height="36"
+                                                            Margin="0,0,8,0"
+                                                            ToolTip="Switch between rendered Markdown and raw text" />
+                                                    <Button Content="{loc:Str Copy}"
+                                                            Command="{Binding CopySummaryCommand}"
+                                                            IsEnabled="{Binding CanCopySummary}"
+                                                            Height="36"
+                                                            ToolTip="{loc:Str CopySummaryTooltip}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid Margin="0,8,0,0"
+                                                  Visibility="{Binding HasTranscriptText, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0"
+                                                         Text="{Binding AdditionalSummaryInstruction, UpdateSourceTrigger=PropertyChanged}"
+                                                         Height="34"
+                                                         MinHeight="34"
+                                                         FontSize="13"
+                                                         ToolTip="Optional extra instruction for summary regeneration (e.g. 'Write in Indonesian, focus on budget decisions')" />
+                                                <Button Grid.Column="1"
+                                                        Content="Regenerate Summary"
+                                                        Command="{Binding SummarizeSelectedCommand}"
+                                                        IsEnabled="{Binding CanSummarize}"
+                                                        Height="34"
+                                                        MinHeight="34"
+                                                        Margin="8,0,0,0"
+                                                        ToolTip="Generate or regenerate summary using the selected template and optional instruction" />
+                                            </Grid>
+                                        </StackPanel>
 
                                         <Grid Grid.Row="4"
                                               Margin="0,12,0,0">
@@ -2801,15 +2874,29 @@
                            AutomationProperties.Name="{Binding ErrorBannerText}"
                            AutomationProperties.HelpText="{loc:Str ApplicationError}"
                            AutomationProperties.LiveSetting="Assertive" />
-                <Button Grid.Column="2"
-                        Content="{loc:Str Dismiss}"
-                        Command="{Binding DismissErrorCommand}"
-                        Style="{StaticResource QuietButton}"
-                        Height="28"
-                        Padding="10,3"
-                        MinHeight="28"
-                        Margin="12,0,0,0"
-                        AutomationProperties.Name="{loc:Str DismissError}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Content="Retry"
+                            Command="{Binding RetryFailedTranscriptionCommand}"
+                            Height="28"
+                            MinHeight="28"
+                            Padding="10,3"
+                            Margin="0,0,6,0"
+                            Visibility="{Binding HasFailedTranscriptionRecovery, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <Button Content="Use Local Whisper"
+                            Command="{Binding FallbackFailedToLocalWhisperCommand}"
+                            Height="28"
+                            MinHeight="28"
+                            Padding="10,3"
+                            Margin="0,0,6,0"
+                            Visibility="{Binding CanFallbackFailedToLocalWhisper, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <Button Content="{loc:Str Dismiss}"
+                            Command="{Binding DismissErrorCommand}"
+                            Style="{StaticResource QuietButton}"
+                            Height="28"
+                            Padding="10,3"
+                            MinHeight="28"
+                            AutomationProperties.Name="{loc:Str DismissError}" />
+                </StackPanel>
             </Grid>
         </Border>
 

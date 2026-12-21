@@ -1,11 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows.Data;
 using WSR.Core.Models;
 using WSR.Core.Storage;
+using WSR.Services.AI;
 using WSR.Services.Audio;
 using WSR.Windows.Services;
 
@@ -28,6 +30,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IApiKeyEnvironment apiKeyEnvironment;
     private readonly ISettingsAppearanceService appearanceService;
     private readonly IAudioDeviceCatalog deviceCatalog;
+    private readonly IWindowsStartupService startupService;
     private readonly AppSettings settings;
     private readonly SemaphoreSlim audioDeviceInitializationGate = new(1, 1);
     private readonly Dictionary<string, string> sessionSecrets = new(StringComparer.OrdinalIgnoreCase);
@@ -149,6 +152,36 @@ public partial class SettingsViewModel : ObservableObject
     private int autoOffloadDays = 30;
 
     [ObservableProperty]
+    private bool autoStartWithWindows;
+
+    [ObservableProperty]
+    private bool startMinimizedToTray;
+
+    [ObservableProperty]
+    private bool enablePlaybackVoiceClarity;
+
+    [ObservableProperty]
+    private bool enablePreTranscribeVoiceClarity;
+
+    [ObservableProperty]
+    private string calendarIcsSource = "";
+
+    [ObservableProperty]
+    private bool enableAutoCheckUpdates = true;
+
+    [ObservableProperty]
+    private ObservableCollection<CustomSummaryTemplateItem> customSummaryTemplates = [];
+
+    [ObservableProperty]
+    private CustomSummaryTemplateItem? selectedCustomSummaryTemplate;
+
+    [ObservableProperty]
+    private string customTemplateNameDraft = "";
+
+    [ObservableProperty]
+    private string customTemplatePromptDraft = "";
+
+    [ObservableProperty]
     private string apiKeyDraft = "";
 
     [ObservableProperty]
@@ -177,13 +210,15 @@ public partial class SettingsViewModel : ObservableObject
         ISettingsAppearanceService appearanceService,
         IAudioDeviceCatalog deviceCatalog,
         Func<string>? defaultRecordingsFolderPath = null,
-        bool deferAudioDeviceLoad = false)
+        bool deferAudioDeviceLoad = false,
+        IWindowsStartupService? startupService = null)
     {
         this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         this.credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
         this.apiKeyEnvironment = apiKeyEnvironment ?? throw new ArgumentNullException(nameof(apiKeyEnvironment));
         this.appearanceService = appearanceService ?? throw new ArgumentNullException(nameof(appearanceService));
         this.deviceCatalog = deviceCatalog ?? throw new ArgumentNullException(nameof(deviceCatalog));
+        this.startupService = startupService ?? new WindowsStartupService();
 
         settings = settingsStore.Load() ?? new AppSettings();
         var repairedSettings = false;
@@ -224,6 +259,24 @@ public partial class SettingsViewModel : ObservableObject
         enablePlaybackLoudnessNormalization = settings.EnablePlaybackLoudnessNormalization;
         enableLiveCaptions = settings.EnableLiveCaptions;
         autoOffloadDays = Math.Clamp(settings.AutoOffloadDays, 1, 365);
+        autoStartWithWindows = settings.AutoStartWithWindows;
+        startMinimizedToTray = settings.StartMinimizedToTray;
+        enablePlaybackVoiceClarity = settings.EnablePlaybackVoiceClarity;
+        enablePreTranscribeVoiceClarity = settings.EnablePreTranscribeVoiceClarity;
+        calendarIcsSource = settings.CalendarIcsSource ?? "";
+        enableAutoCheckUpdates = settings.EnableAutoCheckUpdates;
+        var templates = settings.CustomSummaryTemplates is { Count: > 0 }
+            ? settings.CustomSummaryTemplates
+            : DefaultCustomTemplates();
+        customSummaryTemplates = new ObservableCollection<CustomSummaryTemplateItem>(templates);
+        selectedCustomSummaryTemplate = customSummaryTemplates.FirstOrDefault(
+            t => string.Equals(t.Id, settings.SelectedCustomSummaryTemplateId, StringComparison.Ordinal))
+            ?? customSummaryTemplates.FirstOrDefault();
+        if (selectedCustomSummaryTemplate is not null)
+        {
+            customTemplateNameDraft = selectedCustomSummaryTemplate.Name;
+            customTemplatePromptDraft = selectedCustomSummaryTemplate.Prompt;
+        }
 
         recordingsFolderPath = settings.RecordingsFolderPath?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(recordingsFolderPath))
@@ -608,6 +661,148 @@ public partial class SettingsViewModel : ObservableObject
         PersistSettings(L("SettingsReady"));
     }
 
+    partial void OnAutoStartWithWindowsChanged(bool value)
+    {
+        settings.AutoStartWithWindows = value;
+        startupService.SetEnabled(value, StartMinimizedToTray);
+        PersistSettings(value ? "WSR will start automatically with Windows." : "Windows auto-start disabled.");
+    }
+
+    partial void OnStartMinimizedToTrayChanged(bool value)
+    {
+        settings.StartMinimizedToTray = value;
+        if (AutoStartWithWindows)
+        {
+            startupService.SetEnabled(true, value);
+        }
+
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnablePlaybackVoiceClarityChanged(bool value)
+    {
+        settings.EnablePlaybackVoiceClarity = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnablePreTranscribeVoiceClarityChanged(bool value)
+    {
+        settings.EnablePreTranscribeVoiceClarity = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCalendarIcsSourceChanged(string value)
+    {
+        settings.CalendarIcsSource = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnEnableAutoCheckUpdatesChanged(bool value)
+    {
+        settings.EnableAutoCheckUpdates = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnSelectedCustomSummaryTemplateChanged(CustomSummaryTemplateItem? value)
+    {
+        settings.SelectedCustomSummaryTemplateId = value?.Id;
+        if (value is not null)
+        {
+            CustomTemplateNameDraft = value.Name;
+            CustomTemplatePromptDraft = value.Prompt;
+            CustomSummaryPrompt = value.Prompt;
+        }
+
+        PersistSettings(L("SettingsReady"));
+    }
+
+    [RelayCommand]
+    private void SaveCustomSummaryTemplate()
+    {
+        var name = CustomTemplateNameDraft?.Trim() ?? "";
+        var prompt = CustomTemplatePromptDraft?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(prompt))
+        {
+            ErrorMessage = "Enter both a template name and prompt instruction first.";
+            StatusMessage = ErrorMessage;
+            return;
+        }
+
+        var existing = CustomSummaryTemplates.FirstOrDefault(
+            t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            existing.Name = name;
+            existing.Prompt = prompt;
+            var idx = CustomSummaryTemplates.IndexOf(existing);
+            if (idx >= 0)
+            {
+                CustomSummaryTemplates[idx] = existing;
+            }
+
+            SelectedCustomSummaryTemplate = existing;
+        }
+        else
+        {
+            var created = new CustomSummaryTemplateItem { Name = name, Prompt = prompt };
+            CustomSummaryTemplates.Add(created);
+            SelectedCustomSummaryTemplate = created;
+        }
+
+        settings.CustomSummaryTemplates = CustomSummaryTemplates.ToList();
+        settings.SelectedCustomSummaryTemplateId = SelectedCustomSummaryTemplate?.Id;
+        SelectedSummaryTemplate = SummaryTemplateKind.Custom;
+        CustomSummaryPrompt = prompt;
+        PersistSettings($"Saved custom summary template '{name}'.");
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedCustomSummaryTemplate()
+    {
+        if (SelectedCustomSummaryTemplate is null)
+        {
+            return;
+        }
+
+        var removedName = SelectedCustomSummaryTemplate.Name;
+        CustomSummaryTemplates.Remove(SelectedCustomSummaryTemplate);
+        settings.CustomSummaryTemplates = CustomSummaryTemplates.ToList();
+        SelectedCustomSummaryTemplate = CustomSummaryTemplates.FirstOrDefault();
+        PersistSettings($"Removed custom summary template '{removedName}'.");
+    }
+
+    public string ResolveEffectiveCustomPrompt()
+    {
+        if (!string.IsNullOrWhiteSpace(CustomSummaryPrompt))
+        {
+            return CustomSummaryPrompt.Trim();
+        }
+
+        return SelectedCustomSummaryTemplate?.Prompt?.Trim() ?? "";
+    }
+
+    private static List<CustomSummaryTemplateItem> DefaultCustomTemplates() =>
+    [
+        new CustomSummaryTemplateItem
+        {
+            Id = "preset-sales-call",
+            Name = "Sales Call Brief",
+            Prompt = "Summarize this sales call in Markdown with sections:\n## Customer Context & Pain Points\n## Requirements & Budget Signals\n## Objections\n## Next Steps & Owners"
+        },
+        new CustomSummaryTemplateItem
+        {
+            Id = "preset-sprint-retro",
+            Name = "Sprint Retro",
+            Prompt = "Summarize this sprint retrospective in Markdown with sections:\n## What Went Well\n## What Slowed Us Down\n## Process Improvements\n## Action Items"
+        },
+        new CustomSummaryTemplateItem
+        {
+            Id = "preset-executive-id",
+            Name = "Ringkasan Eksekutif (ID)",
+            Prompt = "Ringkas transkrip rapat ini dalam Bahasa Indonesia (Markdown) dengan bagian:\n## Ringkasan Eksekutif\n## Keputusan Utama\n## Risiko & Tindak Lanjut\n## Action Items"
+        }
+    ];
+
     partial void OnRememberApiKeysChanged(bool value)
     {
         if (synchronizingRememberApiKeys)
@@ -659,6 +854,16 @@ public partial class SettingsViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(normalized))
         {
             StatusMessage = F("PasteProviderKeyFirst", SelectedProvider.ToDisplayName());
+            return;
+        }
+
+        var formatCheck = ProviderAIService.ValidateApiKeyFormat(SelectedProvider, normalized);
+        var hasFormatWarning = !formatCheck.Success &&
+            (normalized.StartsWith("sk_", StringComparison.OrdinalIgnoreCase) || normalized.Any(char.IsWhiteSpace));
+        if (hasFormatWarning)
+        {
+            ErrorMessage = formatCheck.Message;
+            StatusMessage = formatCheck.Message;
             return;
         }
 

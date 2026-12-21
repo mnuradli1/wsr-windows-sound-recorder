@@ -13,8 +13,10 @@ using WSR.Core.Storage;
 using WSR.Services.AI;
 using WSR.Services.Audio;
 using WSR.Services.Backup;
+using WSR.Services.Calendar;
 using WSR.Services.Library;
 using WSR.Services.Recording;
+using WSR.Services.Updates;
 using WSR.Windows.Services;
 
 namespace WSR.Windows.ViewModels;
@@ -44,6 +46,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private readonly List<RecordingBookmark> pendingRecordingBookmarks = [];
     private readonly SilenceAutoPauseTracker silenceAutoPauseTracker = new();
+    private readonly IcsCalendarService calendarService;
+    private readonly GitHubReleaseUpdateService updateService;
+    private Guid? lastFailedTranscriptionRecordingId;
     private MeetingAutoDetectService? meetingAutoDetectService;
     private LiveCaptionsService? liveCaptionsService;
     private int silenceAutoPauseInFlight;
@@ -133,6 +138,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool isSelectedWhisperModelInstalled;
 
     [ObservableProperty]
+    private string apiKeyTestStatusText = "";
+
+    [ObservableProperty]
+    private bool isTestingApiKey;
+
+    [ObservableProperty]
+    private string additionalSummaryInstruction = "";
+
+    [ObservableProperty]
+    private bool hasFailedTranscriptionRecovery;
+
+    [ObservableProperty]
+    private bool isSuggestingTitle;
+
+    [ObservableProperty]
+    private string calendarStatusText = "";
+
+    [ObservableProperty]
+    private string activeCalendarEventText = "";
+
+    [ObservableProperty]
+    private bool isUpdateAvailable;
+
+    [ObservableProperty]
+    private string updateStatusText = "";
+
+    [ObservableProperty]
+    private string latestUpdateVersion = "";
+
+    [ObservableProperty]
+    private string latestUpdateUrl = "";
+
+    [ObservableProperty]
+    private string latestUpdateNotes = "";
+
+    [ObservableProperty]
+    private bool isCheckingUpdates;
+
+    [ObservableProperty]
     private TranscriptExportFormat selectedExportFormat = TranscriptExportFormat.Markdown;
 
     [ObservableProperty]
@@ -218,6 +262,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Playback = new PlaybackViewModel(Settings.PlaybackSpeed, playbackEngine: playbackEngine);
         Playback.EnableSmartSpeedSkipSilence = Settings.EnableSmartSpeedSkipSilence;
         Playback.EnableLoudnessNormalization = Settings.EnablePlaybackLoudnessNormalization;
+        Playback.EnableVoiceClarity = Settings.EnablePlaybackVoiceClarity;
+        calendarService = new IcsCalendarService(isLocalOnlyMode: () => Settings.LocalOnlyMode);
+        updateService = new GitHubReleaseUpdateService(isLocalOnlyMode: () => Settings.LocalOnlyMode);
         Playback.PropertyChanged += OnPlaybackPropertyChanged;
         Playback.NotificationRaised += OnPlaybackNotificationRaised;
         Playback.PlaybackSpeedPreferenceChanged += OnPlaybackSpeedPreferenceChanged;
@@ -1156,6 +1203,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case nameof(SettingsViewModel.EnablePlaybackLoudnessNormalization):
                 Playback.EnableLoudnessNormalization = Settings.EnablePlaybackLoudnessNormalization;
                 break;
+            case nameof(SettingsViewModel.EnablePlaybackVoiceClarity):
+                Playback.EnableVoiceClarity = Settings.EnablePlaybackVoiceClarity;
+                break;
             case nameof(SettingsViewModel.SelectedTextProvider):
             case nameof(SettingsViewModel.CustomLlmEndpoint):
             case nameof(SettingsViewModel.CustomLlmModel):
@@ -1800,10 +1850,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var effectiveCustomPrompt = Settings.ResolveEffectiveCustomPrompt();
         var useCustomChatProvider =
             Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible ||
             Settings.SelectedSummaryTemplate != SummaryTemplateKind.General ||
-            !string.IsNullOrWhiteSpace(Settings.CustomSummaryPrompt);
+            !string.IsNullOrWhiteSpace(effectiveCustomPrompt) ||
+            !string.IsNullOrWhiteSpace(AdditionalSummaryInstruction);
 
         if (Settings.SelectedTextProvider == TextAIProvider.OpenAI && !Settings.HasApiKey(AIProvider.OpenAI))
         {
@@ -1853,8 +1905,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     model,
                     apiKey,
                     Settings.SelectedSummaryTemplate,
-                    Settings.CustomSummaryPrompt,
-                    cts.Token);
+                    effectiveCustomPrompt,
+                    cts.Token,
+                    AdditionalSummaryInstruction);
             }
             else
             {
@@ -2261,6 +2314,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 savedRecording = library.UpdateMetadata(savedRecording);
             }
 
+            if (!string.IsNullOrWhiteSpace(Settings.CalendarIcsSource))
+            {
+                try
+                {
+                    var calEvent = await calendarService.FindActiveOrUpcomingEventAsync(
+                        Settings.CalendarIcsSource,
+                        DateTimeOffset.Now,
+                        leadWindowMinutes: 10,
+                        lifetimeCancellation.Token);
+                    if (calEvent is not null && !string.IsNullOrWhiteSpace(calEvent.Summary))
+                    {
+                        var safeTitle = FileNameSanitizer.SanitizedBaseName(calEvent.Summary);
+                        if (!string.Equals(safeTitle, savedRecording.DisplayName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            savedRecording = library.Rename(savedRecording, safeTitle);
+                        }
+
+                        if (calEvent.Attendees.Count > 0)
+                        {
+                            var attendeesNote = "Attendees: " + string.Join(", ", calEvent.Attendees.Take(8));
+                            savedRecording.Metadata.Bookmarks ??= [];
+                            if (!savedRecording.Metadata.Bookmarks.Any(b => b.Label.StartsWith("Attendees:", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                savedRecording.Metadata.Bookmarks.Insert(0, new RecordingBookmark
+                                {
+                                    TimestampSeconds = 0,
+                                    Label = attendeesNote
+                                });
+                                savedRecording = library.UpdateMetadata(savedRecording);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Calendar enrichment is strictly best-effort and must never block saving a recording.
+                }
+            }
+
             if (Settings.EnablePostStopM4aArchival)
             {
                 var archival = await new PostStopArchivalService()
@@ -2571,7 +2663,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             aiService,
             Settings.HasApiKey,
             new TranscriptionAudioPreparer(
-                shouldCompress: () => Settings.CompressAudioBeforeUpload),
+                shouldCompress: () => Settings.CompressAudioBeforeUpload,
+                shouldApplyVoiceClarity: () => Settings.EnablePreTranscribeVoiceClarity),
             isAutomaticTitleEnabled: () => Settings.AutoNameRecordings,
             reconcileInterruptedJobsOnConstruction: reconcileInterruptedJobs,
             isRecordingActive: () => IsRecording);
@@ -2611,6 +2704,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var selectedRecordingId = SelectedRecording?.Id;
         if (state.Stage == TranscriptionQueueStage.Completed)
         {
+            HasFailedTranscriptionRecovery = false;
+            lastFailedTranscriptionRecordingId = null;
             await Library.RefreshAsync(lifetimeCancellation.Token);
             if (selectedRecordingId is { } recordingId)
             {
@@ -2619,9 +2714,28 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             LoadSelectedSidecars();
             StatusMessage = Queue.QueueStatusText;
+
+            var completedJob = state.JobId is { } completedJobId
+                ? state.Snapshot.Jobs.FirstOrDefault(j => j.Id == completedJobId)
+                : null;
+            if (Settings.AutoNameRecordings &&
+                completedJob?.RecordingID is { } completedId &&
+                Library.AllRecordings.FirstOrDefault(r => r.Id == completedId) is { } completedRec &&
+                IsGenericMeetingTitle(completedRec.DisplayName))
+            {
+                ObserveBackgroundTask(
+                    TryAutoTitleRecordingAsync(completedRec),
+                    "smart auto-title");
+            }
         }
         else if (state.Stage == TranscriptionQueueStage.Failed)
         {
+            var failedJob = state.JobId is { } failedJobId
+                ? state.Snapshot.Jobs.FirstOrDefault(j => j.Id == failedJobId)
+                : null;
+            lastFailedTranscriptionRecordingId = failedJob?.RecordingID ?? SelectedRecording?.Id;
+            HasFailedTranscriptionRecovery = lastFailedTranscriptionRecordingId is not null;
+            OnPropertyChanged(nameof(CanFallbackFailedToLocalWhisper));
             ShowError(Queue.QueueStatusText);
         }
         else if (state.Stage is TranscriptionQueueStage.Cancelled or TranscriptionQueueStage.Requeued)
@@ -4549,6 +4663,427 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         errorBannerTimer.Stop();
         ErrorBannerText = "";
+        HasFailedTranscriptionRecovery = false;
+    }
+
+    public bool CanFallbackFailedToLocalWhisper =>
+        HasFailedTranscriptionRecovery &&
+        Settings.SelectedProvider != AIProvider.LocalWhisper;
+
+    public bool CanBulkRenameSpeakers =>
+        SelectedRecording is not null &&
+        !IsBusy &&
+        (TranscriptSegments.Count > 0 || !string.IsNullOrWhiteSpace(TranscriptText));
+
+    public IReadOnlyList<string> GetSelectedRecordingSpeakers()
+    {
+        var speakers = TranscriptSegments
+            .Select(s => s.Speaker?.Trim() ?? "")
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (speakers.Count == 0 && !string.IsNullOrWhiteSpace(TranscriptText))
+        {
+            foreach (var line in TranscriptText.Split('\n'))
+            {
+                var idx = line.IndexOf(':');
+                if (idx > 0 && idx <= 32)
+                {
+                    var candidate = line[..idx].Trim();
+                    if (!string.IsNullOrWhiteSpace(candidate) && !speakers.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+                    {
+                        speakers.Add(candidate);
+                    }
+                }
+            }
+        }
+
+        return speakers;
+    }
+
+    public bool BulkRenameSpeaker(string oldSpeaker, string newSpeaker)
+    {
+        var recording = SelectedRecording;
+        if (recording is null || string.IsNullOrWhiteSpace(oldSpeaker) || string.IsNullOrWhiteSpace(newSpeaker))
+        {
+            return false;
+        }
+
+        if (!FlushTranscriptEdits())
+        {
+            return false;
+        }
+
+        try
+        {
+            var (updatedText, updatedSegments, replacedCount) = SpeakerRenamer.Rename(
+                TranscriptText,
+                TranscriptSegments.ToList(),
+                oldSpeaker,
+                newSpeaker);
+
+            var updatedSummary = SpeakerRenamer.RenameInSummary(SummaryText, oldSpeaker, newSpeaker);
+
+            suppressTranscriptChangeTracking = true;
+            try
+            {
+                TranscriptText = updatedText;
+                TranscriptSegments.Clear();
+                foreach (var seg in updatedSegments)
+                {
+                    TranscriptSegments.Add(seg);
+                }
+
+                if (!string.Equals(SummaryText, updatedSummary, StringComparison.Ordinal))
+                {
+                    SummaryText = updatedSummary;
+                }
+            }
+            finally
+            {
+                suppressTranscriptChangeTracking = false;
+            }
+
+            library.WriteTranscript(updatedText, recording);
+            library.WriteTranscriptSegments(updatedSegments, recording);
+            if (!string.IsNullOrWhiteSpace(updatedSummary))
+            {
+                library.WriteSummary(updatedSummary, recording);
+            }
+
+            isExportPreviewInvalidated = true;
+            OnPropertyChanged(nameof(ExportPreviewText));
+            StatusMessage = $"Renamed speaker '{oldSpeaker.Trim()}' to '{newSpeaker.Trim()}' ({replacedCount} segment(s) updated).";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Speaker rename failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task TestApiKeyConnectionAsync()
+    {
+        if (IsTestingApiKey)
+        {
+            return;
+        }
+
+        IsTestingApiKey = true;
+        ApiKeyTestStatusText = $"Testing {Settings.SelectedProvider.ToDisplayName()} connection...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            var candidateKey = string.IsNullOrWhiteSpace(Settings.ApiKeyDraft) ? null : Settings.ApiKeyDraft.Trim();
+            var result = await aiService.TestConnectionAsync(Settings.SelectedProvider, candidateKey, cts.Token);
+            ApiKeyTestStatusText = result.Message;
+            if (result.Success)
+            {
+                StatusMessage = result.Message;
+            }
+            else
+            {
+                ShowError(result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ApiKeyTestStatusText = $"Connection check failed: {ExceptionMessage(ex)}";
+            ShowError(ApiKeyTestStatusText);
+        }
+        finally
+        {
+            IsTestingApiKey = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task TestLlmEndpointAsync()
+    {
+        if (IsTestingApiKey)
+        {
+            return;
+        }
+
+        IsTestingApiKey = true;
+        ApiKeyTestStatusText = "Testing LLM endpoint...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            using var handler = new LocalOnlyHttpMessageHandler(() => Settings.LocalOnlyMode);
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+            var chat = new OpenAICompatibleChatProvider(client);
+            var endpoint = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                ? Settings.CustomLlmEndpoint
+                : "https://api.openai.com/v1";
+            var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
+                ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
+                : null;
+            var result = await chat.TestEndpointAsync(endpoint, apiKey, cts.Token);
+            ApiKeyTestStatusText = result.Message;
+            if (result.Success)
+            {
+                StatusMessage = result.Message;
+            }
+            else
+            {
+                ShowError(result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ApiKeyTestStatusText = $"LLM endpoint check failed: {ExceptionMessage(ex)}";
+            ShowError(ApiKeyTestStatusText);
+        }
+        finally
+        {
+            IsTestingApiKey = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RetryFailedTranscriptionAsync()
+    {
+        var recordingId = lastFailedTranscriptionRecordingId ?? SelectedRecording?.Id;
+        var recording = recordingId is { } id
+            ? Library.AllRecordings.FirstOrDefault(r => r.Id == id)
+            : SelectedRecording;
+        if (recording is null)
+        {
+            HasFailedTranscriptionRecovery = false;
+            return;
+        }
+
+        DismissError();
+        SelectedRecording = recording;
+        await TranscribeSelectedAsync();
+    }
+
+    [RelayCommand]
+    private async Task FallbackFailedToLocalWhisperAsync()
+    {
+        var recordingId = lastFailedTranscriptionRecordingId ?? SelectedRecording?.Id;
+        var recording = recordingId is { } id
+            ? Library.AllRecordings.FirstOrDefault(r => r.Id == id)
+            : SelectedRecording;
+        if (recording is null)
+        {
+            HasFailedTranscriptionRecovery = false;
+            return;
+        }
+
+        Settings.SelectedProvider = AIProvider.LocalWhisper;
+        DismissError();
+        SelectedRecording = recording;
+        StatusMessage = "Switched to Local Whisper — retrying transcription offline.";
+        await TranscribeSelectedAsync();
+    }
+
+    [RelayCommand]
+    private async Task SuggestSmartTitleForSelectedAsync()
+    {
+        var recording = SelectedRecording;
+        if (recording is null || IsSuggestingTitle)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(TranscriptText))
+        {
+            ShowError("Transcribe this recording first before generating a smart title.");
+            return;
+        }
+
+        IsSuggestingTitle = true;
+        StatusMessage = "Generating smart meeting title...";
+        try
+        {
+            await TryAutoTitleRecordingAsync(recording, forceRename: true);
+        }
+        finally
+        {
+            IsSuggestingTitle = false;
+        }
+    }
+
+    private async Task TryAutoTitleRecordingAsync(RecordingItem recording, bool forceRename = false)
+    {
+        try
+        {
+            var transcript = SelectedRecording?.Id == recording.Id && !string.IsNullOrWhiteSpace(TranscriptText)
+                ? TranscriptText
+                : (File.Exists(recording.TranscriptPath) ? File.ReadAllText(recording.TranscriptPath) : "");
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                return;
+            }
+
+            using var cts = CreateSafeOperationCts();
+            string suggested;
+            if (!Settings.LocalOnlyMode && HasSummaryProviderReady)
+            {
+                using var handler = new LocalOnlyHttpMessageHandler(() => Settings.LocalOnlyMode);
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+                var chat = new OpenAICompatibleChatProvider(client);
+                var endpoint = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmEndpoint
+                    : "https://api.openai.com/v1";
+                var model = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                    ? Settings.CustomLlmModel
+                    : Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
+                var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
+                    ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
+                    : null;
+                suggested = await chat.SuggestSmartTitleAsync(transcript, endpoint, model, apiKey, cts.Token);
+            }
+            else
+            {
+                suggested = OpenAICompatibleChatProvider.SuggestHeuristicTitle(transcript);
+            }
+
+            var cleanTitle = string.IsNullOrWhiteSpace(suggested) ? "" : FileNameSanitizer.SanitizedBaseName(suggested);
+            if (string.IsNullOrWhiteSpace(cleanTitle) ||
+                string.Equals(cleanTitle, recording.DisplayName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (forceRename)
+                {
+                    StatusMessage = "Could not suggest a cleaner title from the transcript.";
+                }
+
+                return;
+            }
+
+            var current = Library.AllRecordings.FirstOrDefault(r => r.Id == recording.Id) ?? recording;
+            var renamed = library.Rename(current, cleanTitle);
+            await Library.RefreshAsync(cts.Token);
+            if (SelectedRecording?.Id == recording.Id)
+            {
+                SelectedRecording = Library.AllRecordings.FirstOrDefault(r => r.Id == renamed.Id) ?? renamed;
+            }
+
+            StatusMessage = $"Auto-titled recording: {renamed.DisplayName}";
+        }
+        catch (Exception ex)
+        {
+            if (forceRename)
+            {
+                ShowError($"Smart auto-title failed: {ExceptionMessage(ex)}");
+            }
+        }
+    }
+
+    private static bool IsGenericMeetingTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return true;
+        }
+
+        var trimmed = title.Trim();
+        return trimmed.StartsWith("Meeting ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("Recording ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private async Task SyncCalendarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Settings.CalendarIcsSource))
+        {
+            CalendarStatusText = "Enter a local .ics file path or HTTPS/webcal calendar URL first.";
+            ActiveCalendarEventText = "";
+            return;
+        }
+
+        CalendarStatusText = "Syncing calendar feed...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            var events = await calendarService.LoadEventsAsync(Settings.CalendarIcsSource, forceRefresh: true, cts.Token);
+            var active = IcsCalendarService.SelectActiveOrUpcoming(events, DateTimeOffset.Now, leadWindowMinutes: 60);
+            if (active is not null)
+            {
+                ActiveCalendarEventText = $"{active.Summary} ({active.Start:HH:mm}–{active.End:HH:mm})";
+                CalendarStatusText = $"Synced {events.Count} event(s). Next/active: {ActiveCalendarEventText}";
+            }
+            else
+            {
+                ActiveCalendarEventText = "";
+                CalendarStatusText = $"Synced {events.Count} event(s). No meeting in the next 60 minutes.";
+            }
+
+            StatusMessage = CalendarStatusText;
+        }
+        catch (Exception ex)
+        {
+            CalendarStatusText = $"Calendar sync failed: {ExceptionMessage(ex)}";
+            ActiveCalendarEventText = "";
+            ShowError(CalendarStatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckForAppUpdatesAsync()
+    {
+        if (IsCheckingUpdates)
+        {
+            return;
+        }
+
+        IsCheckingUpdates = true;
+        UpdateStatusText = "Checking GitHub Releases for updates...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            var currentVer = Settings.ProductVersion.Replace("Version ", "", StringComparison.OrdinalIgnoreCase).Trim();
+            var result = await updateService.CheckForUpdatesAsync(currentVer, cts.Token);
+            IsUpdateAvailable = result.UpdateAvailable;
+            LatestUpdateVersion = result.LatestVersion;
+            LatestUpdateUrl = result.DownloadUrl ?? result.ReleaseUrl;
+            LatestUpdateNotes = result.ReleaseNotes;
+            UpdateStatusText = result.StatusMessage;
+            StatusMessage = result.StatusMessage;
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"Update check failed: {ExceptionMessage(ex)}";
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenLatestUpdate()
+    {
+        var url = string.IsNullOrWhiteSpace(LatestUpdateUrl)
+            ? $"https://github.com/{GitHubReleaseUpdateService.DefaultRepository}/releases/latest"
+            : LatestUpdateUrl;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private CancellationTokenSource CreateSafeOperationCts()
+    {
+        try
+        {
+            return CancellationTokenSource.CreateLinkedTokenSource(lifetimeCancellation.Token);
+        }
+        catch (ObjectDisposedException)
+        {
+            var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            return cancelled;
+        }
     }
 
     private bool HasApiKey(AIProvider provider) => Settings.HasApiKey(provider);

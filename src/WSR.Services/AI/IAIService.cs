@@ -16,4 +16,9 @@ public interface IAIService
         string transcript,
         AIProvider provider,
         CancellationToken cancellationToken = default);
+    Task<ApiKeyTestResult> TestConnectionAsync(
+        AIProvider provider,
+        string? overrideApiKey = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ApiKeyTestResult(true, $"{provider.ToDisplayName()} connection check skipped."));
 }

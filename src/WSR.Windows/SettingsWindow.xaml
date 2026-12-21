@@ -85,6 +85,14 @@
                                 <CheckBox Style="{StaticResource ToggleSwitch}"
                                           Content="{loc:Str MinimizeToTray}"
                                           IsChecked="{Binding Settings.MinimizeToTray}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Start WSR automatically when Windows starts"
+                                          IsChecked="{Binding Settings.AutoStartWithWindows}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Start silently minimized in system tray (ready for Meeting Auto-Detect)"
+                                          IsChecked="{Binding Settings.StartMinimizedToTray}"
                                           Margin="0,0,0,12" />
 
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -96,6 +104,40 @@
                                              Width="64"
                                              HorizontalContentAlignment="Center" />
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Calendar Integration (.ics Read-Only)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="Connect a Google Calendar / Outlook secret .ics URL or a local .ics file to auto-fill active meeting titles and attendee hints when recording."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding Settings.CalendarIcsSource, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Paste https://.../basic.ics or browse a local .ics file" />
+                                    <Button Grid.Column="1"
+                                            Content="Browse .ics"
+                                            Click="BrowseCalendarIcs_Click"
+                                            Margin="8,0,0,0" />
+                                    <Button Grid.Column="2"
+                                            Content="Sync Now"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding SyncCalendarCommand}"
+                                            Margin="8,0,0,0" />
+                                </Grid>
+                                <TextBlock Text="{Binding CalendarStatusText}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 
@@ -185,6 +227,14 @@
                                           IsChecked="{Binding Settings.EnablePlaybackLoudnessNormalization}"
                                           Margin="0,0,0,8" />
                                 <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Voice Clarity filter during playback (100 Hz high-pass + vocal presence + soft de-noise)"
+                                          IsChecked="{Binding Settings.EnablePlaybackVoiceClarity}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Pre-transcribe Voice Clarity filter (remove AC/fan rumble before Whisper or cloud upload)"
+                                          IsChecked="{Binding Settings.EnablePreTranscribeVoiceClarity}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
                                           Content="{loc:Str SilenceDetection}"
                                           IsChecked="{Binding Settings.EnableSilenceDetection}" />
                             </StackPanel>
@@ -271,6 +321,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <PasswordBox x:Name="SettingsProviderKeyBox"
                                                  PasswordChanged="SettingsProviderKeyBox_PasswordChanged" />
@@ -280,7 +331,16 @@
                                             Command="{Binding Settings.ApplySessionKeyCommand}"
                                             Click="SettingsUseKey_Click"
                                             Margin="8,0,0,0" />
+                                    <Button Grid.Column="2"
+                                            Content="Test Connection"
+                                            Command="{Binding TestApiKeyConnectionCommand}"
+                                            Margin="8,0,0,0" />
                                 </Grid>
+                                <TextBlock Text="{Binding ApiKeyTestStatusText}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,8" />
                                 <WrapPanel>
                                     <CheckBox Content="{loc:Str RememberKey}"
                                               IsChecked="{Binding Settings.RememberApiKeys}"
@@ -390,7 +450,56 @@
                                 <TextBlock Text="Summary / Chat Model"
                                            Style="{StaticResource SectionLabel}"
                                            Margin="0,0,0,5" />
-                                <TextBox Text="{Binding Settings.CustomLlmModel, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding Settings.CustomLlmModel, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Grid.Column="1"
+                                            Content="Test Endpoint"
+                                            Command="{Binding TestLlmEndpointCommand}"
+                                            Margin="8,0,0,0" />
+                                </Grid>
+
+                                <Border Height="1" Background="{DynamicResource BorderBrushMuted}" Margin="0,4,0,12" />
+                                <TextBlock Text="Editable Custom Summary Templates" Style="{StaticResource PanelTitle}" Margin="0,0,0,8" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Grid.Column="0"
+                                              ItemsSource="{Binding Settings.CustomSummaryTemplates}"
+                                              SelectedItem="{Binding Settings.SelectedCustomSummaryTemplate}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Grid.Column="1"
+                                            Content="Delete Template"
+                                            Style="{StaticResource QuietButton}"
+                                            Command="{Binding Settings.DeleteSelectedCustomSummaryTemplateCommand}"
+                                            Margin="8,0,0,0" />
+                                </Grid>
+                                <TextBlock Text="Template Name" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding Settings.CustomTemplateNameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,0,0,8" />
+                                <TextBlock Text="Custom Prompt Instruction" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding Settings.CustomTemplatePromptDraft, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="72"
+                                         MaxHeight="140"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Margin="0,0,0,8" />
+                                <Button Content="Save Custom Template"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding Settings.SaveCustomSummaryTemplateCommand}"
+                                        HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -592,12 +701,26 @@
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,16" />
+                            <CheckBox Style="{StaticResource ToggleSwitch}"
+                                      Content="Automatically check GitHub Releases for updates on startup"
+                                      IsChecked="{Binding Settings.EnableAutoCheckUpdates}"
+                                      Margin="0,0,0,12" />
                             <WrapPanel>
                                 <Button Content="{loc:Str Repository}" Command="{Binding Settings.OpenRepositoryCommand}" Margin="0,0,8,8" />
                                 <Button Content="{loc:Str Support}" Command="{Binding Settings.OpenSupportCommand}" Margin="0,0,8,8" />
                                 <Button Content="{loc:Str Privacy}" Command="{Binding Settings.OpenPrivacyCommand}" Margin="0,0,8,8" />
-                                <Button Content="{loc:Str CheckForUpdates}" Command="{Binding Settings.CheckForUpdatesCommand}" Margin="0,0,8,8" />
+                                <Button Content="{loc:Str CheckForUpdates}" Command="{Binding CheckForAppUpdatesCommand}" Margin="0,0,8,8" />
+                                <Button Content="Download Update"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding OpenLatestUpdateCommand}"
+                                        Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        Margin="0,0,8,8" />
                             </WrapPanel>
+                            <TextBlock Text="{Binding UpdateStatusText}"
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>

@@ -108,6 +108,9 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool enableLoudnessNormalization = true;
 
+    [ObservableProperty]
+    private bool enableVoiceClarity;
+
     public PlaybackViewModel(
         double initialPlaybackSpeed = 1,
         Func<string, IReadOnlyList<double>>? waveformReader = null,
@@ -173,6 +176,14 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
         {
             wasapi.EnableLoudnessNormalization = value;
+        }
+    }
+
+    partial void OnEnableVoiceClarityChanged(bool value)
+    {
+        if (playbackEngine is WasapiAudioPlaybackEngine wasapi)
+        {
+            wasapi.EnableVoiceClarity = value;
         }
     }
 
@@ -326,6 +337,66 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
         var recording = SelectedRecording
             ?? throw new InvalidOperationException(L("NoRecordingIsSelected"));
         return Path.Combine(recording.FolderPath, $"{recording.DisplayName}.trimmed.wav");
+    }
+
+    public string CreateDefaultHighlightClipPath(string extension = ".m4a")
+    {
+        ThrowIfDisposed();
+        var recording = SelectedRecording
+            ?? throw new InvalidOperationException(L("NoRecordingIsSelected"));
+        var range = CurrentTrimRange;
+        var ext = extension.StartsWith('.') ? extension : "." + extension;
+        var startTag = TimeSpan.FromSeconds(range.StartSeconds).ToString(@"mm\-ss");
+        var endTag = TimeSpan.FromSeconds(range.EndSeconds).ToString(@"mm\-ss");
+        return Path.Combine(recording.FolderPath, $"{recording.DisplayName}.clip-{startTag}-to-{endTag}{ext}");
+    }
+
+    public bool TryExportHighlightClip(string outputPath, out string? savedPath)
+    {
+        ThrowIfDisposed();
+        savedPath = null;
+        var recording = SelectedRecording;
+        if (!ActionsEnabled || recording is null || !File.Exists(recording.AudioPath))
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, L("NoPlayableRecordingIsSelected"));
+            return false;
+        }
+
+        var range = CurrentTrimRange;
+        if (range.IsEmpty)
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, L("TrimRangeEmpty"));
+            return false;
+        }
+
+        try
+        {
+            var destination = Path.GetFullPath(string.IsNullOrWhiteSpace(outputPath)
+                ? CreateDefaultHighlightClipPath()
+                : outputPath);
+            if (string.Equals(destination, Path.GetFullPath(recording.AudioPath), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(L("TrimCannotReplaceSource"));
+            }
+
+            WaveAudioTools.ExportClip(
+                recording.AudioPath,
+                destination,
+                range.StartSeconds,
+                range.EndSeconds,
+                applyVoiceClarity: EnableVoiceClarity);
+            savedPath = destination;
+            RaiseNotification(
+                PlaybackNotificationKind.Status,
+                $"Exported highlight clip ({FormatDuration(range.StartSeconds)} – {FormatDuration(range.EndSeconds)}) to {Path.GetFileName(destination)}.",
+                destination);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            RaiseNotification(PlaybackNotificationKind.Error, $"Highlight clip export failed: {ex.Message}");
+            return false;
+        }
     }
 
     public bool TrySaveTrimmedCopy(string? outputPath, out string? savedPath)

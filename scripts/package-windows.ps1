@@ -169,6 +169,27 @@ $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvar
 
 Write-Host "Created $zipPath"
 Write-Host "Created $checksumPath"
+
+$issScript = Join-Path $repoRoot "installer\wsr-setup.iss"
+$iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+if (-not $iscc) {
+    $candidateIscc = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if ($candidateIscc) { $iscc = $candidateIscc }
+}
+
+if ($iscc -and (Test-Path -LiteralPath $issScript -PathType Leaf) -and $Runtime -eq "win-x64") {
+    $installerVersion = if ([string]::IsNullOrWhiteSpace($Version)) { "5.3.0" } else { $Version }
+    & $iscc "/DAppVersion=$installerVersion" "/DPublishDir=$publishDir" "/DOutputDir=$releaseDir" $issScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+    }
+    Write-Host "Created Inno Setup installer in $releaseDir"
+}
+
 if (-not [string]::IsNullOrWhiteSpace($Version)) {
     Write-Host "Published application version $Version"
 }

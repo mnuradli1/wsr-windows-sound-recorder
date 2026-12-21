@@ -94,9 +94,22 @@ public partial class App : System.Windows.Application
         ownsSingleInstanceMutex = true;
         StartActivationListener();
         base.OnStartup(e);
+        var startMinimized = e.Args.Any(argument =>
+            string.Equals(argument, "--minimized", StringComparison.OrdinalIgnoreCase))
+            || settings.StartMinimizedToTray;
         var window = new MainWindow(new PreloadedAppSettingsStore(durableSettingsStore, settings));
         MainWindow = window;
-        window.Show();
+        if (startMinimized && settings.MinimizeToTray)
+        {
+            window.WindowState = WindowState.Minimized;
+            window.ShowInTaskbar = true;
+            window.Show();
+            window.Hide();
+        }
+        else
+        {
+            window.Show();
+        }
     }
 
     protected override void OnActivated(EventArgs e)

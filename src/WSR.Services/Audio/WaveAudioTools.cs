@@ -278,6 +278,102 @@ public static class WaveAudioTools
         }
     }
 
+    public static void ApplyVoiceClarityToWave(string inputPath, string outputPath)
+    {
+        if (!File.Exists(inputPath))
+        {
+            throw new FileNotFoundException("Audio file not found.", inputPath);
+        }
+
+        using var reader = new AudioFileReader(inputPath);
+        ISampleProvider provider = new VoiceClaritySampleProvider(reader);
+        if (provider.WaveFormat.Channels > 2)
+        {
+            provider = new DownmixToStereoSampleProvider(provider);
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
+        var temporaryOutputPath = $"{outputPath}.clarity-{Guid.NewGuid():N}.tmp";
+        try
+        {
+            WaveFileWriter.CreateWaveFile16(temporaryOutputPath, provider);
+            File.Move(temporaryOutputPath, outputPath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteIfExists(temporaryOutputPath);
+        }
+    }
+
+    /// <summary>
+    /// Non-destructively exports a highlight clip (WAV or M4A/AAC) from the given
+    /// time range without modifying the source recording.
+    /// </summary>
+    public static void ExportClip(
+        string inputPath,
+        string outputPath,
+        double startSeconds,
+        double endSeconds,
+        bool applyVoiceClarity = false)
+    {
+        if (!File.Exists(inputPath))
+        {
+            throw new FileNotFoundException("Audio file not found.", inputPath);
+        }
+
+        var extension = Path.GetExtension(outputPath);
+        if (!extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!applyVoiceClarity)
+            {
+                TrimToWave(inputPath, outputPath, startSeconds, endSeconds);
+                return;
+            }
+
+            var tempRaw = $"{outputPath}.clipraw-{Guid.NewGuid():N}.wav";
+            try
+            {
+                TrimToWave(inputPath, tempRaw, startSeconds, endSeconds);
+                ApplyVoiceClarityToWave(tempRaw, outputPath);
+            }
+            finally
+            {
+                TryDeleteIfExists(tempRaw);
+            }
+
+            return;
+        }
+
+        var tempWav = $"{outputPath}.clip-{Guid.NewGuid():N}.wav";
+        var tempClarityWav = $"{outputPath}.clipc-{Guid.NewGuid():N}.wav";
+        var tempM4a = $"{outputPath}.clip-{Guid.NewGuid():N}.m4a";
+        try
+        {
+            TrimToWave(inputPath, tempWav, startSeconds, endSeconds);
+            var encodeSource = tempWav;
+            if (applyVoiceClarity)
+            {
+                ApplyVoiceClarityToWave(tempWav, tempClarityWav);
+                encodeSource = tempClarityWav;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
+            NAudio.MediaFoundation.MediaFoundationApi.Startup();
+            using (var reader = new AudioFileReader(encodeSource))
+            {
+                MediaFoundationEncoder.EncodeToAac(reader, tempM4a, desiredBitRate: 96000);
+            }
+
+            File.Move(tempM4a, outputPath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteIfExists(tempWav);
+            TryDeleteIfExists(tempClarityWav);
+            TryDeleteIfExists(tempM4a);
+        }
+    }
+
     private static ISampleProvider ConvertFormat(AudioFileReader reader, WaveFormat targetFormat)
     {
         ISampleProvider provider = reader;

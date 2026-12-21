@@ -1,5 +1,6 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using WSR.Services.Audio;
 
 namespace WSR.Windows.Services;
 
@@ -23,9 +24,11 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
     private AudioFileReader? reader;
     private WasapiOut? output;
     private ChannelMonitorSampleProvider? monitorProvider;
+    private VoiceClaritySampleProvider? voiceClarityProvider;
     private SmartPlaybackSampleProvider? smartProvider;
     private TimeScaleSampleProvider? timeScaleProvider;
     private DualChannelMonitorMode monitorMode = DualChannelMonitorMode.OriginalStereo;
+    private bool enableVoiceClarity;
     private bool enableSmartSpeedSkipSilence;
     private bool enableLoudnessNormalization = true;
     private string? openedPath;
@@ -49,6 +52,22 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
                 if (monitorProvider is not null)
                 {
                     monitorProvider.Mode = value;
+                }
+            }
+        }
+    }
+
+    public bool EnableVoiceClarity
+    {
+        get { lock (gate) { return enableVoiceClarity; } }
+        set
+        {
+            lock (gate)
+            {
+                enableVoiceClarity = value;
+                if (voiceClarityProvider is not null)
+                {
+                    voiceClarityProvider.Enabled = value;
                 }
             }
         }
@@ -148,7 +167,8 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             {
                 reader = new AudioFileReader(audioPath);
                 monitorProvider = new ChannelMonitorSampleProvider(reader) { Mode = monitorMode };
-                smartProvider = new SmartPlaybackSampleProvider(monitorProvider)
+                voiceClarityProvider = new VoiceClaritySampleProvider(monitorProvider) { Enabled = enableVoiceClarity };
+                smartProvider = new SmartPlaybackSampleProvider(voiceClarityProvider)
                 {
                     EnableSkipSilence = enableSmartSpeedSkipSilence,
                     EnableLoudnessNormalization = enableLoudnessNormalization
@@ -261,7 +281,8 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             monitorProvider = new ChannelMonitorSampleProvider(reader) { Mode = monitorMode };
-            smartProvider = new SmartPlaybackSampleProvider(monitorProvider)
+            voiceClarityProvider = new VoiceClaritySampleProvider(monitorProvider) { Enabled = enableVoiceClarity };
+            smartProvider = new SmartPlaybackSampleProvider(voiceClarityProvider)
             {
                 EnableSkipSilence = enableSmartSpeedSkipSilence,
                 EnableLoudnessNormalization = enableLoudnessNormalization
@@ -296,6 +317,7 @@ public sealed class WasapiAudioPlaybackEngine : IAudioPlaybackEngine
         reader?.Dispose();
         reader = null;
         monitorProvider = null;
+        voiceClarityProvider = null;
         smartProvider = null;
         timeScaleProvider = null;
         openedPath = null;

@@ -32,16 +32,19 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
 {
     private readonly string temporaryDirectory;
     private readonly Func<bool> shouldCompress;
+    private readonly Func<bool> shouldApplyVoiceClarity;
 
     public TranscriptionAudioPreparer(
         string? temporaryDirectory = null,
-        Func<bool>? shouldCompress = null)
+        Func<bool>? shouldCompress = null,
+        Func<bool>? shouldApplyVoiceClarity = null)
     {
         this.temporaryDirectory = Path.GetFullPath(
             string.IsNullOrWhiteSpace(temporaryDirectory)
                 ? DefaultTemporaryDirectory()
                 : temporaryDirectory);
         this.shouldCompress = shouldCompress ?? (() => true);
+        this.shouldApplyVoiceClarity = shouldApplyVoiceClarity ?? (() => false);
     }
 
     public static string DefaultTemporaryDirectory()
@@ -63,6 +66,7 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
 
         Directory.CreateDirectory(temporaryDirectory);
         string? trimPath = null;
+        string? clarityPath = null;
         PreparedAudioUpload? upload = null;
         try
         {
@@ -85,6 +89,21 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 inputPath = trimPath;
+            }
+
+            if (ShouldApplyVoiceClarity())
+            {
+                clarityPath = Path.Combine(
+                    temporaryDirectory,
+                    $"wsr-clarity-{recording.Id:N}-{job.Id:N}.wav");
+                var claritySource = inputPath;
+                var clarityTarget = clarityPath;
+                await Task.Run(
+                        () => WaveAudioTools.ApplyVoiceClarityToWave(claritySource, clarityTarget),
+                        CancellationToken.None)
+                    .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                inputPath = clarityPath;
             }
 
             string? compressionWarning = null;
@@ -117,6 +136,7 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
             return new PreparedTranscriptionAudio(
                 upload?.FilePath ?? inputPath,
                 trimPath,
+                clarityPath,
                 upload,
                 requiresTrim,
                 compressionWarning);
@@ -124,8 +144,21 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
         catch
         {
             upload?.Dispose();
+            TryDelete(clarityPath);
             TryDelete(trimPath);
             throw;
+        }
+    }
+
+    private bool ShouldApplyVoiceClarity()
+    {
+        try
+        {
+            return shouldApplyVoiceClarity();
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -166,6 +199,7 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
     private sealed class PreparedTranscriptionAudio(
         string filePath,
         string? trimPath,
+        string? clarityPath,
         PreparedAudioUpload? upload,
         bool wasTrimmed,
         string? compressionWarning) : IPreparedTranscriptionAudio
@@ -185,6 +219,7 @@ public sealed class TranscriptionAudioPreparer : ITranscriptionAudioPreparer
             }
 
             upload?.Dispose();
+            TryDelete(clarityPath);
             TryDelete(trimPath);
         }
     }

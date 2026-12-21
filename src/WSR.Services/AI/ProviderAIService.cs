@@ -59,6 +59,164 @@ public sealed class ProviderAIService : IAIService
     public Task<TranscribeResponse> TranscribeAsync(string audioPath, AIProvider provider, CancellationToken cancellationToken = default) =>
         TranscribeAsync(audioPath, provider, onProgress: null, cancellationToken);
 
+    public static ApiKeyTestResult ValidateApiKeyFormat(AIProvider provider, string? rawKey)
+    {
+        if (provider == AIProvider.LocalWhisper)
+        {
+            return new ApiKeyTestResult(true, "Local Whisper runs offline and does not require an API key.");
+        }
+
+        var trimmed = rawKey?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return new ApiKeyTestResult(false, $"Enter a {provider.ToDisplayName()} API key first.");
+        }
+
+        if (trimmed.Any(char.IsWhiteSpace))
+        {
+            return new ApiKeyTestResult(false, $"{provider.ToDisplayName()} API key contains spaces or line breaks. Paste only the key token.");
+        }
+
+        if (provider == AIProvider.ElevenLabs)
+        {
+            // ElevenLabs keys are either legacy 32-char hex or sk_... (51 chars).
+            if (trimmed.StartsWith("sk_", StringComparison.OrdinalIgnoreCase) && trimmed.Length != 51)
+            {
+                return new ApiKeyTestResult(
+                    false,
+                    $"ElevenLabs key looks incomplete ({trimmed.Length} characters; expected 51 for 'sk_...' keys). Check if a character was missed while copying.");
+            }
+
+            if (trimmed.Length < 24)
+            {
+                return new ApiKeyTestResult(false, $"ElevenLabs key is too short ({trimmed.Length} characters).");
+            }
+        }
+        else if (provider == AIProvider.OpenAI && trimmed.Length < 20)
+        {
+            return new ApiKeyTestResult(false, $"OpenAI key looks too short ({trimmed.Length} characters).");
+        }
+
+        return new ApiKeyTestResult(true, "API key format looks valid.");
+    }
+
+    public async Task<ApiKeyTestResult> TestConnectionAsync(
+        AIProvider provider,
+        string? overrideApiKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (provider == AIProvider.LocalWhisper)
+        {
+            var client = localWhisperClient ?? new LocalWhisperWorkerClient();
+            var isHealthy = await client.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
+            var modelManager = whisperModelManager ?? new WhisperModelManager();
+            var modelId = selectedWhisperModelProvider?.Invoke() ?? "base";
+            var modelInstalled = File.Exists(modelManager.GetModelPath(modelId));
+            if (!isHealthy)
+            {
+                return new ApiKeyTestResult(false, "Local Whisper worker health check failed. Ensure WSR.Worker.exe is available.");
+            }
+
+            return modelInstalled
+                ? new ApiKeyTestResult(true, $"Local Whisper worker is healthy and model '{modelId}' is installed.")
+                : new ApiKeyTestResult(false, $"Worker is healthy, but model '{modelId}' is not downloaded yet.");
+        }
+
+        var apiKey = (overrideApiKey ?? secretProvider.GetApiKey(provider))?.Trim() ?? "";
+        var formatCheck = ValidateApiKeyFormat(provider, apiKey);
+        if (!formatCheck.Success)
+        {
+            return formatCheck;
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            using var request = provider == AIProvider.ElevenLabs
+                ? new HttpRequestMessage(HttpMethod.Get, "https://api.elevenlabs.io/v1/user")
+                : new HttpRequestMessage(HttpMethod.Get, "https://api.openai.com/v1/models");
+
+            if (provider == AIProvider.ElevenLabs)
+            {
+                request.Headers.Add("xi-api-key", apiKey);
+            }
+            else
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            }
+
+            using var response = await httpClient.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return new ApiKeyTestResult(true, $"{provider.ToDisplayName()} API key verified successfully.");
+            }
+
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return new ApiKeyTestResult(false, $"{provider.ToDisplayName()} rejected the API key (HTTP {(int)response.StatusCode}). Verify the key and permissions.");
+            }
+
+            var detail = ExtractFriendlyProviderError(body);
+            return new ApiKeyTestResult(
+                false,
+                string.IsNullOrWhiteSpace(detail)
+                    ? $"{provider.ToDisplayName()} returned HTTP {(int)response.StatusCode}."
+                    : $"{provider.ToDisplayName()} check failed (HTTP {(int)response.StatusCode}): {detail}");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ApiKeyTestResult(false, $"{provider.ToDisplayName()} connection timed out after 15 seconds.");
+        }
+        catch (Exception ex)
+        {
+            return new ApiKeyTestResult(false, $"{provider.ToDisplayName()} connection failed: {ex.Message}");
+        }
+    }
+
+    private static string? ExtractFriendlyProviderError(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String)
+            {
+                return msg.GetString();
+            }
+
+            if (doc.RootElement.TryGetProperty("detail", out var detail))
+            {
+                if (detail.ValueKind == JsonValueKind.String)
+                {
+                    return detail.GetString();
+                }
+
+                if (detail.ValueKind == JsonValueKind.Object && detail.TryGetProperty("message", out var nested))
+                {
+                    return nested.GetString();
+                }
+            }
+
+            if (doc.RootElement.TryGetProperty("error", out var error) &&
+                error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("message", out var errMsg))
+            {
+                return errMsg.GetString();
+            }
+        }
+        catch
+        {
+        }
+
+        return body.Length > 180 ? body[..180] : body;
+    }
+
     public Task<TranscribeResponse> TranscribeAsync(
         string audioPath,
         AIProvider provider,

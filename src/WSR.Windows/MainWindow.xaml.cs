@@ -216,6 +216,13 @@ public partial class MainWindow : Window
         // reliable owner in the foreground.
         ContentRendered -= OnContentRendered;
 
+        if (DataContext is MainViewModel vm &&
+            vm.Settings.EnableAutoCheckUpdates &&
+            !vm.Settings.LocalOnlyMode)
+        {
+            _ = Dispatcher.BeginInvoke(() => vm.CheckForAppUpdatesCommand.Execute(null), DispatcherPriority.Background);
+        }
+
         if (DataContext is not MainViewModel { PendingRecoveryCount: > 0 } viewModel)
         {
             return;
@@ -265,6 +272,13 @@ public partial class MainWindow : Window
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            OpenCommandPalette();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (SettingsPopup.IsOpen)
@@ -876,25 +890,21 @@ public partial class MainWindow : Window
 
     private void RenameSpeaker_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel viewModel || !viewModel.HasTranscriptSegments)
+        if (DataContext is not MainViewModel viewModel || !viewModel.CanBulkRenameSpeakers)
         {
             return;
         }
 
-        var speakers = viewModel.TranscriptSegments
-            .Select(s => s.Speaker?.Trim())
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Cast<string>()
-            .ToList();
+        var speakers = viewModel.GetSelectedRecordingSpeakers();
         if (speakers.Count == 0)
         {
+            viewModel.StatusMessage = "No speaker labels found in this transcript yet.";
             return;
         }
 
         var dialog = new Window
         {
-            Title = "Rename Speaker",
+            Title = "Bulk Rename Speaker",
             Owner = this,
             Width = 420,
             Height = 250,
@@ -917,10 +927,10 @@ public partial class MainWindow : Window
         };
         var okButton = new System.Windows.Controls.Button
         {
-            Content = "Rename",
+            Content = "Rename All",
             Style = (Style)FindResource("PrimaryButton"),
             IsDefault = true,
-            Width = 96
+            Width = 108
         };
         var cancelButton = new System.Windows.Controls.Button
         {
@@ -933,13 +943,13 @@ public partial class MainWindow : Window
         {
             if (speakerCombo.SelectedItem is string oldSpeaker && !string.IsNullOrWhiteSpace(newNameBox.Text))
             {
-                viewModel.RenameSpeaker(oldSpeaker, newNameBox.Text.Trim());
+                viewModel.BulkRenameSpeaker(oldSpeaker, newNameBox.Text.Trim());
                 dialog.DialogResult = true;
             }
         };
 
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Speaker to rename", Style = (Style)FindResource("SectionLabel") });
+        panel.Children.Add(new TextBlock { Text = "Speaker to rename (updates transcript, segments & summary)", Style = (Style)FindResource("SectionLabel") });
         panel.Children.Add(speakerCombo);
         panel.Children.Add(new TextBlock { Text = "New speaker name", Style = (Style)FindResource("SectionLabel") });
         panel.Children.Add(newNameBox);
@@ -950,6 +960,147 @@ public partial class MainWindow : Window
         dialog.Content = panel;
         dialog.Loaded += (_, _) => newNameBox.Focus();
         dialog.ShowDialog();
+    }
+
+    private void CommandPaletteButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenCommandPalette();
+    }
+
+    private void OpenCommandPalette()
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var items = new List<CommandPaletteItem>
+        {
+            new(
+                viewModel.IsRecording ? "Stop Recording" : "Start Recording",
+                "Toggle active audio recording (Ctrl+R)",
+                "Action",
+                "\uE720",
+                () => viewModel.ToggleRecordingCommand.Execute(null),
+                "record capture mic"),
+            new(
+                "Toggle Light / Dark Theme",
+                "Switch between Alabaster Light and Obsidian Dark",
+                "Appearance",
+                "\uE793",
+                () => viewModel.ToggleQuickThemeCommand.Execute(null),
+                "theme dark light mode"),
+            new(
+                "Open Settings",
+                "General, Audio & Self-Test, AI & Privacy, Storage & Cloud, About",
+                "Settings",
+                "\uE713",
+                () =>
+                {
+                    var dlg = new SettingsWindow(DataContext, 0) { Owner = this };
+                    dlg.ShowDialog();
+                },
+                "preferences config"),
+            new(
+                "Open Action Items Hub",
+                "View and check off tasks across all meetings",
+                "AI & Notes",
+                "\uE73A",
+                () => OpenActionItems_Click(this, new RoutedEventArgs()),
+                "tasks todo checklist"),
+            new(
+                "Ask AI Across Meetings",
+                "Query transcripts across selected meetings with timestamp citations",
+                "AI & Notes",
+                "\uE99A",
+                () => AskMeetings_Click(this, new RoutedEventArgs()),
+                "chat search ai"),
+            new(
+                "Smart Auto-Title Selected Recording",
+                "Generate a descriptive meeting title from the current transcript",
+                "AI & Notes",
+                "\uE945",
+                () => viewModel.SuggestSmartTitleForSelectedCommand.Execute(null),
+                "rename ai title"),
+            new(
+                "Bulk Rename Speaker",
+                "Replace a speaker label across transcript, segments & summary",
+                "AI & Notes",
+                "\uE77B",
+                () => RenameSpeaker_Click(this, new RoutedEventArgs()),
+                "speaker find replace"),
+            new(
+                "Export Highlight Clip (M4A / WAV)",
+                "Save the selected waveform range as a shareable clip",
+                "Review",
+                "\uE8C6",
+                () => ExportHighlightClip_Click(this, new RoutedEventArgs()),
+                "trim clip audio"),
+            new(
+                "Sync Calendar Feed (.ics)",
+                "Refresh active and upcoming calendar meetings",
+                "Calendar",
+                "\uE787",
+                () => viewModel.SyncCalendarCommand.Execute(null),
+                "schedule ics google outlook"),
+            new(
+                "Run Audio & AAC Self-Test",
+                "Verify microphone, WASAPI loopback, AAC codec, and free disk space",
+                "Diagnostics",
+                "\uE9D9",
+                () => viewModel.RunAudioSelfTestCommand.Execute(null),
+                "audio health test"),
+            new(
+                "Check for App Updates",
+                "Check GitHub Releases for a newer WSR version",
+                "About",
+                "\uE895",
+                () => viewModel.CheckForAppUpdatesCommand.Execute(null),
+                "update release version")
+        };
+
+        foreach (var rec in viewModel.Library.AllRecordings)
+        {
+            var recording = rec;
+            items.Add(new CommandPaletteItem(
+                recording.DisplayName,
+                $"{recording.StartedAt.LocalDateTime:g} · {TimeSpan.FromSeconds(Math.Max(0, recording.DurationSeconds)):hh\\:mm\\:ss}",
+                "Meeting",
+                "\uE8D6",
+                () =>
+                {
+                    viewModel.SelectedRecording = recording;
+                    WorkspaceTabs.SelectedIndex = 0;
+                },
+                recording.TagsDisplay));
+        }
+
+        var palette = new CommandPaletteWindow(items) { Owner = this };
+        palette.ShowDialog();
+    }
+
+    private void ExportHighlightClip_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel { SelectedRecording: not null } viewModel)
+        {
+            return;
+        }
+
+        var defaultPath = viewModel.Playback.CreateDefaultHighlightClipPath(".m4a");
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Highlight Audio Clip",
+            Filter = "M4A Audio Clip (*.m4a)|*.m4a|WAV Audio Clip (*.wav)|*.wav",
+            FileName = System.IO.Path.GetFileName(defaultPath),
+            InitialDirectory = System.IO.Path.GetDirectoryName(defaultPath),
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            viewModel.Playback.TryExportHighlightClip(dialog.FileName, out _);
+        }
     }
 
     private void OnViewModelManageTagsRequested(object? sender, EventArgs e)
