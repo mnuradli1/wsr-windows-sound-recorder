@@ -182,6 +182,24 @@ public partial class SettingsViewModel : ObservableObject
     private string customTemplatePromptDraft = "";
 
     [ObservableProperty]
+    private string customVocabulary = "";
+
+    [ObservableProperty]
+    private string targetCaptureProcessName = "";
+
+    [ObservableProperty]
+    private IReadOnlyList<RunningAudioAppInfo> runningAudioApps = [RunningAudioAppInfo.AllSystemAudio];
+
+    [ObservableProperty]
+    private RunningAudioAppInfo? selectedCaptureApp = RunningAudioAppInfo.AllSystemAudio;
+
+    [ObservableProperty]
+    private string summaryWebhookUrl = "";
+
+    [ObservableProperty]
+    private bool autoSendSummaryWebhook;
+
+    [ObservableProperty]
     private string apiKeyDraft = "";
 
     [ObservableProperty]
@@ -277,6 +295,12 @@ public partial class SettingsViewModel : ObservableObject
             customTemplateNameDraft = selectedCustomSummaryTemplate.Name;
             customTemplatePromptDraft = selectedCustomSummaryTemplate.Prompt;
         }
+
+        customVocabulary = settings.CustomVocabulary ?? "";
+        targetCaptureProcessName = settings.TargetCaptureProcessName ?? "";
+        summaryWebhookUrl = settings.SummaryWebhookUrl ?? "";
+        autoSendSummaryWebhook = settings.AutoSendSummaryWebhook;
+        RefreshRunningAudioAppsInternal();
 
         recordingsFolderPath = settings.RecordingsFolderPath?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(recordingsFolderPath))
@@ -700,6 +724,61 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnEnableAutoCheckUpdatesChanged(bool value)
     {
         settings.EnableAutoCheckUpdates = value;
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnCustomVocabularyChanged(string value)
+    {
+        settings.CustomVocabulary = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnTargetCaptureProcessNameChanged(string value)
+    {
+        settings.TargetCaptureProcessName = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnSelectedCaptureAppChanged(RunningAudioAppInfo? value)
+    {
+        var procName = value?.ProcessName ?? "";
+        if (!string.Equals(TargetCaptureProcessName, procName, StringComparison.OrdinalIgnoreCase))
+        {
+            TargetCaptureProcessName = procName;
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshRunningAudioApps()
+    {
+        RefreshRunningAudioAppsInternal();
+        StatusMessage = $"Detected {Math.Max(0, RunningAudioApps.Count - 1)} running app(s) for per-app audio capture.";
+    }
+
+    private void RefreshRunningAudioAppsInternal()
+    {
+        var apps = AudioAppProcessCatalog.GetRunningAudioApps().ToList();
+        if (!string.IsNullOrWhiteSpace(TargetCaptureProcessName) &&
+            !apps.Any(a => string.Equals(a.ProcessName, TargetCaptureProcessName, StringComparison.OrdinalIgnoreCase)))
+        {
+            apps.Add(new RunningAudioAppInfo(TargetCaptureProcessName, $"{TargetCaptureProcessName} (not running)", 0));
+        }
+
+        RunningAudioApps = apps;
+        SelectedCaptureApp = apps.FirstOrDefault(
+            a => string.Equals(a.ProcessName, TargetCaptureProcessName, StringComparison.OrdinalIgnoreCase))
+            ?? apps[0];
+    }
+
+    partial void OnSummaryWebhookUrlChanged(string value)
+    {
+        settings.SummaryWebhookUrl = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        PersistSettings(L("SettingsReady"));
+    }
+
+    partial void OnAutoSendSummaryWebhookChanged(bool value)
+    {
+        settings.AutoSendSummaryWebhook = value;
         PersistSettings(L("SettingsReady"));
     }
 

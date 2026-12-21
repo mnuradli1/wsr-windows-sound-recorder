@@ -25,6 +25,8 @@ public sealed class AudioCaptureOptions
     public string? SystemTrackPath { get; init; }
     public long? MaxSegmentBytes { get; init; }
     public bool PreserveDualChannel { get; init; }
+    public string? TargetProcessName { get; init; }
+    public int? TargetProcessId { get; init; }
 }
 
 public sealed record AudioDeviceReadiness(bool CanRecord, string Message, bool IsWarning = false)

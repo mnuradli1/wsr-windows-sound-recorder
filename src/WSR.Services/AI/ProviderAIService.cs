@@ -27,6 +27,7 @@ public sealed class ProviderAIService : IAIService
     private readonly WhisperModelManager? whisperModelManager;
     private readonly Func<string>? selectedWhisperModelProvider;
     private readonly Func<string, bool>? dualChannelDetector;
+    private readonly Func<string?>? customVocabularyProvider;
     private readonly long openAiMaxUploadBytes;
     private readonly double openAiMaxChunkDurationSeconds;
 
@@ -40,7 +41,8 @@ public sealed class ProviderAIService : IAIService
         WhisperModelManager? whisperModelManager = null,
         Func<string>? selectedWhisperModelProvider = null,
         Func<bool>? isLocalOnlyMode = null,
-        Func<string, bool>? dualChannelDetector = null)
+        Func<string, bool>? dualChannelDetector = null,
+        Func<string?>? customVocabularyProvider = null)
     {
         this.httpClient = httpClient ?? new HttpClient(new LocalOnlyHttpMessageHandler(isLocalOnlyMode ?? (() => false)))
         {
@@ -52,6 +54,7 @@ public sealed class ProviderAIService : IAIService
         this.whisperModelManager = whisperModelManager;
         this.selectedWhisperModelProvider = selectedWhisperModelProvider;
         this.dualChannelDetector = dualChannelDetector;
+        this.customVocabularyProvider = customVocabularyProvider;
         this.openAiMaxUploadBytes = Math.Max(1024, openAiMaxUploadBytes);
         this.openAiMaxChunkDurationSeconds = Math.Max(1, openAiMaxChunkDurationSeconds);
     }
@@ -242,12 +245,14 @@ public sealed class ProviderAIService : IAIService
         var modelId = selectedWhisperModelProvider?.Invoke() ?? "base";
         var modelPath = modelManager.GetModelPath(modelId);
         var isDualChannel = dualChannelDetector?.Invoke(audioPath) ?? DetectDualChannelSidecar(audioPath);
+        var whisperPrompt = VocabularyPromptBuilder.BuildWhisperInitialPrompt(customVocabularyProvider?.Invoke());
         return client.TranscribeAsync(
             audioPath,
             modelPath,
             dualChannel: isDualChannel,
             onProgress: onProgress,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            initialPrompt: whisperPrompt);
     }
 
     private static bool DetectDualChannelSidecar(string audioPath)
@@ -523,6 +528,11 @@ public sealed class ProviderAIService : IAIService
                 {
                     { new StringContent("gpt-4o-transcribe"), "model" }
                 };
+                var whisperPrompt = VocabularyPromptBuilder.BuildWhisperInitialPrompt(customVocabularyProvider?.Invoke());
+                if (!string.IsNullOrWhiteSpace(whisperPrompt))
+                {
+                    multipart.Add(new StringContent(whisperPrompt), "prompt");
+                }
                 multipart.Add(FileContent(audioPath), "file", NeutralUploadFileName(audioPath));
                 request.Content = multipart;
                 return request;

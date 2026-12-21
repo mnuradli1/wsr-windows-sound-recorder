@@ -908,6 +908,19 @@
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextWrapping="Wrap" />
                                 </Border>
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{loc:Str LiveScratchpadTitle}"
+                                               Style="{StaticResource SectionLabel}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding LiveScratchpadText, UpdateSourceTrigger=PropertyChanged}"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="48"
+                                             MaxHeight="96"
+                                             VerticalScrollBarVisibility="Auto"
+                                             FontSize="13"
+                                             ToolTip="{loc:Str HybridNotesHint}" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         </Grid>
@@ -2062,7 +2075,7 @@
                                                           Margin="0,0,10,0"
                                                           FontSize="12.5"
                                                           ToolTip="Normalize loudness so quiet remote voices match your microphone" />
-                                                <CheckBox Content="Voice Clarity"
+                                                <CheckBox Content="{loc:Str VoiceClarityLabel}"
                                                           IsChecked="{Binding Playback.EnableVoiceClarity}"
                                                           Margin="0,0,10,0"
                                                           FontSize="12.5"
@@ -2336,7 +2349,7 @@
                                                             IsEnabled="{Binding CanUseSelectedRecordingActions}"
                                                             Height="36"
                                                             Margin="8,0,0,0" />
-                                                    <Button Content="Export Clip"
+                                                    <Button Content="{loc:Str ExportClipLabel}"
                                                             Style="{StaticResource PrimaryButton}"
                                                             Click="ExportHighlightClip_Click"
                                                             IsEnabled="{Binding CanUseSelectedRecordingActions}"
@@ -2448,7 +2461,49 @@
                                             <RowDefinition Height="Auto" MinHeight="190" />
                                         </Grid.RowDefinitions>
 
-                                        <Grid>
+                                        <StackPanel Grid.Row="0">
+                                            <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrushMuted}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="12"
+                                                    Margin="0,0,0,14">
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{loc:Str HybridNotesTitle}"
+                                                                       FontSize="13.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <TextBlock Text="{loc:Str HybridNotesHint}"
+                                                                       FontSize="12"
+                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1"
+                                                                Content="{loc:Str SaveNotes}"
+                                                                Command="{Binding SaveSelectedRecordingNotesCommand}"
+                                                                Style="{StaticResource QuietButton}"
+                                                                Height="30"
+                                                                MinHeight="30"
+                                                                Padding="10,2"
+                                                                VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <TextBox Text="{Binding SelectedRecordingNotes, UpdateSourceTrigger=PropertyChanged}"
+                                                             AcceptsReturn="True"
+                                                             TextWrapping="Wrap"
+                                                             MinHeight="64"
+                                                             MaxHeight="160"
+                                                             VerticalScrollBarVisibility="Auto"
+                                                             FontSize="13.5" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -2519,7 +2574,8 @@
                                                         Margin="8,0,0,0"
                                                         ToolTip="View and check off action items across all meetings" />
                                             </WrapPanel>
-                                        </Grid>
+                                            </Grid>
+                                        </StackPanel>
 
                                         <Grid Grid.Row="1"
                                               Margin="0,12,0,0">
@@ -2606,21 +2662,43 @@
                                                 <TextBlock Text="{loc:Str Summary}"
                                                            Style="{StaticResource PanelTitle}"
                                                            VerticalAlignment="Center" />
-                                                <StackPanel Orientation="Horizontal"
-                                                            HorizontalAlignment="Right">
+                                                <WrapPanel HorizontalAlignment="Right">
                                                     <Button Content="{Binding SummaryViewToggleLabel}"
                                                             Style="{StaticResource QuietButton}"
                                                             Command="{Binding ToggleSummaryViewModeCommand}"
                                                             IsEnabled="{Binding CanCopySummary}"
-                                                            Height="36"
-                                                            Margin="0,0,8,0"
+                                                            Height="34"
+                                                            MinHeight="34"
+                                                            Margin="0,0,6,0"
                                                             ToolTip="Switch between rendered Markdown and raw text" />
+                                                    <Button Content="{loc:Str CopyForChat}"
+                                                            Style="{StaticResource QuietButton}"
+                                                            Command="{Binding CopySummaryForChatCommand}"
+                                                            Height="34"
+                                                            MinHeight="34"
+                                                            Margin="0,0,6,0"
+                                                            ToolTip="Copy clean WhatsApp / Slack formatted recap" />
+                                                    <Button Content="{loc:Str EmailDraft}"
+                                                            Style="{StaticResource QuietButton}"
+                                                            Command="{Binding OpenFollowUpEmailDraftCommand}"
+                                                            Height="34"
+                                                            MinHeight="34"
+                                                            Margin="0,0,6,0"
+                                                            ToolTip="Open follow-up email draft in your default mail client" />
+                                                    <Button Content="{loc:Str SendWebhook}"
+                                                            Style="{StaticResource QuietButton}"
+                                                            Command="{Binding SendSummaryWebhookNowCommand}"
+                                                            Height="34"
+                                                            MinHeight="34"
+                                                            Margin="0,0,6,0"
+                                                            ToolTip="POST this summary and action items to your configured webhook" />
                                                     <Button Content="{loc:Str Copy}"
                                                             Command="{Binding CopySummaryCommand}"
                                                             IsEnabled="{Binding CanCopySummary}"
-                                                            Height="36"
+                                                            Height="34"
+                                                            MinHeight="34"
                                                             ToolTip="{loc:Str CopySummaryTooltip}" />
-                                                </StackPanel>
+                                                </WrapPanel>
                                             </Grid>
                                             <Grid Margin="0,8,0,0"
                                                   Visibility="{Binding HasTranscriptText, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -2635,13 +2713,13 @@
                                                          FontSize="13"
                                                          ToolTip="Optional extra instruction for summary regeneration (e.g. 'Write in Indonesian, focus on budget decisions')" />
                                                 <Button Grid.Column="1"
-                                                        Content="Regenerate Summary"
+                                                        Content="{loc:Str RegenerateSummaryLabel}"
                                                         Command="{Binding SummarizeSelectedCommand}"
                                                         IsEnabled="{Binding CanSummarize}"
                                                         Height="34"
                                                         MinHeight="34"
                                                         Margin="8,0,0,0"
-                                                        ToolTip="Generate or regenerate summary using the selected template and optional instruction" />
+                                                        ToolTip="Generate or regenerate summary using the selected template, hybrid notes, and optional instruction" />
                                             </Grid>
                                         </StackPanel>
 

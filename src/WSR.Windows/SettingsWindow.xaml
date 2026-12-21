@@ -23,7 +23,7 @@
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
-                        <TextBlock Text="General" VerticalAlignment="Center" FontSize="13.5" />
+                        <TextBlock Text="{loc:Str SettingsTabGeneral}" VerticalAlignment="Center" FontSize="13.5" />
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,2,8,8">
@@ -109,7 +109,7 @@
 
                         <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="Calendar Integration (.ics Read-Only)" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="{loc:Str CalendarIntegrationTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
                                 <TextBlock Text="Connect a Google Calendar / Outlook secret .ics URL or a local .ics file to auto-fill active meeting titles and attendee hints when recording."
                                            FontSize="12.5"
                                            Foreground="{DynamicResource TextMutedBrush}"
@@ -129,7 +129,7 @@
                                             Click="BrowseCalendarIcs_Click"
                                             Margin="8,0,0,0" />
                                     <Button Grid.Column="2"
-                                            Content="Sync Now"
+                                            Content="{loc:Str SyncNowLabel}"
                                             Style="{StaticResource PrimaryButton}"
                                             Command="{Binding SyncCalendarCommand}"
                                             Margin="8,0,0,0" />
@@ -169,7 +169,7 @@
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
-                        <TextBlock Text="Audio &amp; Self-Test" VerticalAlignment="Center" FontSize="13.5" />
+                        <TextBlock Text="{loc:Str SettingsTabAudio}" VerticalAlignment="Center" FontSize="13.5" />
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
@@ -212,6 +212,37 @@
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            FontSize="13"
                                            TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Str PerAppCaptureTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="{loc:Str PerAppCaptureHint}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Grid.Column="0"
+                                              ItemsSource="{Binding Settings.RunningAudioApps}"
+                                              SelectedItem="{Binding Settings.SelectedCaptureApp}"
+                                              IsEnabled="{Binding CanSelectRecordings}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Grid.Column="1"
+                                            Content="{loc:Str RefreshAppsLabel}"
+                                            Command="{Binding Settings.RefreshRunningAudioAppsCommand}"
+                                            Margin="8,0,0,0" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -266,7 +297,7 @@
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE99A;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
-                        <TextBlock Text="AI &amp; Privacy" VerticalAlignment="Center" FontSize="13.5" />
+                        <TextBlock Text="{loc:Str SettingsTabAiPrivacy}" VerticalAlignment="Center" FontSize="13.5" />
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
@@ -332,7 +363,7 @@
                                             Click="SettingsUseKey_Click"
                                             Margin="8,0,0,0" />
                                     <Button Grid.Column="2"
-                                            Content="Test Connection"
+                                            Content="{loc:Str TestConnectionLabel}"
                                             Command="{Binding TestApiKeyConnectionCommand}"
                                             Margin="8,0,0,0" />
                                 </Grid>
@@ -502,6 +533,24 @@
                                         HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Str CustomVocabularyTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="{loc:Str CustomVocabularyHint}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
+                                <TextBox Text="{Binding Settings.CustomVocabulary, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="72"
+                                         MaxHeight="150"
+                                         VerticalScrollBarVisibility="Auto"
+                                         ToolTip="Example: Cloudflare R2, Antigravity, Budi Santoso, PT Nusantara, OKR" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -510,7 +559,7 @@
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE753;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
-                        <TextBlock Text="Storage &amp; Cloud" VerticalAlignment="Center" FontSize="13.5" />
+                        <TextBlock Text="{loc:Str SettingsTabStorageCloud}" VerticalAlignment="Center" FontSize="13.5" />
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,6,8">
@@ -676,6 +725,46 @@
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                             </StackPanel>
                         </Border>
+
+                        <Border Style="{StaticResource CardBorder}" Padding="16" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Str WebhookAutomationTitle}" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                                <TextBlock Text="Automatically POST finished summaries, hybrid notes, and action items as JSON to n8n, Zapier, Make, Notion, or Slack."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,12" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}"
+                                          Content="Automatically send webhook when a summary completes"
+                                          IsChecked="{Binding Settings.AutoSendSummaryWebhook}"
+                                          Margin="0,0,0,10" />
+                                <TextBlock Text="Webhook Endpoint URL (http/https)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding Settings.SummaryWebhookUrl, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,0,0,10" />
+                                <TextBlock Text="Optional Secret Header (X-WSR-Secret / Bearer token)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox x:Name="WebhookSecretBox" Grid.Column="0" />
+                                    <Button Grid.Column="1"
+                                            Content="Save Secret"
+                                            Click="SaveWebhookSecret_Click"
+                                            Margin="8,0,0,0" />
+                                    <Button Grid.Column="2"
+                                            Content="Test Webhook"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding TestSummaryWebhookCommand}"
+                                            Margin="8,0,0,0" />
+                                </Grid>
+                                <TextBlock Text="{Binding WebhookStatusText}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -734,7 +823,7 @@
                 Padding="18,12">
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Right">
-                <Button Content="Done"
+                <Button Content="{loc:Str SettingsDone}"
                         Style="{StaticResource PrimaryButton}"
                         Width="96"
                         IsCancel="True"

@@ -67,7 +67,9 @@ public sealed class OpenAICompatibleChatProvider
         SummaryTemplateKind template = SummaryTemplateKind.General,
         string? customPrompt = null,
         CancellationToken cancellationToken = default,
-        string? additionalInstruction = null)
+        string? additionalInstruction = null,
+        string? manualNotes = null,
+        string? vocabularyContext = null)
     {
         var normalized = transcript?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(normalized))
@@ -81,12 +83,31 @@ public sealed class OpenAICompatibleChatProvider
             instruction = $"{instruction}\n\nAdditional user instruction:\n{additionalInstruction.Trim()}";
         }
 
+        var systemPrompt = "You are a concise, accurate meeting notes assistant.";
+        if (!string.IsNullOrWhiteSpace(vocabularyContext))
+        {
+            systemPrompt = $"{systemPrompt} {vocabularyContext.Trim()}";
+        }
+
+        var userPromptBuilder = new StringBuilder();
+        userPromptBuilder.AppendLine(instruction);
+        if (!string.IsNullOrWhiteSpace(manualNotes))
+        {
+            userPromptBuilder.AppendLine();
+            userPromptBuilder.AppendLine("User's Live Rough Meeting Notes (HIGH PRIORITY — preserve and weave every decision, number, and follow-up from these notes into the final structured summary, enriched by the full transcript):");
+            userPromptBuilder.AppendLine(manualNotes.Trim());
+        }
+
+        userPromptBuilder.AppendLine();
+        userPromptBuilder.AppendLine("Transcript:");
+        userPromptBuilder.Append(normalized);
+
         return await CompleteChatAsync(
             baseUrl,
             model,
             apiKey,
-            systemPrompt: "You are a concise, accurate meeting notes assistant.",
-            userPrompt: $"{instruction}\n\nTranscript:\n{normalized}",
+            systemPrompt: systemPrompt,
+            userPrompt: userPromptBuilder.ToString(),
             cancellationToken);
     }
 
@@ -95,7 +116,8 @@ public sealed class OpenAICompatibleChatProvider
         string baseUrl,
         string model,
         string? apiKey,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? vocabularyContext = null)
     {
         var excerpt = (transcript ?? "").Trim();
         if (string.IsNullOrWhiteSpace(excerpt))
@@ -110,11 +132,17 @@ public sealed class OpenAICompatibleChatProvider
 
         try
         {
+            var sysPrompt = "Generate a crisp, descriptive meeting title (3 to 7 words) in the same language as the transcript. Return ONLY the title without quotes or trailing period.";
+            if (!string.IsNullOrWhiteSpace(vocabularyContext))
+            {
+                sysPrompt = $"{sysPrompt} {vocabularyContext.Trim()}";
+            }
+
             var raw = await CompleteChatAsync(
                 baseUrl,
                 model,
                 apiKey,
-                systemPrompt: "Generate a crisp, descriptive meeting title (3 to 7 words) in the same language as the transcript. Return ONLY the title without quotes or trailing period.",
+                systemPrompt: sysPrompt,
                 userPrompt: excerpt,
                 cancellationToken).ConfigureAwait(false);
             var cleaned = raw.Trim().Trim('"', '\'', ' ', '.', ':', '\r', '\n');

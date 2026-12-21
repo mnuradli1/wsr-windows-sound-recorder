@@ -1115,7 +1115,10 @@ public sealed class RecordingSessionCoordinator : IDisposable
         return new AudioCaptureOptions
         {
             MicrophoneDeviceId = options?.MicrophoneDeviceId,
-            SystemDeviceId = options?.SystemDeviceId
+            SystemDeviceId = options?.SystemDeviceId,
+            PreserveDualChannel = options?.PreserveDualChannel == true,
+            TargetProcessName = options?.TargetProcessName,
+            TargetProcessId = options?.TargetProcessId
         };
     }
 
@@ -1129,7 +1132,10 @@ public sealed class RecordingSessionCoordinator : IDisposable
             MicrophoneDeviceId = options.MicrophoneDeviceId,
             SystemDeviceId = options.SystemDeviceId,
             MicrophoneTrackPath = microphonePath,
-            SystemTrackPath = systemPath
+            SystemTrackPath = systemPath,
+            PreserveDualChannel = options.PreserveDualChannel,
+            TargetProcessName = options.TargetProcessName,
+            TargetProcessId = options.TargetProcessId
         };
     }
 

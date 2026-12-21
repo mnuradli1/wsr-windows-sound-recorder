@@ -348,21 +348,43 @@ public sealed class WindowsAudioRecorder : IAudioRecorder, IDisposable
         long startTimestamp,
         long maxSegmentBytes)
     {
-        WasapiLoopbackCapture capture;
+        IWaveIn? capture = null;
         IDisposable? ownedDevice = null;
-        if (!string.IsNullOrWhiteSpace(options?.SystemDeviceId))
+
+        var targetPid = options?.TargetProcessId;
+        if ((!targetPid.HasValue || targetPid.Value <= 0) && !string.IsNullOrWhiteSpace(options?.TargetProcessName))
         {
-            using var enumerator = new MMDeviceEnumerator();
-            var device = enumerator.GetDevice(options.SystemDeviceId);
-            ownedDevice = device;
-            capture = new WasapiLoopbackCapture(device);
+            targetPid = AudioAppProcessCatalog.ResolveProcessId(options.TargetProcessName);
         }
-        else
+
+        if (targetPid is int resolvedPid && resolvedPid > 0 && ProcessLoopbackWaveIn.IsSupportedOnCurrentOs())
         {
-            using var enumerator = new MMDeviceEnumerator();
-            var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            ownedDevice = device;
-            capture = new WasapiLoopbackCapture(device);
+            try
+            {
+                capture = new ProcessLoopbackWaveIn(resolvedPid);
+            }
+            catch
+            {
+                capture = null;
+            }
+        }
+
+        if (capture is null)
+        {
+            if (!string.IsNullOrWhiteSpace(options?.SystemDeviceId))
+            {
+                using var enumerator = new MMDeviceEnumerator();
+                var device = enumerator.GetDevice(options.SystemDeviceId);
+                ownedDevice = device;
+                capture = new WasapiLoopbackCapture(device);
+            }
+            else
+            {
+                using var enumerator = new MMDeviceEnumerator();
+                var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                ownedDevice = device;
+                capture = new WasapiLoopbackCapture(device);
+            }
         }
 
         return StartCapture(

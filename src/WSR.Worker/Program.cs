@@ -44,6 +44,7 @@ try
     var modelPath = root.GetProperty("modelPath").GetString() ?? "";
     var dualChannel = root.TryGetProperty("dualChannel", out var dc) && dc.GetBoolean();
     var language = root.TryGetProperty("language", out var lang) ? lang.GetString() ?? "auto" : "auto";
+    var initialPrompt = root.TryGetProperty("prompt", out var pr) ? pr.GetString() : null;
 
     if (!File.Exists(audioPath))
     {
@@ -63,10 +64,10 @@ try
     if (dualChannel && TryDecodeDualChannel16k(audioPath, out var leftSamples, out var rightSamples))
     {
         var meSegments = DualChannelTranscriptMerger.HasSpeechEnergy(leftSamples)
-            ? await RunWhisperOnMonoAsync(factory, leftSamples, language, "Me", p => WriteJson(new { type = "progress", progress = 0.1 + p * 0.4 }))
+            ? await RunWhisperOnMonoAsync(factory, leftSamples, language, "Me", initialPrompt, p => WriteJson(new { type = "progress", progress = 0.1 + p * 0.4 }))
             : [];
         var remoteSegments = DualChannelTranscriptMerger.HasSpeechEnergy(rightSamples)
-            ? await RunWhisperOnMonoAsync(factory, rightSamples, language, "Remote", p => WriteJson(new { type = "progress", progress = 0.5 + p * 0.45 }))
+            ? await RunWhisperOnMonoAsync(factory, rightSamples, language, "Remote", initialPrompt, p => WriteJson(new { type = "progress", progress = 0.5 + p * 0.45 }))
             : [];
 
         var merged = DualChannelTranscriptMerger.MergeAndDeduplicateBleed(
@@ -93,6 +94,7 @@ try
         monoSamples,
         language,
         speaker: "Speaker 1",
+        initialPrompt,
         p => WriteJson(new { type = "progress", progress = 0.1 + p * 0.85 }));
     var plainText = string.Join("\n", segments.Select(s => s.Text.Trim()).Where(t => t.Length > 0));
     WriteJson(new { type = "progress", progress = 1.0 });
@@ -110,11 +112,16 @@ static async Task<List<TranscriptSegment>> RunWhisperOnMonoAsync(
     float[] samples16k,
     string language,
     string speaker,
+    string? initialPrompt,
     Action<double> onProgress)
 {
     var builder = factory.CreateBuilder()
         .WithLanguage(string.IsNullOrWhiteSpace(language) ? "auto" : language)
         .WithProgressHandler(percent => onProgress(Math.Clamp(percent / 100.0, 0, 1)));
+    if (!string.IsNullOrWhiteSpace(initialPrompt))
+    {
+        builder = builder.WithPrompt(initialPrompt);
+    }
 
     using var processor = builder.Build();
     var segments = new List<TranscriptSegment>();

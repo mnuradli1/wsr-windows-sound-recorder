@@ -130,6 +130,17 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void SaveWebhookSecret_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SaveSummaryWebhookSecret(WebhookSecretBox.Password);
+        WebhookSecretBox.Clear();
+    }
+
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();

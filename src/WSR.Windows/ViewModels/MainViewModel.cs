@@ -14,6 +14,7 @@ using WSR.Services.AI;
 using WSR.Services.Audio;
 using WSR.Services.Backup;
 using WSR.Services.Calendar;
+using WSR.Services.Integrations;
 using WSR.Services.Library;
 using WSR.Services.Recording;
 using WSR.Services.Updates;
@@ -48,6 +49,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly SilenceAutoPauseTracker silenceAutoPauseTracker = new();
     private readonly IcsCalendarService calendarService;
     private readonly GitHubReleaseUpdateService updateService;
+    private readonly SummaryWebhookService summaryWebhookService;
+    private const string SummaryWebhookSecretName = "summary-webhook-secret";
     private Guid? lastFailedTranscriptionRecordingId;
     private MeetingAutoDetectService? meetingAutoDetectService;
     private LiveCaptionsService? liveCaptionsService;
@@ -177,6 +180,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool isCheckingUpdates;
 
     [ObservableProperty]
+    private string liveScratchpadText = "";
+
+    [ObservableProperty]
+    private string selectedRecordingNotes = "";
+
+    [ObservableProperty]
+    private string webhookStatusText = "";
+
+    [ObservableProperty]
+    private bool isWebhookBusy;
+
+    [ObservableProperty]
     private TranscriptExportFormat selectedExportFormat = TranscriptExportFormat.Markdown;
 
     [ObservableProperty]
@@ -265,6 +280,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Playback.EnableVoiceClarity = Settings.EnablePlaybackVoiceClarity;
         calendarService = new IcsCalendarService(isLocalOnlyMode: () => Settings.LocalOnlyMode);
         updateService = new GitHubReleaseUpdateService(isLocalOnlyMode: () => Settings.LocalOnlyMode);
+        summaryWebhookService = new SummaryWebhookService(isLocalOnlyMode: () => Settings.LocalOnlyMode);
         Playback.PropertyChanged += OnPlaybackPropertyChanged;
         Playback.NotificationRaised += OnPlaybackNotificationRaised;
         Playback.PlaybackSpeedPreferenceChanged += OnPlaybackSpeedPreferenceChanged;
@@ -1078,6 +1094,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         LastExportPath = "";
         RefreshSelectedRecordingBookmarks(recording);
         RefreshSelectedRecordingChapters(recording);
+        SelectedRecordingNotes = recording?.Metadata.ManualNotes ?? "";
         IsSelectedRecordingFavorite = recording?.Metadata.IsFavorite == true;
         OnPropertyChanged(nameof(IsSelectedRecordingOffloaded));
         OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
@@ -1850,12 +1867,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(SelectedRecordingNotes) &&
+            !string.Equals(SelectedRecordingNotes.Trim(), recording.Metadata.ManualNotes?.Trim() ?? "", StringComparison.Ordinal))
+        {
+            SaveSelectedRecordingNotes();
+            recording = SelectedRecording ?? recording;
+        }
+
         var effectiveCustomPrompt = Settings.ResolveEffectiveCustomPrompt();
+        var vocabularyContext = VocabularyPromptBuilder.BuildLlmVocabularyContext(Settings.CustomVocabulary);
         var useCustomChatProvider =
             Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible ||
             Settings.SelectedSummaryTemplate != SummaryTemplateKind.General ||
             !string.IsNullOrWhiteSpace(effectiveCustomPrompt) ||
-            !string.IsNullOrWhiteSpace(AdditionalSummaryInstruction);
+            !string.IsNullOrWhiteSpace(AdditionalSummaryInstruction) ||
+            !string.IsNullOrWhiteSpace(SelectedRecordingNotes) ||
+            !string.IsNullOrWhiteSpace(vocabularyContext);
 
         if (Settings.SelectedTextProvider == TextAIProvider.OpenAI && !Settings.HasApiKey(AIProvider.OpenAI))
         {
@@ -1907,7 +1934,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     Settings.SelectedSummaryTemplate,
                     effectiveCustomPrompt,
                     cts.Token,
-                    AdditionalSummaryInstruction);
+                    AdditionalSummaryInstruction,
+                    SelectedRecordingNotes,
+                    vocabularyContext);
             }
             else
             {
@@ -1929,6 +1958,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 SummaryText = summaryMarkdown;
             }
             StatusMessage = L("SummaryReady");
+
+            if (Settings.AutoSendSummaryWebhook && !string.IsNullOrWhiteSpace(Settings.SummaryWebhookUrl))
+            {
+                ObserveBackgroundTask(
+                    DeliverSummaryWebhookAsync(recording, summaryMarkdown),
+                    "summary webhook delivery");
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -2261,6 +2297,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             silenceAutoPauseTracker.Reset();
             DetectedMeetingPromptText = "";
             LiveCaptionText = "";
+            LiveScratchpadText = "";
             _ = await Recording.StartAsync(
                 Settings.SelectedSource,
                 CurrentCaptureOptions(),
@@ -2306,6 +2343,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 savedRecording.Metadata.Bookmarks = [.. pendingRecordingBookmarks];
                 pendingRecordingBookmarks.Clear();
+                metadataModified = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(LiveScratchpadText))
+            {
+                savedRecording.Metadata.ManualNotes = LiveScratchpadText.Trim();
+                LiveScratchpadText = "";
                 metadataModified = true;
             }
 
@@ -2948,7 +2992,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             MicrophoneDeviceId = Settings.SelectedMicrophoneDevice?.Id,
             SystemDeviceId = Settings.SelectedSystemDevice?.Id,
-            PreserveDualChannel = Settings.EnableDualChannelRecording && Settings.SelectedSource == AudioSource.MicAndSystem
+            PreserveDualChannel = Settings.EnableDualChannelRecording && Settings.SelectedSource == AudioSource.MicAndSystem,
+            TargetProcessName = Settings.TargetCaptureProcessName
         };
     }
 
@@ -4937,7 +4982,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
                     ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
                     : null;
-                suggested = await chat.SuggestSmartTitleAsync(transcript, endpoint, model, apiKey, cts.Token);
+                var vocabularyContext = VocabularyPromptBuilder.BuildLlmVocabularyContext(Settings.CustomVocabulary);
+                suggested = await chat.SuggestSmartTitleAsync(transcript, endpoint, model, apiKey, cts.Token, vocabularyContext);
             }
             else
             {
@@ -5083,6 +5129,181 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var cancelled = new CancellationTokenSource();
             cancelled.Cancel();
             return cancelled;
+        }
+    }
+
+    [RelayCommand]
+    private void SaveSelectedRecordingNotes()
+    {
+        var recording = SelectedRecording;
+        if (recording is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var trimmed = SelectedRecordingNotes?.Trim();
+            recording.Metadata.ManualNotes = string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+            _ = library.UpdateMetadata(recording);
+            StatusMessage = "Saved hybrid meeting notes.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not save meeting notes: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void CopySummaryForChat()
+    {
+        var recording = SelectedRecording;
+        if (recording is null || (string.IsNullOrWhiteSpace(SummaryText) && string.IsNullOrWhiteSpace(SelectedRecordingNotes)))
+        {
+            StatusMessage = "Generate a summary or write notes first before copying for chat.";
+            return;
+        }
+
+        try
+        {
+            var formatted = FollowUpFormatter.FormatForChat(
+                recording.DisplayName,
+                recording.StartedAt,
+                SummaryText,
+                SelectedRecordingNotes);
+            System.Windows.Clipboard.SetText(formatted);
+            StatusMessage = "Copied WhatsApp / Slack formatted recap to clipboard.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not copy chat recap: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void OpenFollowUpEmailDraft()
+    {
+        var recording = SelectedRecording;
+        if (recording is null || (string.IsNullOrWhiteSpace(SummaryText) && string.IsNullOrWhiteSpace(SelectedRecordingNotes)))
+        {
+            StatusMessage = "Generate a summary or write notes first before drafting an email.";
+            return;
+        }
+
+        try
+        {
+            var mailto = FollowUpFormatter.BuildMailtoUri(
+                recording.DisplayName,
+                recording.StartedAt,
+                SummaryText,
+                SelectedRecordingNotes);
+            Process.Start(new ProcessStartInfo(mailto) { UseShellExecute = true });
+            StatusMessage = "Opened follow-up email draft.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not open email draft: {ex.Message}");
+        }
+    }
+
+    public void SaveSummaryWebhookSecret(string? secretValue)
+    {
+        var trimmed = secretValue?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            WebhookStatusText = "Enter a webhook secret or Bearer token before saving.";
+            return;
+        }
+
+        Settings.WriteNamedSecret(SummaryWebhookSecretName, trimmed);
+        WebhookStatusText = "Saved webhook secret in Windows Credential Manager.";
+        StatusMessage = WebhookStatusText;
+    }
+
+    [RelayCommand]
+    private void ForgetSummaryWebhookSecret()
+    {
+        Settings.DeleteNamedSecret(SummaryWebhookSecretName);
+        WebhookStatusText = "Removed stored webhook secret.";
+        StatusMessage = WebhookStatusText;
+    }
+
+    [RelayCommand]
+    private async Task TestSummaryWebhookAsync()
+    {
+        if (IsWebhookBusy)
+        {
+            return;
+        }
+
+        IsWebhookBusy = true;
+        WebhookStatusText = "Sending test webhook event...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            var secret = Settings.ReadNamedSecret(SummaryWebhookSecretName);
+            var result = await summaryWebhookService.SendTestAsync(Settings.SummaryWebhookUrl, secret, cts.Token);
+            WebhookStatusText = result.Message;
+            if (result.Success)
+            {
+                StatusMessage = result.Message;
+            }
+            else
+            {
+                ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            IsWebhookBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendSummaryWebhookNowAsync()
+    {
+        var recording = SelectedRecording;
+        if (recording is null || IsWebhookBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(SummaryText) && string.IsNullOrWhiteSpace(SelectedRecordingNotes))
+        {
+            ShowError("Generate a summary or add meeting notes before sending to webhook.");
+            return;
+        }
+
+        await DeliverSummaryWebhookAsync(recording, SummaryText);
+    }
+
+    private async Task DeliverSummaryWebhookAsync(RecordingItem recording, string summaryMarkdown)
+    {
+        IsWebhookBusy = true;
+        WebhookStatusText = "Sending meeting summary to webhook...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            var secret = Settings.ReadNamedSecret(SummaryWebhookSecretName);
+            var result = await summaryWebhookService.SendRecordingSummaryAsync(
+                Settings.SummaryWebhookUrl,
+                secret,
+                recording,
+                summaryMarkdown,
+                cts.Token);
+            WebhookStatusText = result.Message;
+            if (result.Success)
+            {
+                StatusMessage = result.Message;
+            }
+            else
+            {
+                ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            IsWebhookBusy = false;
         }
     }
 

@@ -117,6 +117,10 @@ public sealed class AppSettings
     public bool EnableAutoCheckUpdates { get; set; } = true;
     public string? SelectedCustomSummaryTemplateId { get; set; }
     public List<CustomSummaryTemplateItem> CustomSummaryTemplates { get; set; } = [];
+    public string? CustomVocabulary { get; set; }
+    public string? TargetCaptureProcessName { get; set; }
+    public string? SummaryWebhookUrl { get; set; }
+    public bool AutoSendSummaryWebhook { get; set; }
 }
 
 public sealed class CustomSummaryTemplateItem

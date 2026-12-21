@@ -45,60 +45,80 @@ public static partial class ActionItemsTracker
                 continue;
             }
 
-            var inActionSection = false;
-            for (var i = 0; i < lines.Length; i++)
+            results.AddRange(ParseLines(recording, lines));
+        }
+
+        return results;
+    }
+
+    public static IReadOnlyList<ActionItemEntry> ParseFromSummary(RecordingItem recording, string? summaryMarkdown)
+    {
+        ArgumentNullException.ThrowIfNull(recording);
+        if (string.IsNullOrWhiteSpace(summaryMarkdown))
+        {
+            return [];
+        }
+
+        var lines = summaryMarkdown.Replace("\r\n", "\n").Split('\n');
+        return ParseLines(recording, lines);
+    }
+
+    private static List<ActionItemEntry> ParseLines(RecordingItem recording, string[] lines)
+    {
+        var results = new List<ActionItemEntry>();
+        var inActionSection = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var raw = lines[i];
+            var trimmed = raw.Trim();
+
+            if (trimmed.StartsWith('#'))
             {
-                var raw = lines[i];
-                var trimmed = raw.Trim();
+                inActionSection = trimmed.Contains("action item", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.Contains("next step", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.Contains("tindak lanjut", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
 
-                if (trimmed.StartsWith('#'))
+            var checkboxMatch = CheckboxBulletRegex.Match(raw);
+            if (checkboxMatch.Success)
+            {
+                var isDone = checkboxMatch.Groups["state"].Value.Equals("x", StringComparison.OrdinalIgnoreCase);
+                var text = checkboxMatch.Groups["text"].Value.Trim();
+                if (!IsNonePlaceholder(text))
                 {
-                    inActionSection = trimmed.Contains("action item", StringComparison.OrdinalIgnoreCase)
-                        || trimmed.Contains("next step", StringComparison.OrdinalIgnoreCase)
-                        || trimmed.Contains("tindak lanjut", StringComparison.OrdinalIgnoreCase);
-                    continue;
+                    results.Add(new ActionItemEntry(
+                        recording.Id,
+                        recording.DisplayName,
+                        recording.StartedAt,
+                        recording.SummaryPath,
+                        i,
+                        text,
+                        isDone));
                 }
 
-                var checkboxMatch = CheckboxBulletRegex.Match(raw);
-                if (checkboxMatch.Success)
-                {
-                    var isDone = checkboxMatch.Groups["state"].Value.Equals("x", StringComparison.OrdinalIgnoreCase);
-                    var text = checkboxMatch.Groups["text"].Value.Trim();
-                    if (!IsNonePlaceholder(text))
-                    {
-                        results.Add(new ActionItemEntry(
-                            recording.Id,
-                            recording.DisplayName,
-                            recording.StartedAt,
-                            recording.SummaryPath,
-                            i,
-                            text,
-                            isDone));
-                    }
+                continue;
+            }
 
-                    continue;
-                }
+            if (!inActionSection)
+            {
+                continue;
+            }
 
-                if (!inActionSection)
+            var plainMatch = PlainBulletRegex.Match(raw);
+            if (plainMatch.Success)
+            {
+                var text = plainMatch.Groups["text"].Value.Trim();
+                if (!IsNonePlaceholder(text))
                 {
-                    continue;
-                }
-
-                var plainMatch = PlainBulletRegex.Match(raw);
-                if (plainMatch.Success)
-                {
-                    var text = plainMatch.Groups["text"].Value.Trim();
-                    if (!IsNonePlaceholder(text))
-                    {
-                        results.Add(new ActionItemEntry(
-                            recording.Id,
-                            recording.DisplayName,
-                            recording.StartedAt,
-                            recording.SummaryPath,
-                            i,
-                            text,
-                            IsCompleted: false));
-                    }
+                    results.Add(new ActionItemEntry(
+                        recording.Id,
+                        recording.DisplayName,
+                        recording.StartedAt,
+                        recording.SummaryPath,
+                        i,
+                        text,
+                        IsCompleted: false));
                 }
             }
         }

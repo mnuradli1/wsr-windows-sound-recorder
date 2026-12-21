@@ -470,4 +470,28 @@
   <data name="Recorded" xml:space="preserve"><value>Direkam</value></data>
   <data name="Duration" xml:space="preserve"><value>Durasi</value></data>
   <data name="AudioDevicesLoading" xml:space="preserve"><value>Memuat perangkat audio…</value></data>
+  <data name="SettingsTabGeneral" xml:space="preserve"><value>Umum</value></data>
+  <data name="SettingsTabAudio" xml:space="preserve"><value>Audio &amp; Uji Mandiri</value></data>
+  <data name="SettingsTabAiPrivacy" xml:space="preserve"><value>AI &amp; Privasi</value></data>
+  <data name="SettingsTabStorageCloud" xml:space="preserve"><value>Penyimpanan &amp; Cloud</value></data>
+  <data name="SettingsDone" xml:space="preserve"><value>Selesai</value></data>
+  <data name="HybridNotesTitle" xml:space="preserve"><value>Catatan Rapat Saya (Gabung Hybrid AI)</value></data>
+  <data name="HybridNotesHint" xml:space="preserve"><value>Tulis keputusan atau angka penting di sini — AI akan menggabungkannya ke ringkasan akhir.</value></data>
+  <data name="LiveScratchpadTitle" xml:space="preserve"><value>Catatan Cepat Saat Merekam (tersimpan otomatis &amp; digabung ke ringkasan AI)</value></data>
+  <data name="SaveNotes" xml:space="preserve"><value>Simpan Catatan</value></data>
+  <data name="CopyForChat" xml:space="preserve"><value>Salin WA / Slack</value></data>
+  <data name="EmailDraft" xml:space="preserve"><value>Draft Email</value></data>
+  <data name="SendWebhook" xml:space="preserve"><value>Kirim Webhook</value></data>
+  <data name="ExportClipLabel" xml:space="preserve"><value>Ekspor Klip</value></data>
+  <data name="VoiceClarityLabel" xml:space="preserve"><value>Jernihkan Suara</value></data>
+  <data name="RegenerateSummaryLabel" xml:space="preserve"><value>Buat Ulang Ringkasan</value></data>
+  <data name="CustomVocabularyTitle" xml:space="preserve"><value>Kosakata Kustom &amp; Glosarium</value></data>
+  <data name="CustomVocabularyHint" xml:space="preserve"><value>Pisahkan dengan koma atau baris baru (nama orang, perusahaan, istilah ID/EN) untuk meningkatkan akurasi Whisper &amp; AI.</value></data>
+  <data name="PerAppCaptureTitle" xml:space="preserve"><value>Rekam Audio Per-Aplikasi (Windows 11)</value></data>
+  <data name="PerAppCaptureHint" xml:space="preserve"><value>Isolasi suara hanya dari 1 aplikasi (mis. Zoom, Teams, Chrome) agar notifikasi Windows &amp; aplikasi lain tidak ikut terekam.</value></data>
+  <data name="WebhookAutomationTitle" xml:space="preserve"><value>Otomasi Webhook (n8n / Zapier / Notion / Slack)</value></data>
+  <data name="CalendarIntegrationTitle" xml:space="preserve"><value>Integrasi Kalender (.ics Baca-Saja)</value></data>
+  <data name="TestConnectionLabel" xml:space="preserve"><value>Uji Koneksi</value></data>
+  <data name="SyncNowLabel" xml:space="preserve"><value>Sinkronkan</value></data>
+  <data name="RefreshAppsLabel" xml:space="preserve"><value>Segarkan Aplikasi</value></data>
 </root>

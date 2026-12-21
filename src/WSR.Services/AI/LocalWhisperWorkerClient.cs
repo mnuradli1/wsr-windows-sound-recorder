@@ -86,7 +86,8 @@ public sealed class LocalWhisperWorkerClient
         bool dualChannel = false,
         string? language = null,
         Action<double>? onProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? initialPrompt = null)
     {
         if (!File.Exists(workerExecutablePath))
         {
@@ -159,7 +160,8 @@ public sealed class LocalWhisperWorkerClient
             audioPath = Path.GetFullPath(audioPath),
             modelPath = Path.GetFullPath(modelPath),
             dualChannel,
-            language = string.IsNullOrWhiteSpace(language) ? "auto" : language
+            language = string.IsNullOrWhiteSpace(language) ? "auto" : language,
+            prompt = string.IsNullOrWhiteSpace(initialPrompt) ? null : initialPrompt.Trim()
         }, JsonDefaults.Options);
 
         await process.StandardInput.WriteLineAsync(requestJson.AsMemory(), cancellationToken).ConfigureAwait(false);

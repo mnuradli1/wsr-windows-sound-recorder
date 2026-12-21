@@ -470,4 +470,28 @@
   <data name="Recorded" xml:space="preserve"><value>Recorded</value></data>
   <data name="Duration" xml:space="preserve"><value>Duration</value></data>
   <data name="AudioDevicesLoading" xml:space="preserve"><value>Loading audio devices…</value></data>
+  <data name="SettingsTabGeneral" xml:space="preserve"><value>General</value></data>
+  <data name="SettingsTabAudio" xml:space="preserve"><value>Audio &amp; Self-Test</value></data>
+  <data name="SettingsTabAiPrivacy" xml:space="preserve"><value>AI &amp; Privacy</value></data>
+  <data name="SettingsTabStorageCloud" xml:space="preserve"><value>Storage &amp; Cloud</value></data>
+  <data name="SettingsDone" xml:space="preserve"><value>Done</value></data>
+  <data name="HybridNotesTitle" xml:space="preserve"><value>My Meeting Notes (Hybrid AI Merge)</value></data>
+  <data name="HybridNotesHint" xml:space="preserve"><value>Jot key decisions or numbers here — AI weaves your notes into the final summary.</value></data>
+  <data name="LiveScratchpadTitle" xml:space="preserve"><value>Live Scratchpad (auto-saved &amp; merged into AI summary)</value></data>
+  <data name="SaveNotes" xml:space="preserve"><value>Save Notes</value></data>
+  <data name="CopyForChat" xml:space="preserve"><value>Copy WA / Slack</value></data>
+  <data name="EmailDraft" xml:space="preserve"><value>Email Draft</value></data>
+  <data name="SendWebhook" xml:space="preserve"><value>Send Webhook</value></data>
+  <data name="ExportClipLabel" xml:space="preserve"><value>Export Clip</value></data>
+  <data name="VoiceClarityLabel" xml:space="preserve"><value>Voice Clarity</value></data>
+  <data name="RegenerateSummaryLabel" xml:space="preserve"><value>Regenerate Summary</value></data>
+  <data name="CustomVocabularyTitle" xml:space="preserve"><value>Custom Vocabulary &amp; Glossary</value></data>
+  <data name="CustomVocabularyHint" xml:space="preserve"><value>Comma or newline separated names, company terms, and Indonesian/English jargon injected into Whisper &amp; AI summaries.</value></data>
+  <data name="PerAppCaptureTitle" xml:space="preserve"><value>Per-App System Audio Capture (Windows 11)</value></data>
+  <data name="PerAppCaptureHint" xml:space="preserve"><value>Isolate audio from a single app (e.g. Zoom, Teams, Chrome) so Windows notifications and other apps stay silent.</value></data>
+  <data name="WebhookAutomationTitle" xml:space="preserve"><value>Webhook Automation (n8n / Zapier / Notion / Slack)</value></data>
+  <data name="CalendarIntegrationTitle" xml:space="preserve"><value>Calendar Integration (.ics Read-Only)</value></data>
+  <data name="TestConnectionLabel" xml:space="preserve"><value>Test Connection</value></data>
+  <data name="SyncNowLabel" xml:space="preserve"><value>Sync Now</value></data>
+  <data name="RefreshAppsLabel" xml:space="preserve"><value>Refresh Apps</value></data>
 </root>

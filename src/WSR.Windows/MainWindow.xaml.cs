@@ -58,7 +58,8 @@ public partial class MainWindow : Window
             httpClient: aiHttpClient,
             secretProvider: secretProvider,
             selectedWhisperModelProvider: () => mainViewModel?.Settings.LocalWhisperModel ?? "base",
-            isLocalOnlyMode: () => mainViewModel?.Settings.LocalOnlyMode == true);
+            isLocalOnlyMode: () => mainViewModel?.Settings.LocalOnlyMode == true,
+            customVocabularyProvider: () => mainViewModel?.Settings.CustomVocabulary);
         mainViewModel = new MainViewModel(
             new WindowsAudioRecorder(),
             aiService,
@@ -1036,6 +1037,27 @@ public partial class MainWindow : Window
                 "\uE8C6",
                 () => ExportHighlightClip_Click(this, new RoutedEventArgs()),
                 "trim clip audio"),
+            new(
+                "Copy Recap for WhatsApp / Slack",
+                "Format the current meeting summary cleanly for chat paste",
+                "Follow-Up",
+                "\uE8C8",
+                () => viewModel.CopySummaryForChatCommand.Execute(null),
+                "whatsapp slack share copy"),
+            new(
+                "Create Follow-Up Email Draft",
+                "Open default email app pre-filled with meeting recap & action items",
+                "Follow-Up",
+                "\uE715",
+                () => viewModel.OpenFollowUpEmailDraftCommand.Execute(null),
+                "email mailto follow up"),
+            new(
+                "Send Summary to Webhook",
+                "POST meeting summary & action items to your configured webhook",
+                "Automation",
+                "\uE724",
+                () => viewModel.SendSummaryWebhookNowCommand.Execute(null),
+                "webhook n8n zapier notion slack"),
             new(
                 "Sync Calendar Feed (.ics)",
                 "Refresh active and upcoming calendar meetings",

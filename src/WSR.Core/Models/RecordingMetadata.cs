@@ -66,6 +66,7 @@ public sealed class RecordingMetadata
     public string? CloudAudioObjectKey { get; set; }
     public DateTimeOffset? CloudSyncedAt { get; set; }
     public bool IsAudioOffloaded { get; set; }
+    public string? ManualNotes { get; set; }
 }
 
 public sealed class RecordingItem
