@@ -8,6 +8,7 @@ using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WSR.Core.Models;
+using WSR.Core.Storage;
 using WSR.Services.Library;
 using WSR.Windows.Services;
 
@@ -59,6 +60,9 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
 
     [ObservableProperty]
     private LibraryQuickFilter selectedQuickFilter = LibraryQuickFilter.All;
+
+    [ObservableProperty]
+    private string selectedFolderFilter = NoteMarkdownHelper.AllFoldersFilter;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
@@ -155,12 +159,19 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
     public event EventHandler<LibraryErrorEventArgs>? ErrorOccurred;
 
     public ObservableCollection<RecordingItem> Recordings { get; }
+    public ObservableCollection<string> AvailableFolders { get; } = new([NoteMarkdownHelper.AllFoldersFilter, .. NoteMarkdownHelper.DefaultFolders]);
     public IReadOnlyList<RecordingSortOption> SortOptions { get; }
     public IReadOnlyList<RecordingItem> AllRecordings => workspace.Recordings;
     public string FolderPath => workspace.FolderPath;
     public bool IsBusy => IsSearching || IsRefreshing || IsMutating;
     public bool HasRecordings => Recordings.Count > 0;
-    public bool HasLibraryFilter => !string.IsNullOrWhiteSpace(SearchText);
+    public bool IsAllFoldersSelected =>
+        string.IsNullOrWhiteSpace(SelectedFolderFilter) ||
+        string.Equals(SelectedFolderFilter, NoteMarkdownHelper.AllFoldersFilter, StringComparison.OrdinalIgnoreCase);
+    public bool HasLibraryFilter =>
+        !string.IsNullOrWhiteSpace(SearchText) ||
+        SelectedQuickFilter != LibraryQuickFilter.All ||
+        !IsAllFoldersSelected;
     public int VisibleRecordingCount => Recordings.Count;
 
     partial void OnSelectedRecordingChanged(RecordingItem? oldValue, RecordingItem? newValue)
@@ -196,6 +207,18 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
         OnPropertyChanged(nameof(IsFavoritesQuickFilter));
         OnPropertyChanged(nameof(IsTranscribedQuickFilter));
         OnPropertyChanged(nameof(IsDualChannelQuickFilter));
+        _ = ScheduleFilter(
+            debounce: false,
+            refresh: false,
+            preferredSelectionId: SelectedRecording?.Id,
+            successMessage: null,
+            CancellationToken.None);
+    }
+
+    partial void OnSelectedFolderFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAllFoldersSelected));
+        OnPropertyChanged(nameof(HasLibraryFilter));
         _ = ScheduleFilter(
             debounce: false,
             refresh: false,
@@ -591,6 +614,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
             }
 
             var quickFilter = SelectedQuickFilter;
+            var folderFilter = SelectedFolderFilter;
             IReadOnlyList<RecordingItem> results;
             Dictionary<Guid, RecordingSearchHit>? searchHits = null;
             var trimmedSearch = search?.Trim() ?? "";
@@ -618,7 +642,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
                 }
             }
 
-            results = ApplyQuickFilter(results, quickFilter);
+            results = ApplyQuickFilter(results, quickFilter, folderFilter);
             foreach (var item in results)
             {
                 if (searchHits is not null && searchHits.TryGetValue(item.Id, out var hit))
@@ -689,6 +713,41 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
         OnPropertyChanged(nameof(HasRecordings));
         OnPropertyChanged(nameof(VisibleRecordingCount));
         OnPropertyChanged(nameof(AllRecordings));
+        RefreshAvailableFolders();
+    }
+
+    private void RefreshAvailableFolders()
+    {
+        var desired = new List<string> { NoteMarkdownHelper.AllFoldersFilter };
+        desired.AddRange(NoteMarkdownHelper.DefaultFolders);
+        foreach (var folder in workspace.Recordings
+                     .Select(r => r.FolderName)
+                     .Where(f => !string.IsNullOrWhiteSpace(f))
+                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!desired.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            {
+                desired.Add(folder);
+            }
+        }
+
+        if (desired.SequenceEqual(AvailableFolders, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var current = SelectedFolderFilter;
+        AvailableFolders.Clear();
+        foreach (var entry in desired)
+        {
+            AvailableFolders.Add(entry);
+        }
+
+        if (!AvailableFolders.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
+            SelectedFolderFilter = NoteMarkdownHelper.AllFoldersFilter;
+        }
     }
 
     private void ReconcileRecordings(IReadOnlyList<RecordingItem> results)
@@ -820,6 +879,10 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
                left.HasSummary == right.HasSummary &&
                left.HasLocalAudio == right.HasLocalAudio &&
                a.IsFavorite == b.IsFavorite &&
+               a.IsPinned == b.IsPinned &&
+               a.IsNoteOnly == b.IsNoteOnly &&
+               string.Equals(a.FolderName, b.FolderName, StringComparison.Ordinal) &&
+               string.Equals(a.ManualNotes, b.ManualNotes, StringComparison.Ordinal) &&
                a.CloudSyncStatus == b.CloudSyncStatus &&
                a.IsAudioOffloaded == b.IsAudioOffloaded &&
                string.Equals(left.TagsDisplay, right.TagsDisplay, StringComparison.Ordinal) &&
@@ -828,13 +891,28 @@ public partial class LibraryViewModel : ObservableObject, IDisposable, IAsyncDis
 
     private static IReadOnlyList<RecordingItem> ApplyQuickFilter(
         IReadOnlyList<RecordingItem> items,
-        LibraryQuickFilter filter) => filter switch
+        LibraryQuickFilter filter,
+        string? folderFilter)
     {
-        LibraryQuickFilter.Favorites => items.Where(r => r.Metadata.IsFavorite).ToList(),
-        LibraryQuickFilter.Transcribed => items.Where(r => r.HasTranscript).ToList(),
-        LibraryQuickFilter.DualChannel => items.Where(r => r.IsDualChannel).ToList(),
-        _ => items
-    };
+        IEnumerable<RecordingItem> filtered = filter switch
+        {
+            LibraryQuickFilter.Favorites => items.Where(r => r.Metadata.IsFavorite),
+            LibraryQuickFilter.Transcribed => items.Where(r => r.HasTranscript || r.IsNoteOnly || r.HasManualNotes),
+            LibraryQuickFilter.DualChannel => items.Where(r => r.IsDualChannel),
+            _ => items
+        };
+
+        if (!string.IsNullOrWhiteSpace(folderFilter) &&
+            !string.Equals(folderFilter, NoteMarkdownHelper.AllFoldersFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            var needle = folderFilter.Trim();
+            filtered = filtered.Where(r => string.Equals(r.FolderName, needle, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return filtered
+            .OrderByDescending(r => r.IsPinned)
+            .ToList();
+    }
 
     private Guid? FindSelectionAfterDelete(Guid recordingId)
     {

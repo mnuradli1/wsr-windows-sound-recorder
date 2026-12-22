@@ -52,6 +52,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly SummaryWebhookService summaryWebhookService;
     private const string SummaryWebhookSecretName = "summary-webhook-secret";
     private Guid? lastFailedTranscriptionRecordingId;
+    private Guid? pendingAttachNoteId;
     private MeetingAutoDetectService? meetingAutoDetectService;
     private LiveCaptionsService? liveCaptionsService;
     private int silenceAutoPauseInFlight;
@@ -190,6 +191,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool isWebhookBusy;
+
+    [ObservableProperty]
+    private bool isSelectedRecordingPinned;
+
+    [ObservableProperty]
+    private bool isZenFocusMode;
+
+    [ObservableProperty]
+    private bool isNoteSplitViewEnabled = true;
+
+    [ObservableProperty]
+    private bool autoTimestampNotes = true;
+
+    [ObservableProperty]
+    private bool isTransformingNote;
+
+    [ObservableProperty]
+    private bool isVaultSyncBusy;
+
+    [ObservableProperty]
+    private string vaultSyncStatusText = "";
+
+    [ObservableProperty]
+    private ObservableCollection<NoteTimestampAnchor> selectedNoteTimestampAnchors = [];
+
+    [ObservableProperty]
+    private ObservableCollection<NoteCheckboxItem> selectedNoteCheckboxes = [];
+
+    [ObservableProperty]
+    private ObservableCollection<LinkedNoteRef> selectedOutgoingLinks = [];
+
+    [ObservableProperty]
+    private ObservableCollection<LinkedNoteRef> selectedBacklinks = [];
+
+    [ObservableProperty]
+    private PreviousMeetingContext? previousMeetingContext;
+
+    public event EventHandler? OpenNotesTabRequested;
+    public event EventHandler<RecordingItem>? MoveFolderRequested;
 
     [ObservableProperty]
     private TranscriptExportFormat selectedExportFormat = TranscriptExportFormat.Markdown;
@@ -710,6 +750,39 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
     public string SummaryViewToggleLabel => ShowRawSummaryMarkdown ? "Rendered preview" : "Raw markdown";
     public string FavoriteToggleLabel => IsSelectedRecordingFavorite ? "Remove from favorites" : "Add to favorites";
+    public string PinToggleLabel => IsSelectedRecordingPinned ? "Unpin from top" : "Pin to top";
+    public string ZenFocusToggleLabel => IsZenFocusMode ? "Exit Zen (F11)" : "Zen Mode";
+    public string NoteSplitToggleLabel => IsNoteSplitViewEnabled ? "Stacked view" : "Split view";
+    public bool SelectedRecordingIsNoteOnly => SelectedRecording?.IsNoteOnly == true;
+    public bool CanRecordIntoSelectedNote => CanUseSelectedRecordingActions && SelectedRecording?.IsNoteOnly == true;
+    public bool HasSelectedNoteTimestampAnchors => SelectedNoteTimestampAnchors.Count > 0;
+    public bool HasSelectedNoteCheckboxes => SelectedNoteCheckboxes.Count > 0;
+    public bool HasSelectedOutgoingLinks => SelectedOutgoingLinks.Count > 0;
+    public bool HasSelectedBacklinks => SelectedBacklinks.Count > 0;
+    public bool HasAnyLinkedNotes => HasSelectedOutgoingLinks || HasSelectedBacklinks;
+    public bool HasPreviousMeetingContext => PreviousMeetingContext is not null;
+    public string PreviousMeetingBannerText
+    {
+        get
+        {
+            var ctx = PreviousMeetingContext;
+            if (ctx is null)
+            {
+                return "";
+            }
+
+            var datePart = ctx.PreviousStartedAt.ToLocalTime().ToString("dd MMM yyyy");
+            var tasksPart = ctx.OpenActionItems.Count > 0
+                ? $" · {ctx.OpenActionItems.Count} open action item(s): {ctx.OpenActionItems[0]}"
+                : " · Click to review previous notes";
+            return $"Last time ({datePart}): {ctx.PreviousTitle}{tasksPart}";
+        }
+    }
+    public bool CanTransformSelectedNote =>
+        HasSelectedRecording &&
+        !IsTransformingNote &&
+        HasSummaryProviderReady &&
+        (!string.IsNullOrWhiteSpace(SelectedRecordingNotes) || !string.IsNullOrWhiteSpace(TranscriptText));
     public string ThemeToggleGlyph => ThemeService.IsDarkTheme ? "\uE706" : "\uE708";
 
     [RelayCommand]
@@ -760,6 +833,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsSelectedRecordingFavoriteChanged(bool value)
     {
         OnPropertyChanged(nameof(FavoriteToggleLabel));
+    }
+
+    partial void OnIsSelectedRecordingPinnedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PinToggleLabel));
+    }
+
+    partial void OnIsZenFocusModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ZenFocusToggleLabel));
+    }
+
+    partial void OnIsNoteSplitViewEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(NoteSplitToggleLabel));
+    }
+
+    partial void OnIsTransformingNoteChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanTransformSelectedNote));
+    }
+
+    partial void OnSelectedRecordingNotesChanged(string value)
+    {
+        RefreshNoteDerivedMetadata(SelectedRecording);
+        OnPropertyChanged(nameof(CanTransformSelectedNote));
+    }
+
+    partial void OnPreviousMeetingContextChanged(PreviousMeetingContext? value)
+    {
+        OnPropertyChanged(nameof(HasPreviousMeetingContext));
+        OnPropertyChanged(nameof(PreviousMeetingBannerText));
     }
     public bool CanCopyTranscript => !string.IsNullOrWhiteSpace(TranscriptText);
     public bool CanCopySummary => !string.IsNullOrWhiteSpace(SummaryText);
@@ -858,6 +963,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasSummaryText));
         OnPropertyChanged(nameof(CanCopySummary));
         OnPropertyChanged(nameof(CanCopyTranscriptAndSummary));
+        RefreshNoteLinkIntelligence(SelectedRecording);
     }
 
     private void InvalidateExportPreview()
@@ -1096,9 +1202,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshSelectedRecordingChapters(recording);
         SelectedRecordingNotes = recording?.Metadata.ManualNotes ?? "";
         IsSelectedRecordingFavorite = recording?.Metadata.IsFavorite == true;
+        IsSelectedRecordingPinned = recording?.Metadata.IsPinned == true;
+        RefreshNoteDerivedMetadata(recording);
+        RefreshPreviousMeetingContext(recording);
+        OnPropertyChanged(nameof(SelectedRecordingIsNoteOnly));
+        OnPropertyChanged(nameof(CanRecordIntoSelectedNote));
         OnPropertyChanged(nameof(IsSelectedRecordingOffloaded));
         OnPropertyChanged(nameof(CanOffloadSelectedRecordingAudio));
         OnPropertyChanged(nameof(CanGenerateChapters));
+        OnPropertyChanged(nameof(CanTransformSelectedNote));
         Playback.LoadRecording(recording);
         if (recording?.SearchMatchTimestampSeconds is { } matchTs && matchTs > 0 && recording.HasLocalAudio)
         {
@@ -2297,7 +2409,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             silenceAutoPauseTracker.Reset();
             DetectedMeetingPromptText = "";
             LiveCaptionText = "";
-            LiveScratchpadText = "";
+            if (!pendingAttachNoteId.HasValue)
+            {
+                LiveScratchpadText = "";
+            }
             _ = await Recording.StartAsync(
                 Settings.SelectedSource,
                 CurrentCaptureOptions(),
@@ -2308,11 +2423,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (InsufficientRecordingSpaceException exception)
         {
+            pendingAttachNoteId = null;
             ShowError(FormatInsufficientRecordingSpace(exception));
             RefreshDerivedState();
         }
         catch (Exception ex)
         {
+            pendingAttachNoteId = null;
             await PreserveFailedRecordingSessionAsync(ex, "Recording could not start", "RecordingCouldNotStart");
         }
     }
@@ -2402,6 +2519,48 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var archival = await new PostStopArchivalService()
                     .ArchiveRecordingAsync(library, savedRecording, lifetimeCancellation.Token);
                 savedRecording = archival.Recording;
+            }
+
+            if (pendingAttachNoteId is { } attachNoteId)
+            {
+                pendingAttachNoteId = null;
+                var targetNote = library.LoadRecordings().FirstOrDefault(r => r.Id == attachNoteId);
+                if (targetNote is not null && File.Exists(savedRecording.AudioPath))
+                {
+                    var attached = library.AttachAudioToNote(
+                        targetNote,
+                        savedRecording.AudioPath,
+                        savedRecording.Source,
+                        savedRecording.StartedAt,
+                        savedRecording.Metadata.EndedAt,
+                        savedRecording.DurationSeconds,
+                        savedRecording.Metadata.SegmentCount);
+                    attached.Metadata.ChannelLayout = savedRecording.Metadata.ChannelLayout;
+                    if (savedRecording.Metadata.Bookmarks is { Count: > 0 } capturedBookmarks)
+                    {
+                        attached.Metadata.Bookmarks ??= [];
+                        attached.Metadata.Bookmarks.AddRange(capturedBookmarks);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(savedRecording.Metadata.ManualNotes))
+                    {
+                        attached.Metadata.ManualNotes = savedRecording.Metadata.ManualNotes;
+                    }
+
+                    attached = library.UpdateMetadata(attached);
+                    if (savedRecording.Id != attached.Id)
+                    {
+                        try
+                        {
+                            library.Delete(savedRecording);
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    savedRecording = attached;
+                }
             }
 
             ResetRecordingState();
@@ -3051,6 +3210,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(CanExportTranscript));
         OnPropertyChanged(nameof(CanSaveTranscript));
+        OnPropertyChanged(nameof(SelectedRecordingIsNoteOnly));
+        OnPropertyChanged(nameof(CanRecordIntoSelectedNote));
+        OnPropertyChanged(nameof(CanTransformSelectedNote));
     }
 
     private void RefreshDerivedState()
@@ -3121,6 +3283,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanCopyTranscriptAndSummary));
         OnPropertyChanged(nameof(CanExportTranscript));
         OnPropertyChanged(nameof(CanSaveTranscript));
+        OnPropertyChanged(nameof(SelectedRecordingIsNoteOnly));
+        OnPropertyChanged(nameof(CanRecordIntoSelectedNote));
+        OnPropertyChanged(nameof(CanTransformSelectedNote));
     }
 
     public async Task ShutdownAsync()
@@ -5146,11 +5311,446 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var trimmed = SelectedRecordingNotes?.Trim();
             recording.Metadata.ManualNotes = string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
             _ = library.UpdateMetadata(recording);
+            RefreshNoteDerivedMetadata(recording);
             StatusMessage = "Saved hybrid meeting notes.";
         }
         catch (Exception ex)
         {
             ShowError($"Could not save meeting notes: {ex.Message}");
+        }
+    }
+
+    // ─── v6.0 Powerful Local-First AI Note Taker ────────────────────────────────
+
+    [RelayCommand]
+    private async Task CreateNewNoteAsync()
+    {
+        if (!IsLibraryAvailable || IsRecording || IsBusy)
+        {
+            return;
+        }
+
+        try
+        {
+            var folder = Library.IsAllFoldersSelected ? null : Library.SelectedFolderFilter;
+            var title = $"Note {DateTime.Now:yyyy-MM-dd HH.mm}";
+            var created = library.CreateStandaloneNote(
+                title,
+                folder,
+                $"# {title}\n\n- [ ] ");
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == created.Id) ?? created;
+            OpenNotesTabRequested?.Invoke(this, EventArgs.Empty);
+            StatusMessage = $"Created new note: {created.DisplayName}";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not create note: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task RecordIntoSelectedNoteAsync()
+    {
+        var note = SelectedRecording;
+        if (note is null || !note.IsNoteOnly || IsRecording || IsBusy)
+        {
+            return;
+        }
+
+        SaveSelectedRecordingNotes();
+        pendingAttachNoteId = note.Id;
+        LiveScratchpadText = SelectedRecordingNotes ?? note.Metadata.ManualNotes ?? "";
+        StatusMessage = $"Recording audio into note: {note.DisplayName}";
+        await ToggleRecordingAsync();
+    }
+
+    public async Task<RecordingItem?> QuickCaptureNoteAsync(
+        string noteText,
+        string? folderName = null,
+        string? tagsCsv = null,
+        bool appendToDailyNote = true)
+    {
+        var trimmed = noteText?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return null;
+        }
+
+        var normalizedFolder = string.IsNullOrWhiteSpace(folderName) ||
+            string.Equals(folderName, NoteMarkdownHelper.AllFoldersFilter, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : folderName.Trim();
+        var tags = string.IsNullOrWhiteSpace(tagsCsv)
+            ? null
+            : tagsCsv.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(t => t.TrimStart('#'))
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        try
+        {
+            RecordingItem saved;
+            if (appendToDailyNote)
+            {
+                saved = library.AppendToDailyNote(trimmed, DateTimeOffset.Now, normalizedFolder, tags);
+            }
+            else
+            {
+                var firstLine = trimmed.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim().TrimStart('#', '-', '*', ' ') ?? "";
+                var title = string.IsNullOrWhiteSpace(firstLine)
+                    ? $"Quick Note {DateTime.Now:yyyy-MM-dd HH.mm}"
+                    : (firstLine.Length > 48 ? firstLine[..48].Trim() : firstLine);
+                saved = library.CreateStandaloneNote(title, normalizedFolder, trimmed, tags);
+            }
+
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == saved.Id) ?? saved;
+            StatusMessage = appendToDailyNote
+                ? $"Appended quick note to {saved.DisplayName}"
+                : $"Saved quick note: {saved.DisplayName}";
+            return saved;
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Quick note capture failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task TogglePinSelectedAsync()
+    {
+        var recording = SelectedRecording;
+        if (recording is null)
+        {
+            return;
+        }
+
+        try
+        {
+            recording.Metadata.IsPinned = !recording.Metadata.IsPinned;
+            _ = library.UpdateMetadata(recording);
+            IsSelectedRecordingPinned = recording.Metadata.IsPinned;
+            var id = recording.Id;
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == id) ?? SelectedRecording;
+            StatusMessage = IsSelectedRecordingPinned
+                ? $"Pinned '{recording.DisplayName}' to top."
+                : $"Unpinned '{recording.DisplayName}'.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not toggle pin: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void RequestMoveFolder()
+    {
+        if (SelectedRecording is { } recording)
+        {
+            MoveFolderRequested?.Invoke(this, recording);
+        }
+    }
+
+    public async Task MoveSelectedToFolderAsync(string? folderName)
+    {
+        var recording = SelectedRecording;
+        if (recording is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var normalized = string.IsNullOrWhiteSpace(folderName) ||
+                string.Equals(folderName.Trim(), NoteMarkdownHelper.AllFoldersFilter, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : folderName.Trim();
+            recording.Metadata.FolderName = normalized;
+            _ = library.UpdateMetadata(recording);
+            var id = recording.Id;
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            SelectedRecording = Library.Recordings.FirstOrDefault(r => r.Id == id) ?? SelectedRecording;
+            StatusMessage = normalized is null
+                ? $"Removed '{recording.DisplayName}' from folder."
+                : $"Moved '{recording.DisplayName}' to folder '{normalized}'.";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not move note to folder: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleZenFocusMode()
+    {
+        IsZenFocusMode = !IsZenFocusMode;
+    }
+
+    [RelayCommand]
+    private void ToggleNoteSplitView()
+    {
+        IsNoteSplitViewEnabled = !IsNoteSplitViewEnabled;
+    }
+
+    [RelayCommand]
+    private void JumpToNoteTimestamp(NoteTimestampAnchor? anchor)
+    {
+        if (anchor is null || SelectedRecording is null || !SelectedRecording.HasLocalAudio)
+        {
+            return;
+        }
+
+        Playback.PlaybackPositionSeconds = Math.Clamp(
+            anchor.TimestampSeconds,
+            0,
+            Math.Max(0, Playback.SelectedRecordingDurationSeconds));
+        if (!Playback.IsPlaying && Playback.TogglePlaybackCommand.CanExecute(null))
+        {
+            Playback.TogglePlaybackCommand.Execute(null);
+        }
+
+        StatusMessage = $"Jumped to note timestamp {anchor.DisplayLabel}.";
+    }
+
+    [RelayCommand]
+    private void ToggleNoteCheckbox(NoteCheckboxItem? item)
+    {
+        if (item is null || SelectedRecording is null)
+        {
+            return;
+        }
+
+        SelectedRecordingNotes = NoteMarkdownHelper.ToggleCheckboxAtLine(SelectedRecordingNotes, item.LineIndex, !item.IsCompleted);
+        SaveSelectedRecordingNotes();
+    }
+
+    [RelayCommand]
+    private void OpenLinkedNote(LinkedNoteRef? link)
+    {
+        if (link is null)
+        {
+            return;
+        }
+
+        var visible = Library.Recordings.FirstOrDefault(r => r.Id == link.RecordingId);
+        if (visible is not null)
+        {
+            SelectedRecording = visible;
+            OpenNotesTabRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        var fromAll = Library.AllRecordings.FirstOrDefault(r => r.Id == link.RecordingId);
+        if (fromAll is not null)
+        {
+            Library.SearchText = "";
+            Library.SelectedQuickFilter = LibraryQuickFilter.All;
+            Library.SelectedFolderFilter = NoteMarkdownHelper.AllFoldersFilter;
+            SelectedRecording = fromAll;
+            OpenNotesTabRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenPreviousMeeting()
+    {
+        if (PreviousMeetingContext is not { } ctx)
+        {
+            return;
+        }
+
+        var target = Library.Recordings.FirstOrDefault(r => r.Id == ctx.PreviousRecordingId)
+            ?? Library.AllRecordings.FirstOrDefault(r => r.Id == ctx.PreviousRecordingId);
+        if (target is null)
+        {
+            return;
+        }
+
+        SelectedRecording = target;
+        OpenNotesTabRequested?.Invoke(this, EventArgs.Empty);
+        StatusMessage = $"Opened previous meeting: {target.DisplayName}";
+    }
+
+    public async Task<string?> TransformSelectedNoteAsync(string action, string? selectedFragment = null)
+    {
+        var recording = SelectedRecording;
+        if (recording is null || IsTransformingNote)
+        {
+            return null;
+        }
+
+        var sourceText = !string.IsNullOrWhiteSpace(selectedFragment)
+            ? selectedFragment
+            : SelectedRecordingNotes;
+        if (string.IsNullOrWhiteSpace(sourceText))
+        {
+            ShowError("Write some notes first before running an AI note action.");
+            return null;
+        }
+
+        if (!HasSummaryProviderReady)
+        {
+            ShowError("Configure OpenAI or an OpenAI-compatible local LLM in Settings > AI & Privacy first.");
+            return null;
+        }
+
+        IsTransformingNote = true;
+        StatusMessage = $"Running AI note action ({action})...";
+        try
+        {
+            using var cts = CreateSafeOperationCts();
+            using var handler = new LocalOnlyHttpMessageHandler(() => Settings.LocalOnlyMode);
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(3) };
+            var chat = new OpenAICompatibleChatProvider(client);
+            var endpoint = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                ? Settings.CustomLlmEndpoint
+                : "https://api.openai.com/v1";
+            var model = Settings.SelectedTextProvider == TextAIProvider.OpenAICompatible
+                ? Settings.CustomLlmModel
+                : Environment.GetEnvironmentVariable("OPENAI_SUMMARY_MODEL") ?? "gpt-4.1-mini";
+            var apiKey = Settings.HasApiKey(AIProvider.OpenAI)
+                ? new ProcessApiKeyEnvironment(secretProvider).ReadApiKey(AIProvider.OpenAI)
+                : null;
+            var vocabularyContext = VocabularyPromptBuilder.BuildLlmVocabularyContext(Settings.CustomVocabulary);
+
+            var transformed = await chat.TransformNoteTextAsync(
+                sourceText,
+                action,
+                TranscriptText,
+                endpoint,
+                model,
+                apiKey,
+                vocabularyContext,
+                cts.Token);
+
+            if (string.IsNullOrWhiteSpace(transformed))
+            {
+                ShowError("AI returned an empty note transformation.");
+                return null;
+            }
+
+            if (selectedFragment is null)
+            {
+                SelectedRecordingNotes = transformed;
+                SaveSelectedRecordingNotes();
+            }
+
+            StatusMessage = "Applied AI note transformation.";
+            return transformed;
+        }
+        catch (Exception ex)
+        {
+            ShowError($"AI note action failed: {ExceptionMessage(ex)}");
+            return null;
+        }
+        finally
+        {
+            IsTransformingNote = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SyncMarkdownVaultNowAsync()
+    {
+        if (IsVaultSyncBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Settings.ObsidianVaultPath))
+        {
+            VaultSyncStatusText = "Choose an Obsidian / Markdown Vault folder first.";
+            ShowError(VaultSyncStatusText);
+            return;
+        }
+
+        IsVaultSyncBusy = true;
+        VaultSyncStatusText = "Running 2-way Markdown Vault sync...";
+        try
+        {
+            var vaultPath = Settings.ObsidianVaultPath;
+            var syncService = new MarkdownVaultSyncService();
+            var result = await Task.Run(() => syncService.Sync(library, vaultPath), lifetimeCancellation.Token);
+            await Library.RefreshAsync(lifetimeCancellation.Token);
+            VaultSyncStatusText = result.SummaryMessage;
+            StatusMessage = result.SummaryMessage;
+        }
+        catch (Exception ex)
+        {
+            VaultSyncStatusText = $"Vault sync failed: {ex.Message}";
+            ShowError(VaultSyncStatusText);
+        }
+        finally
+        {
+            IsVaultSyncBusy = false;
+        }
+    }
+
+    public IReadOnlyList<PersonDirectoryEntry> BuildPeopleDirectory() =>
+        PeopleAndSeriesTracker.BuildPeopleDirectory(Library.AllRecordings, library);
+
+    private void RefreshNoteDerivedMetadata(RecordingItem? recording)
+    {
+        var text = SelectedRecordingNotes ?? "";
+        var anchors = NoteMarkdownHelper.ExtractTimestampAnchors(text);
+        SelectedNoteTimestampAnchors = new ObservableCollection<NoteTimestampAnchor>(anchors);
+        OnPropertyChanged(nameof(HasSelectedNoteTimestampAnchors));
+
+        var checkboxes = NoteMarkdownHelper.ExtractCheckboxes(text);
+        SelectedNoteCheckboxes = new ObservableCollection<NoteCheckboxItem>(checkboxes);
+        OnPropertyChanged(nameof(HasSelectedNoteCheckboxes));
+
+        RefreshNoteLinkIntelligence(recording);
+    }
+
+    private void RefreshNoteLinkIntelligence(RecordingItem? recording)
+    {
+        if (recording is null)
+        {
+            SelectedOutgoingLinks = [];
+            SelectedBacklinks = [];
+            OnPropertyChanged(nameof(HasSelectedOutgoingLinks));
+            OnPropertyChanged(nameof(HasSelectedBacklinks));
+            OnPropertyChanged(nameof(HasAnyLinkedNotes));
+            return;
+        }
+
+        var all = Library.AllRecordings;
+        recording.Metadata.ManualNotes = string.IsNullOrWhiteSpace(SelectedRecordingNotes) ? null : SelectedRecordingNotes;
+        var outgoing = WikiLinkResolver.ResolveOutgoingLinks(recording, all, SummaryText, TranscriptText);
+        var backlinks = WikiLinkResolver.FindBacklinks(
+            recording,
+            all,
+            r => File.Exists(r.SummaryPath) ? ReadTextIfExists(r.SummaryPath) : "");
+
+        SelectedOutgoingLinks = new ObservableCollection<LinkedNoteRef>(outgoing);
+        SelectedBacklinks = new ObservableCollection<LinkedNoteRef>(backlinks);
+        OnPropertyChanged(nameof(HasSelectedOutgoingLinks));
+        OnPropertyChanged(nameof(HasSelectedBacklinks));
+        OnPropertyChanged(nameof(HasAnyLinkedNotes));
+    }
+
+    private void RefreshPreviousMeetingContext(RecordingItem? recording)
+    {
+        if (recording is null)
+        {
+            PreviousMeetingContext = null;
+            return;
+        }
+
+        try
+        {
+            PreviousMeetingContext = PeopleAndSeriesTracker.FindPreviousMeetingContext(
+                recording,
+                Library.AllRecordings);
+        }
+        catch
+        {
+            PreviousMeetingContext = null;
         }
     }
 

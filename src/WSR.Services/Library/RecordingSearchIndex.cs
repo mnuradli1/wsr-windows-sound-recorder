@@ -145,7 +145,11 @@ public sealed class RecordingSearchIndex : IDisposable
             }
 
             var transcript = ReadSmallTextOrEmpty(recording.TranscriptPath);
-            var summary = ReadSmallTextOrEmpty(recording.SummaryPath);
+            var summaryFile = ReadSmallTextOrEmpty(recording.SummaryPath);
+            var summary = string.Join(
+                "\n",
+                new[] { recording.FolderName, recording.TagsDisplay, recording.Metadata.ManualNotes ?? "", summaryFile }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
             var (speakersText, segmentsJson) = ReadSegmentsSummary(recording.TranscriptSegmentsPath);
 
             DeleteRecordingLocked(connection, transaction, idKey);

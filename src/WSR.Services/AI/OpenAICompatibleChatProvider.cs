@@ -188,6 +188,60 @@ public sealed class OpenAICompatibleChatProvider
         return char.ToUpperInvariant(title[0]) + title[1..];
     }
 
+    public async Task<string> TransformNoteTextAsync(
+        string text,
+        string action,
+        string? transcriptContext,
+        string baseUrl,
+        string model,
+        string? apiKey,
+        string? vocabularyContext = null,
+        CancellationToken cancellationToken = default)
+    {
+        var sourceText = text?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(sourceText))
+        {
+            throw new InvalidOperationException("Enter or select note text first before running an AI transform.");
+        }
+
+        var instruction = action.ToLowerInvariant() switch
+        {
+            "expand" => "Expand and enrich these rough meeting notes into clear, well-structured bullet points using supporting facts from the transcript context (if provided). Do not invent facts.",
+            "concise" => "Rewrite the following notes to be sharper, clearer, and more concise while preserving every number, decision, and owner.",
+            "translate_id" => "Translate the following meeting notes naturally into professional Indonesian, preserving Markdown formatting and checkboxes.",
+            "translate_en" => "Translate the following meeting notes naturally into professional English, preserving Markdown formatting and checkboxes.",
+            "tasks" => "Extract every actionable task from the following notes as a clean Markdown checklist using '- [ ] ' bullets.",
+            _ => "Improve clarity and structure of the following notes while preserving all facts."
+        };
+
+        var systemPrompt = "You are a precise note-taking assistant. Return ONLY the transformed Markdown text without preamble.";
+        if (!string.IsNullOrWhiteSpace(vocabularyContext))
+        {
+            systemPrompt = $"{systemPrompt} {vocabularyContext.Trim()}";
+        }
+
+        var userPrompt = new StringBuilder();
+        userPrompt.AppendLine(instruction);
+        userPrompt.AppendLine();
+        userPrompt.AppendLine("Notes:");
+        userPrompt.AppendLine(sourceText);
+        if (!string.IsNullOrWhiteSpace(transcriptContext))
+        {
+            var excerpt = transcriptContext.Length > 10_000 ? transcriptContext[..10_000] : transcriptContext;
+            userPrompt.AppendLine();
+            userPrompt.AppendLine("Transcript context:");
+            userPrompt.Append(excerpt);
+        }
+
+        return await CompleteChatAsync(
+            baseUrl,
+            model,
+            apiKey,
+            systemPrompt,
+            userPrompt.ToString(),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<ApiKeyTestResult> TestEndpointAsync(
         string baseUrl,
         string? apiKey,

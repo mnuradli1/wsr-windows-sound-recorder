@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private bool restoreRenameFocusOnClose;
     private GlobalHotkeyService? globalHotkey;
     private GlobalHotkeyService? globalBookmarkHotkey;
+    private GlobalHotkeyService? globalQuickNoteHotkey;
     private FloatingRecordingPillWindow? floatingPill;
     private TrayIconService? trayIcon;
     private HwndSource? windowHwndSource;
@@ -273,6 +274,16 @@ public partial class MainWindow : Window
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == Key.F11 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (DataContext is MainViewModel zenVm)
+            {
+                zenVm.ToggleZenFocusModeCommand.Execute(null);
+                e.Handled = true;
+            }
+            return;
+        }
+
         if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
         {
             OpenCommandPalette();
@@ -471,6 +482,26 @@ public partial class MainWindow : Window
                 bookmarkHotkey.Dispose();
             }
         }
+
+        if (globalQuickNoteHotkey is null)
+        {
+            var quickNoteHotkey = new GlobalHotkeyService(0x5755);
+            quickNoteHotkey.Pressed += OnShellQuickNoteRequested;
+            if (quickNoteHotkey.Register(this, ModifierKeys.Control | ModifierKeys.Shift, Key.N))
+            {
+                globalQuickNoteHotkey = quickNoteHotkey;
+            }
+            else
+            {
+                quickNoteHotkey.Pressed -= OnShellQuickNoteRequested;
+                quickNoteHotkey.Dispose();
+            }
+        }
+    }
+
+    private void OnShellQuickNoteRequested()
+    {
+        Dispatcher.BeginInvoke(OpenQuickNoteDialog);
     }
 
     private void OnShellBookmarkRequested()
@@ -504,6 +535,13 @@ public partial class MainWindow : Window
             globalBookmarkHotkey.Pressed -= OnShellBookmarkRequested;
             globalBookmarkHotkey.Dispose();
             globalBookmarkHotkey = null;
+        }
+
+        if (globalQuickNoteHotkey is not null)
+        {
+            globalQuickNoteHotkey.Pressed -= OnShellQuickNoteRequested;
+            globalQuickNoteHotkey.Dispose();
+            globalQuickNoteHotkey = null;
         }
     }
 
@@ -666,6 +704,8 @@ public partial class MainWindow : Window
             attachedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
             attachedViewModel.RenameRequested -= OnViewModelRenameRequested;
             attachedViewModel.ManageTagsRequested -= OnViewModelManageTagsRequested;
+            attachedViewModel.OpenNotesTabRequested -= OnViewModelOpenNotesTabRequested;
+            attachedViewModel.MoveFolderRequested -= OnViewModelMoveFolderRequested;
         }
 
         attachedViewModel = viewModel;
@@ -675,9 +715,13 @@ public partial class MainWindow : Window
             attachedViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
             attachedViewModel.RenameRequested += OnViewModelRenameRequested;
             attachedViewModel.ManageTagsRequested += OnViewModelManageTagsRequested;
+            attachedViewModel.OpenNotesTabRequested += OnViewModelOpenNotesTabRequested;
+            attachedViewModel.MoveFolderRequested += OnViewModelMoveFolderRequested;
             Dispatcher.BeginInvoke(() =>
             {
                 UpdateWaveformMarkers();
+                ApplyZenFocusLayout(attachedViewModel.IsZenFocusMode);
+                ApplyNoteSplitLayout(attachedViewModel.IsNoteSplitViewEnabled);
                 SummaryMarkdownViewer.Document = MarkdownFlowDocumentBuilder.Build(attachedViewModel.SummaryText);
             }, DispatcherPriority.Background);
         }
@@ -699,6 +743,16 @@ public partial class MainWindow : Window
         {
             trayIcon?.UpdateRecordingState(stateViewModel.IsRecording);
             Dispatcher.BeginInvoke(() => UpdateFloatingRecordingPill(stateViewModel), DispatcherPriority.Normal);
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsZenFocusMode) && sender is MainViewModel zenVm)
+        {
+            Dispatcher.BeginInvoke(() => ApplyZenFocusLayout(zenVm.IsZenFocusMode), DispatcherPriority.Normal);
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsNoteSplitViewEnabled) && sender is MainViewModel splitVm)
+        {
+            Dispatcher.BeginInvoke(() => ApplyNoteSplitLayout(splitVm.IsNoteSplitViewEnabled), DispatcherPriority.Normal);
         }
 
         if (e.PropertyName == nameof(MainViewModel.SummaryText) && sender is MainViewModel summaryVm)
@@ -978,6 +1032,55 @@ public partial class MainWindow : Window
         var items = new List<CommandPaletteItem>
         {
             new(
+                "New Standalone Note",
+                "Create a blank Markdown note (attach audio recording anytime)",
+                "Notes",
+                "\uE70F",
+                () => viewModel.CreateNewNoteCommand.Execute(null),
+                "note create markdown standalone"),
+            new(
+                "Quick Capture Note (Ctrl+Shift+N)",
+                "Capture a fast note to today's Daily Note or Inbox from anywhere",
+                "Notes",
+                "\uE70B",
+                OpenQuickNoteDialog,
+                "quick note daily capture"),
+            new(
+                viewModel.IsZenFocusMode ? "Exit Zen Focus Mode (F11)" : "Enter Zen Focus Mode (F11)",
+                "Hide library sidebar for distraction-free writing & reviewing",
+                "Notes",
+                "\uE740",
+                () => viewModel.ToggleZenFocusModeCommand.Execute(null),
+                "zen focus fullscreen distraction free"),
+            new(
+                "Open People & Speakers Directory",
+                "Browse people across all meetings, open tasks & history",
+                "Notes",
+                "\uE716",
+                () => OpenPeopleDirectory_Click(this, new RoutedEventArgs()),
+                "people contacts speakers directory"),
+            new(
+                "2-Way Sync Obsidian / Markdown Vault",
+                "Push WSR notes to vault & pull external edits back into WSR",
+                "Notes",
+                "\uE895",
+                () => viewModel.SyncMarkdownVaultNowCommand.Execute(null),
+                "obsidian vault markdown sync"),
+            new(
+                viewModel.IsSelectedRecordingPinned ? "Unpin Current Note" : "Pin Current Note to Top",
+                "Pin or unpin the selected meeting/note at the top of the library",
+                "Notes",
+                "\uE718",
+                () => viewModel.TogglePinSelectedCommand.Execute(null),
+                "pin top favorite"),
+            new(
+                "Move Note to Folder...",
+                "Organize the selected note into a folder/notebook",
+                "Notes",
+                "\uE8B7",
+                () => viewModel.RequestMoveFolderCommand.Execute(null),
+                "folder notebook move organize"),
+            new(
                 viewModel.IsRecording ? "Stop Recording" : "Start Recording",
                 "Toggle active audio recording (Ctrl+R)",
                 "Action",
@@ -1189,6 +1292,334 @@ public partial class MainWindow : Window
             };
             dialog.ShowDialog();
         }, DispatcherPriority.Input);
+    }
+
+    private void OpenQuickNote_Click(object sender, RoutedEventArgs e)
+    {
+        OpenQuickNoteDialog();
+    }
+
+    private void OpenQuickNoteDialog()
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dlg = new QuickNoteCaptureWindow(viewModel);
+        if (IsVisible)
+        {
+            dlg.Owner = this;
+        }
+
+        dlg.ShowDialog();
+    }
+
+    private void OpenPeopleDirectory_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dialog = new PeopleDirectoryWindow(
+            viewModel,
+            recordingId =>
+            {
+                var target = viewModel.Library.Recordings.FirstOrDefault(r => r.Id == recordingId)
+                    ?? viewModel.Library.AllRecordings.FirstOrDefault(r => r.Id == recordingId);
+                if (target is not null)
+                {
+                    viewModel.SelectedRecording = target;
+                    WorkspaceTabs.SelectedIndex = 1;
+                }
+            })
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void OnViewModelOpenNotesTabRequested(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            WorkspaceTabs.SelectedIndex = 1;
+            SelectedNotesBox?.Focus();
+        }, DispatcherPriority.Input);
+    }
+
+    private void OnViewModelMoveFolderRequested(object? sender, RecordingItem recording)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (DataContext is not MainViewModel viewModel)
+            {
+                return;
+            }
+
+            var dialog = new Window
+            {
+                Title = "Move to Folder",
+                Owner = this,
+                Width = 400,
+                Height = 195,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = (System.Windows.Media.Brush)FindResource("WindowBrush"),
+                Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush")
+            };
+            dialog.SourceInitialized += (_, _) => ApplyDialogDarkTitleBar(dialog);
+
+            var folders = viewModel.Library.AvailableFolders
+                .Where(f => !string.Equals(f, NoteMarkdownHelper.AllFoldersFilter, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var folderBox = new System.Windows.Controls.ComboBox
+            {
+                IsEditable = true,
+                ItemsSource = folders,
+                Text = recording.FolderName ?? "",
+                Margin = new Thickness(0, 6, 0, 14)
+            };
+            var okButton = new System.Windows.Controls.Button
+            {
+                Content = "Move",
+                Style = (Style)FindResource("PrimaryButton"),
+                IsDefault = true,
+                Width = 96
+            };
+            var clearButton = new System.Windows.Controls.Button
+            {
+                Content = "No Folder",
+                Style = (Style)FindResource("QuietButton"),
+                Width = 96,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            var cancelButton = new System.Windows.Controls.Button
+            {
+                Content = LocalizationService.Current.Get("Cancel"),
+                IsCancel = true,
+                Width = 86,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            okButton.Click += async (_, _) =>
+            {
+                await viewModel.MoveSelectedToFolderAsync(folderBox.Text);
+                dialog.DialogResult = true;
+            };
+            clearButton.Click += async (_, _) =>
+            {
+                await viewModel.MoveSelectedToFolderAsync(null);
+                dialog.DialogResult = true;
+            };
+
+            var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"Folder / Notebook for '{recording.DisplayName}' (pick or type a new name)",
+                Style = (Style)FindResource("SectionLabel"),
+                TextWrapping = TextWrapping.Wrap
+            });
+            panel.Children.Add(folderBox);
+            var buttons = new StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+            };
+            buttons.Children.Add(cancelButton);
+            buttons.Children.Add(clearButton);
+            buttons.Children.Add(okButton);
+            panel.Children.Add(buttons);
+            dialog.Content = panel;
+            dialog.Loaded += (_, _) => folderBox.Focus();
+            dialog.ShowDialog();
+        }, DispatcherPriority.Input);
+    }
+
+    private void ApplyZenFocusLayout(bool zenEnabled)
+    {
+        if (LibrarySidebarBorder is null || LibraryColumn is null)
+        {
+            return;
+        }
+
+        if (zenEnabled)
+        {
+            LibrarySidebarBorder.Visibility = Visibility.Collapsed;
+            LibraryColumn.MinWidth = 0;
+            LibraryColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            LibrarySidebarBorder.Visibility = Visibility.Visible;
+            LibraryColumn.MinWidth = 300;
+            LibraryColumn.Width = new GridLength(lastCompactLayout == true ? 320 : 360);
+        }
+    }
+
+    private void ApplyNoteSplitLayout(bool splitEnabled)
+    {
+        if (MyNotesCard is null || AiEnhancedNoteCard is null || NoteRightColumn is null || NoteSpacerColumn is null)
+        {
+            return;
+        }
+
+        if (splitEnabled)
+        {
+            NoteSpacerColumn.Width = new GridLength(14);
+            NoteRightColumn.Width = new GridLength(1, GridUnitType.Star);
+            Grid.SetRow(AiEnhancedNoteCard, 0);
+            Grid.SetColumn(AiEnhancedNoteCard, 2);
+            Grid.SetColumnSpan(AiEnhancedNoteCard, 1);
+            AiEnhancedNoteCard.Margin = new Thickness(0);
+        }
+        else
+        {
+            NoteSpacerColumn.Width = new GridLength(0);
+            NoteRightColumn.Width = new GridLength(0);
+            Grid.SetRow(AiEnhancedNoteCard, 1);
+            Grid.SetColumn(AiEnhancedNoteCard, 0);
+            Grid.SetColumnSpan(AiEnhancedNoteCard, 3);
+            AiEnhancedNoteCard.Margin = new Thickness(0, 14, 0, 0);
+        }
+    }
+
+    private void SelectedNotesBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox box || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key is not (Key.Space or Key.Tab) || Keyboard.Modifiers != ModifierKeys.None)
+        {
+            return;
+        }
+
+        double? timestamp = viewModel.IsRecording
+            ? (double?)viewModel.Recording.CurrentDuration.TotalSeconds
+            : (viewModel.SelectedRecording?.HasLocalAudio == true ? (double?)viewModel.Playback.PlaybackPositionSeconds : null);
+
+        if (NoteMarkdownHelper.TryExpandTrailingSlashCommand(
+                box.Text ?? "",
+                box.CaretIndex,
+                timestamp,
+                DateTimeOffset.Now,
+                out var updatedText,
+                out var updatedCaret))
+        {
+            viewModel.SelectedRecordingNotes = updatedText;
+            box.CaretIndex = Math.Clamp(updatedCaret, 0, updatedText.Length);
+            e.Handled = true;
+        }
+    }
+
+    private void LiveScratchpadBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox box || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var elapsedSeconds = viewModel.Recording.CurrentDuration.TotalSeconds;
+        if (e.Key is (Key.Space or Key.Tab) && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (NoteMarkdownHelper.TryExpandTrailingSlashCommand(
+                    box.Text ?? "",
+                    box.CaretIndex,
+                    elapsedSeconds,
+                    DateTimeOffset.Now,
+                    out var updatedText,
+                    out var updatedCaret))
+            {
+                viewModel.LiveScratchpadText = updatedText;
+                box.CaretIndex = Math.Clamp(updatedCaret, 0, updatedText.Length);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && viewModel.AutoTimestampNotes)
+        {
+            var text = box.Text ?? "";
+            var caret = Math.Clamp(box.CaretIndex, 0, text.Length);
+            var chip = NoteMarkdownHelper.FormatTimestampChip(elapsedSeconds);
+            var insertion = $"\n{chip} ";
+            var updated = text.Insert(caret, insertion);
+            viewModel.LiveScratchpadText = updated;
+            box.CaretIndex = caret + insertion.Length;
+            e.Handled = true;
+        }
+    }
+
+    private void InsertSlashSnippet_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string trigger } ||
+            DataContext is not MainViewModel viewModel ||
+            SelectedNotesBox is null)
+        {
+            return;
+        }
+
+        double? timestamp = viewModel.IsRecording
+            ? (double?)viewModel.Recording.CurrentDuration.TotalSeconds
+            : (viewModel.SelectedRecording?.HasLocalAudio == true ? (double?)viewModel.Playback.PlaybackPositionSeconds : null);
+
+        string snippet;
+        if (trigger == "[[Link]]")
+        {
+            var suggestion = viewModel.Library.AllRecordings
+                .FirstOrDefault(r => r.Id != viewModel.SelectedRecording?.Id)?.DisplayName ?? "Related Note";
+            snippet = $"[[{suggestion}]] ";
+        }
+        else
+        {
+            var cmd = NoteMarkdownHelper.Commands.FirstOrDefault(c =>
+                string.Equals(c.Trigger, trigger, StringComparison.OrdinalIgnoreCase));
+            snippet = cmd is not null
+                ? cmd.Expand(timestamp, DateTimeOffset.Now)
+                : trigger + " ";
+        }
+
+        var text = SelectedNotesBox.Text ?? "";
+        var caret = Math.Clamp(SelectedNotesBox.CaretIndex, 0, text.Length);
+        var needsNewline = caret > 0 && text[caret - 1] != '\n' && snippet.StartsWith("-", StringComparison.Ordinal);
+        var toInsert = (needsNewline ? "\n" : "") + snippet;
+        var updated = text.Insert(caret, toInsert);
+        viewModel.SelectedRecordingNotes = updated;
+        SelectedNotesBox.Focus();
+        SelectedNotesBox.CaretIndex = caret + toInsert.Length;
+    }
+
+    private void AiNoteActionsButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenButtonContextMenu(sender);
+    }
+
+    private async void AiNoteTransformMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string action } || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var selectedFragment = SelectedNotesBox is { SelectionLength: > 0 }
+            ? SelectedNotesBox.SelectedText
+            : null;
+        var start = SelectedNotesBox?.SelectionStart ?? 0;
+        var length = SelectedNotesBox?.SelectionLength ?? 0;
+
+        var transformed = await viewModel.TransformSelectedNoteAsync(action, selectedFragment);
+        if (transformed is not null && selectedFragment is not null && SelectedNotesBox is not null)
+        {
+            var current = SelectedNotesBox.Text ?? "";
+            if (start >= 0 && start + length <= current.Length)
+            {
+                var updated = current.Remove(start, length).Insert(start, transformed);
+                viewModel.SelectedRecordingNotes = updated;
+                viewModel.SaveSelectedRecordingNotesCommand.Execute(null);
+            }
+        }
     }
 
     private void AskMeetings_Click(object sender, RoutedEventArgs e)
@@ -1410,8 +1841,11 @@ public partial class MainWindow : Window
         // so a user-dragged splitter width survives ordinary window resizes.
         if (lastCompactLayout != compact)
         {
-            LibraryColumn.Width = new GridLength(compact ? 320 : 360);
             lastCompactLayout = compact;
+            if (DataContext is not MainViewModel { IsZenFocusMode: true })
+            {
+                LibraryColumn.Width = new GridLength(compact ? 320 : 360);
+            }
         }
 
         var settingsFlyoutWidth = compact ? 420 : 520;

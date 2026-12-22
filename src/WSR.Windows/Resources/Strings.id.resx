@@ -494,4 +494,18 @@
   <data name="TestConnectionLabel" xml:space="preserve"><value>Uji Koneksi</value></data>
   <data name="SyncNowLabel" xml:space="preserve"><value>Sinkronkan</value></data>
   <data name="RefreshAppsLabel" xml:space="preserve"><value>Segarkan Aplikasi</value></data>
+  <data name="NewNoteLabel" xml:space="preserve"><value>+ Catatan</value></data>
+  <data name="PeopleLabel" xml:space="preserve"><value>Kontak</value></data>
+  <data name="NoteBadgeLabel" xml:space="preserve"><value>Catatan</value></data>
+  <data name="RecordIntoNoteLabel" xml:space="preserve"><value>Rekam ke Catatan</value></data>
+  <data name="PinUnpinLabel" xml:space="preserve"><value>Sematkan / Lepas</value></data>
+  <data name="MoveToFolderLabel" xml:space="preserve"><value>Pindah ke Folder...</value></data>
+  <data name="TwoWaySyncVaultLabel" xml:space="preserve"><value>Sinkron 2-Arah Vault Sekarang</value></data>
+  <data name="AiActionsLabel" xml:space="preserve"><value>Aksi AI</value></data>
+  <data name="AutoTimestampLabel" xml:space="preserve"><value>Timestamp Otomatis saat Enter</value></data>
+  <data name="WikiLinksLabel" xml:space="preserve"><value>Catatan Terkait</value></data>
+  <data name="BacklinksLabel" xml:space="preserve"><value>Tautan Balik</value></data>
+  <data name="OpenPreviousLabel" xml:space="preserve"><value>Buka Sebelumnya</value></data>
+  <data name="QuickNoteLabel" xml:space="preserve"><value>Catatan Cepat</value></data>
+  <data name="FolderFilterTooltip" xml:space="preserve"><value>Filter pustaka berdasarkan folder atau buku catatan</value></data>
 </root>

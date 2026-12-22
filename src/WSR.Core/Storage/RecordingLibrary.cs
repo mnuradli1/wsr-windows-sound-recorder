@@ -137,6 +137,136 @@ public sealed class RecordingLibrary
         }
     }
 
+    /// <summary>
+    /// Creates a standalone note (no audio file required) so WSR works as a
+    /// note-first workspace. Audio can be recorded and attached later via
+    /// AttachAudioToNote without losing note content, tags, folder, or links.
+    /// </summary>
+    public RecordingItem CreateStandaloneNote(
+        string requestedTitle,
+        string? folderName = null,
+        string? initialNotes = null,
+        IReadOnlyList<string>? tags = null)
+    {
+        EnsureFolderExists();
+        var baseName = UniqueBaseName(FileNameSanitizer.SanitizedBaseName(
+            string.IsNullOrWhiteSpace(requestedTitle) ? $"Note {DateTime.Now:yyyy-MM-dd HH.mm}" : requestedTitle));
+        var id = Guid.NewGuid();
+        var storageKey = StorageKeyFor(id);
+        var now = DateTimeOffset.UtcNow;
+        var metadata = new RecordingMetadata
+        {
+            Id = id,
+            StorageKey = storageKey,
+            DisplayName = baseName,
+            Source = AudioSource.Microphone,
+            AudioFileName = $"{storageKey}.wav",
+            StartedAt = now,
+            EndedAt = now,
+            DurationSeconds = 0,
+            CreatedAt = now,
+            UpdatedAt = now,
+            IsNoteOnly = true,
+            FolderName = string.IsNullOrWhiteSpace(folderName) ? null : folderName.Trim(),
+            ManualNotes = string.IsNullOrWhiteSpace(initialNotes) ? null : initialNotes.Trim(),
+            Tags = tags is { Count: > 0 }
+                ? tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim().TrimStart('#')).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : null
+        };
+        var item = new RecordingItem(metadata, FolderPath);
+        EnsureOwnedAndValid(item);
+        WriteMetadata(metadata, item.MetadataPath);
+        return new RecordingItem(metadata, FolderPath);
+    }
+
+    /// <summary>
+    /// Attaches a newly captured audio recording directly onto an existing
+    /// standalone note ("Record into this Note"), preserving its ID, notes,
+    /// folder, tags, pinned state, and backlinks.
+    /// </summary>
+    public RecordingItem AttachAudioToNote(
+        RecordingItem noteItem,
+        string temporaryAudioPath,
+        AudioSource source,
+        DateTimeOffset startedAt,
+        DateTimeOffset endedAt,
+        double? durationSecondsOverride = null,
+        int? segmentCount = null)
+    {
+        EnsureFolderExists();
+        EnsureOwnedAndValid(noteItem);
+        EnsureImmutableStorage(noteItem);
+
+        var sourceAudioPath = Path.GetFullPath(temporaryAudioPath);
+        if (!File.Exists(sourceAudioPath))
+        {
+            throw new FileNotFoundException("The completed recording audio file was not found.", sourceAudioPath);
+        }
+
+        var extension = Path.GetExtension(sourceAudioPath);
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            extension = ".wav";
+        }
+
+        var storageKey = noteItem.StorageKey;
+        var destinationAudioPath = StoragePath.CombineContained(FolderPath, $"{storageKey}{extension}");
+        if (!StoragePath.PathsEqual(sourceAudioPath, destinationAudioPath))
+        {
+            File.Move(sourceAudioPath, destinationAudioPath, overwrite: true);
+        }
+
+        noteItem.Metadata.Source = source;
+        noteItem.Metadata.AudioFileName = Path.GetFileName(destinationAudioPath);
+        noteItem.Metadata.StartedAt = startedAt;
+        noteItem.Metadata.EndedAt = endedAt;
+        noteItem.Metadata.DurationSeconds = Math.Max(0, durationSecondsOverride ?? (endedAt - startedAt).TotalSeconds);
+        noteItem.Metadata.SegmentCount = segmentCount;
+        noteItem.Metadata.IsNoteOnly = false;
+        noteItem.Metadata.IsAudioOffloaded = false;
+        noteItem.Metadata.UpdatedAt = DateTimeOffset.UtcNow;
+
+        WriteMetadata(noteItem.Metadata, noteItem.MetadataPath);
+        return new RecordingItem(noteItem.Metadata, FolderPath);
+    }
+
+    /// <summary>
+    /// Appends a timestamped quick note entry into today's Daily Note (creating
+    /// it automatically in the requested folder if it does not yet exist).
+    /// </summary>
+    public RecordingItem AppendToDailyNote(
+        string noteText,
+        DateTimeOffset? localNow = null,
+        string? folderName = "Inbox",
+        IReadOnlyList<string>? tags = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(noteText);
+        var now = localNow ?? DateTimeOffset.Now;
+        var dailyTitle = $"Daily Note {now:yyyy-MM-dd}";
+        var existing = LoadRecordings().FirstOrDefault(
+            r => string.Equals(r.DisplayName, dailyTitle, StringComparison.OrdinalIgnoreCase));
+
+        var stampedEntry = $"- ({now:HH:mm}) {noteText.Trim()}";
+        if (existing is null)
+        {
+            return CreateStandaloneNote(dailyTitle, folderName, stampedEntry, tags ?? ["daily"]);
+        }
+
+        var combined = string.IsNullOrWhiteSpace(existing.Metadata.ManualNotes)
+            ? stampedEntry
+            : $"{existing.Metadata.ManualNotes.TrimEnd()}\n{stampedEntry}";
+        existing.Metadata.ManualNotes = combined;
+        if (tags is { Count: > 0 })
+        {
+            existing.Metadata.Tags = (existing.Metadata.Tags ?? [])
+                .Concat(tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim().TrimStart('#')))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        return UpdateMetadata(existing);
+    }
+
     public RecordingItem ImportAudio(
         string sourcePath,
         string? requestedName = null,
@@ -353,7 +483,7 @@ public sealed class RecordingLibrary
         }
 
         var item = new RecordingItem(metadata!, FolderPath);
-        return File.Exists(item.AudioPath) || item.Metadata.IsAudioOffloaded ? item : null;
+        return File.Exists(item.AudioPath) || item.Metadata.IsAudioOffloaded || item.Metadata.IsNoteOnly ? item : null;
     }
 
     private RecordingItem? ReadLegacyRecordingOrNull(string metadataPath)

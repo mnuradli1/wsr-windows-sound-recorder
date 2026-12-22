@@ -494,4 +494,18 @@
   <data name="TestConnectionLabel" xml:space="preserve"><value>Test Connection</value></data>
   <data name="SyncNowLabel" xml:space="preserve"><value>Sync Now</value></data>
   <data name="RefreshAppsLabel" xml:space="preserve"><value>Refresh Apps</value></data>
+  <data name="NewNoteLabel" xml:space="preserve"><value>+ Note</value></data>
+  <data name="PeopleLabel" xml:space="preserve"><value>People</value></data>
+  <data name="NoteBadgeLabel" xml:space="preserve"><value>Note</value></data>
+  <data name="RecordIntoNoteLabel" xml:space="preserve"><value>Record into Note</value></data>
+  <data name="PinUnpinLabel" xml:space="preserve"><value>Pin / Unpin</value></data>
+  <data name="MoveToFolderLabel" xml:space="preserve"><value>Move to Folder...</value></data>
+  <data name="TwoWaySyncVaultLabel" xml:space="preserve"><value>2-Way Sync Vault Now</value></data>
+  <data name="AiActionsLabel" xml:space="preserve"><value>AI Actions</value></data>
+  <data name="AutoTimestampLabel" xml:space="preserve"><value>Auto-Timestamp on Enter</value></data>
+  <data name="WikiLinksLabel" xml:space="preserve"><value>Linked Notes</value></data>
+  <data name="BacklinksLabel" xml:space="preserve"><value>Backlinks</value></data>
+  <data name="OpenPreviousLabel" xml:space="preserve"><value>Open Previous</value></data>
+  <data name="QuickNoteLabel" xml:space="preserve"><value>Quick Note</value></data>
+  <data name="FolderFilterTooltip" xml:space="preserve"><value>Filter library by folder or notebook</value></data>
 </root>

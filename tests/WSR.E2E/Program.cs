@@ -340,6 +340,96 @@ try
         Console.WriteLine("SKIP 20 WSR.Worker.exe --health (worker binary not present in test output)");
     }
 
+    // 21. v6.0 Standalone Notes + Daily Note Quick Capture + Record into This Note (AttachAudioToNote)
+    var standaloneNote = library.CreateStandaloneNote(
+        "Q4 Launch Plan",
+        folderName: "Work",
+        initialNotes: "# Launch Plan\n[00:01] Kickoff\n- [ ] Verify Cloudflare R2\nSee [[Sprint Architecture Sync]]",
+        tags: ["launch", "q4"]);
+    standaloneNote.Metadata.IsPinned = true;
+    standaloneNote = library.UpdateMetadata(standaloneNote);
+    Require(standaloneNote.IsNoteOnly && standaloneNote.IsPinned && standaloneNote.FolderName == "Work", "standalone note persisted with pin & folder");
+
+    var daily1 = library.AppendToDailyNote("Remember to review [[Q4 Launch Plan]]", DateTimeOffset.Now, "Inbox", ["daily"]);
+    var daily2 = library.AppendToDailyNote("Sync with Budi Santoso at 3pm", DateTimeOffset.Now, "Inbox", ["followup"]);
+    Require(daily1.Id == daily2.Id && daily2.Metadata.ManualNotes!.Contains("Budi Santoso"), "daily note appends into same day item");
+
+    var attachWav = Path.Combine(root, "attach-into-note.wav");
+    CreateToneWave(attachWav, seconds: 1.5, frequency: 520);
+    var attachedNote = library.AttachAudioToNote(
+        standaloneNote,
+        attachWav,
+        AudioSource.MicAndSystem,
+        DateTimeOffset.UtcNow.AddSeconds(-2),
+        DateTimeOffset.UtcNow,
+        1.5);
+    Require(attachedNote.Id == standaloneNote.Id && !attachedNote.IsNoteOnly && attachedNote.HasLocalAudio && attachedNote.FolderName == "Work", "AttachAudioToNote preserved note metadata & attached audio");
+    Console.WriteLine("OK 21 standalone note, daily note quick capture & attach audio to note");
+
+    // 22. v6.0 Slash Commands + Timestamp Anchors + Interactive Checkboxes
+    Require(
+        NoteMarkdownHelper.TryExpandTrailingSlashCommand("Action /todo", 12, 95, DateTimeOffset.Now, out var expandedSlash, out _) &&
+        expandedSlash == "Action - [ ] ",
+        "slash command /todo expanded cleanly");
+    var noteAnchors = NoteMarkdownHelper.ExtractTimestampAnchors(attachedNote.Metadata.ManualNotes);
+    Require(noteAnchors.Count == 1 && Math.Abs(noteAnchors[0].TimestampSeconds - 1.0) < 0.1, "note timestamp anchor [00:01] extracted");
+    var noteBoxes = NoteMarkdownHelper.ExtractCheckboxes(attachedNote.Metadata.ManualNotes);
+    Require(noteBoxes.Count == 1 && !noteBoxes[0].IsCompleted, "note checkbox extracted");
+    var toggledNotes = NoteMarkdownHelper.ToggleCheckboxAtLine(attachedNote.Metadata.ManualNotes, noteBoxes[0].LineIndex, true);
+    Require(toggledNotes.Contains("- [x] Verify Cloudflare R2"), "note checkbox toggled cleanly");
+    attachedNote.Metadata.ManualNotes = toggledNotes;
+    attachedNote = library.UpdateMetadata(attachedNote);
+    Console.WriteLine("OK 22 slash commands, timestamp anchors & interactive checkboxes");
+
+    // 23. v6.0 [[Wiki-Links]] + Backlinks + FTS5 Standalone Note Search
+    var allAfterV6 = library.LoadRecordings();
+    var outgoingLinks = WikiLinkResolver.ResolveOutgoingLinks(daily2, allAfterV6);
+    Require(outgoingLinks.Any(l => l.RecordingId == attachedNote.Id), "daily note resolves [[Q4 Launch Plan]] outgoing link");
+    var backlinks = WikiLinkResolver.FindBacklinks(attachedNote, allAfterV6);
+    Require(backlinks.Any(l => l.RecordingId == daily2.Id), "Q4 Launch Plan sees backlink from Daily Note");
+    using (var ftsV6 = new RecordingSearchIndex(Path.Combine(root, "fts-v6")))
+    {
+        ftsV6.Sync(allAfterV6);
+        var ftsNoteHits = ftsV6.Search("Budi Santoso");
+        Require(ftsNoteHits.Any(h => h.RecordingId == daily2.Id), "FTS5 indexes standalone note ManualNotes");
+    }
+    Console.WriteLine("OK 23 [[Wiki-Links]], backlinks & FTS5 standalone note search");
+
+    // 24. v6.0 Last Time We Met Context + People Directory
+    var recurring1 = library.CreateStandaloneNote("Client Alpha Weekly", "Clients", "- [ ] Send revised proposal");
+    recurring1.Metadata.StartedAt = DateTimeOffset.UtcNow.AddDays(-7);
+    recurring1.Metadata.Bookmarks = [new RecordingBookmark { TimestampSeconds = 0, Label = "Attendees: Nadia Putri, Budi Santoso" }];
+    recurring1 = library.UpdateMetadata(recurring1);
+    var recurring2 = library.CreateStandaloneNote("Client Alpha Weekly #2", "Clients", "Agenda");
+    recurring2.Metadata.StartedAt = DateTimeOffset.UtcNow;
+    recurring2 = library.UpdateMetadata(recurring2);
+    var allForPeople = library.LoadRecordings();
+    var prevCtx = PeopleAndSeriesTracker.FindPreviousMeetingContext(recurring2, allForPeople);
+    Require(prevCtx is not null && prevCtx.PreviousRecordingId == recurring1.Id && prevCtx.OpenActionItems.Contains("Send revised proposal"), "Last Time We Met resolved previous meeting & open action items");
+    var peopleDir = PeopleAndSeriesTracker.BuildPeopleDirectory(allForPeople, library);
+    Require(peopleDir.Any(p => p.Name == "Nadia Putri") && peopleDir.Any(p => p.Name == "Budi Santoso"), "People Directory aggregated speakers and attendees");
+    Console.WriteLine($"OK 24 Last Time We Met & People Directory ({peopleDir.Count} people)");
+
+    // 25. v6.0 True 2-Way Obsidian / Markdown Vault Sync
+    var vault2Way = Path.Combine(root, "obsidian-2way");
+    var vaultSyncService = new MarkdownVaultSyncService();
+    var sync1 = vaultSyncService.Sync(library, vault2Way);
+    Require(sync1.ExportedCount >= 4, $"2-way vault export wrote notes (exported={sync1.ExportedCount})");
+    var exportedLaunchPath = Path.Combine(vault2Way, "Work", "Q4 Launch Plan.md");
+    Require(File.Exists(exportedLaunchPath), "folder-structured vault note exported");
+    var modifiedVaultContent = File.ReadAllText(exportedLaunchPath) + "\nExternal Obsidian edit verified.";
+    File.WriteAllText(exportedLaunchPath, modifiedVaultContent, Encoding.UTF8);
+    File.SetLastWriteTimeUtc(exportedLaunchPath, DateTime.UtcNow.AddMinutes(5));
+    var brandNewVaultMd = Path.Combine(vault2Way, "Personal", "Obsidian Created Idea.md");
+    Directory.CreateDirectory(Path.GetDirectoryName(brandNewVaultMd)!);
+    File.WriteAllText(brandNewVaultMd, "# Obsidian Created Idea\n\nBorn in Obsidian and synced into WSR.\n", Encoding.UTF8);
+    var sync2 = vaultSyncService.Sync(library, vault2Way);
+    Require(sync2.ImportedUpdatesCount >= 1 && sync2.CreatedStandaloneNotesCount == 1, $"2-way vault sync pulled edit & created note ({sync2.SummaryMessage})");
+    var afterSyncItems = library.LoadRecordings();
+    Require(afterSyncItems.First(r => r.Id == attachedNote.Id).Metadata.ManualNotes!.Contains("External Obsidian edit verified."), "external vault edit imported into WSR");
+    Require(afterSyncItems.Any(r => r.DisplayName == "Obsidian Created Idea" && r.FolderName == "Personal"), "new vault note imported as standalone WSR note");
+    Console.WriteLine("OK 25 true 2-way Obsidian / Markdown vault sync");
+
     if (!string.IsNullOrWhiteSpace(options.ElevenLabsAudioPath))
     {
         Require(File.Exists(options.ElevenLabsAudioPath), "ElevenLabs audio path exists");
@@ -490,6 +580,9 @@ static async Task RunLoopbackHttpE2EAsync(RecordingItem recording, string summar
         var answer = await chat.AskScopedMeetingsAsync("What was approved?", scoped, $"{baseUrl}/v1", "llama3.2", apiKey: null);
         var citations = OpenAICompatibleChatProvider.ParseCitations(answer, scoped);
         Require(citations.Count == 1 && citations[0].RecordingId == recording.Id && Math.Abs(citations[0].TimestampSeconds - 1.0) < 0.1, "Ask AI clickable citation parsed cleanly");
+
+        var transformed = await chat.TransformNoteTextAsync("budget approved", "expand", "[00:01] Budget 50jt approved.", $"{baseUrl}/v1", "llama3.2", apiKey: null);
+        Require(!string.IsNullOrWhiteSpace(transformed), "Inline AI note transform succeeded over loopback");
     }
     finally
     {

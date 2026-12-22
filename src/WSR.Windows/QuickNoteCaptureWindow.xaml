@@ -1,0 +1,124 @@
+<Window x:Class="WSR.Windows.QuickNoteCaptureWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:WSR.Windows.Localization"
+        Title="WSR Quick Note (Ctrl+Shift+N)"
+        Icon="Assets/wsr.ico"
+        Width="560"
+        Height="380"
+        MinWidth="460"
+        MinHeight="320"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Quick Capture Note"
+                           Style="{StaticResource PanelTitle}" />
+                <TextBlock Text="Tip: Type /todo, /decision, /h2, /date + Space · Ctrl+Enter to save"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+            <Border Grid.Column="1"
+                    Style="{StaticResource PillBorder}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                    VerticalAlignment="Center">
+                <TextBlock Text="Ctrl+Shift+N"
+                           FontSize="11.5"
+                           FontFamily="Cascadia Mono, Consolas"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentTextBrush}" />
+            </Border>
+        </Grid>
+
+        <TextBox x:Name="QuickNoteTextBox"
+                 Grid.Row="1"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 FontSize="14"
+                 Padding="12,10"
+                 PreviewKeyDown="QuickNoteTextBox_PreviewKeyDown"
+                 AutomationProperties.Name="Quick Note Text" />
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Folder / Notebook"
+                           Style="{StaticResource SectionLabel}"
+                           Margin="0,0,0,4" />
+                <ComboBox x:Name="FolderComboBox"
+                          IsEditable="True"
+                          Height="34"
+                          AutomationProperties.Name="Note Folder" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Tags (optional)"
+                           Style="{StaticResource SectionLabel}"
+                           Margin="0,0,0,4" />
+                <TextBox x:Name="TagsTextBox"
+                         Height="34"
+                         ToolTip="e.g. #idea #client #followup"
+                         AutomationProperties.Name="Note Tags" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
+            <RadioButton x:Name="TargetDailyRadio"
+                         Content="Append to Today's Daily Note"
+                         IsChecked="True"
+                         Margin="0,0,18,0"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+            <RadioButton x:Name="TargetStandaloneRadio"
+                         Content="Create New Standalone Note"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+        </StackPanel>
+
+        <Grid Grid.Row="4" Margin="0,16,0,0">
+            <TextBlock x:Name="StatusHintText"
+                       Text="Saves locally to your WSR Library and indexes immediately for FTS5 search."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{loc:Str Cancel}"
+                        Style="{StaticResource QuietButton}"
+                        Click="CancelButton_Click"
+                        Height="34"
+                        MinHeight="34"
+                        Padding="14,4"
+                        Margin="0,0,8,0" />
+                <Button x:Name="SaveQuickNoteButton"
+                        Content="Save Note (Ctrl+Enter)"
+                        Style="{StaticResource PrimaryButton}"
+                        Click="SaveButton_Click"
+                        Height="34"
+                        MinHeight="34"
+                        Padding="16,4" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

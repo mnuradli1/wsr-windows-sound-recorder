@@ -67,6 +67,9 @@ public sealed class RecordingMetadata
     public DateTimeOffset? CloudSyncedAt { get; set; }
     public bool IsAudioOffloaded { get; set; }
     public string? ManualNotes { get; set; }
+    public bool IsNoteOnly { get; set; }
+    public string? FolderName { get; set; }
+    public bool IsPinned { get; set; }
 }
 
 public sealed class RecordingItem
@@ -95,6 +98,11 @@ public sealed class RecordingItem
     public bool HasSummary { get; }
     public bool HasLocalAudio { get; }
     public bool IsAudioOffloaded => Metadata.IsAudioOffloaded && !HasLocalAudio;
+    public bool IsNoteOnly => Metadata.IsNoteOnly && !HasLocalAudio;
+    public bool IsPinned => Metadata.IsPinned;
+    public string FolderName => Metadata.FolderName?.Trim() ?? "";
+    public bool HasFolder => !string.IsNullOrWhiteSpace(FolderName);
+    public bool HasManualNotes => !string.IsNullOrWhiteSpace(Metadata.ManualNotes);
     public bool IsDualChannel => Metadata.ChannelLayout == RecordingChannelLayout.DualMeRemote;
     public CloudSyncStatus CloudSyncStatus => IsAudioOffloaded
         ? CloudSyncStatus.OffloadedToCloud

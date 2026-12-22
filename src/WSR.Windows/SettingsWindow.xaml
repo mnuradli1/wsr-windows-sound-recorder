@@ -78,9 +78,10 @@
                                           Content="{loc:Str EnableGlobalHotkey}"
                                           IsChecked="{Binding Settings.EnableGlobalHotkey}"
                                           Margin="0,0,0,2" />
-                                <TextBlock Text="Global shortcuts: Ctrl+Shift+R (Start/Stop Recording) · Ctrl+Shift+M (Drop Live Bookmark anywhere)"
+                                <TextBlock Text="Global shortcuts: Ctrl+Alt+R (Start/Stop Recording) · Ctrl+Shift+M (Drop Live Bookmark) · Ctrl+Shift+N (Quick Note anywhere)"
                                            FontSize="12.5"
                                            Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
                                            Margin="0,0,0,10" />
                                 <CheckBox Style="{StaticResource ToggleSwitch}"
                                           Content="{loc:Str MinimizeToTray}"
@@ -592,10 +593,11 @@
                                           IsChecked="{Binding Settings.EnablePostStopM4aArchival}"
                                           Margin="0,0,0,12" />
 
-                                <TextBlock Text="Obsidian Vault Folder (Optional)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                                <TextBlock Text="Obsidian / Markdown Vault Folder (2-Way Sync)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
@@ -603,8 +605,19 @@
                                              Margin="0,0,8,0" />
                                     <Button Grid.Column="1"
                                             Content="Browse..."
-                                            Click="BrowseObsidianVault_Click" />
+                                            Click="BrowseObsidianVault_Click"
+                                            Margin="0,0,8,0" />
+                                    <Button Grid.Column="2"
+                                            Content="{loc:Str TwoWaySyncVaultLabel}"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Command="{Binding SyncMarkdownVaultNowCommand}" />
                                 </Grid>
+                                <TextBlock Text="{Binding VaultSyncStatusText}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,0"
+                                           Visibility="{Binding VaultSyncStatusText, Converter={StaticResource NonEmptyToVisibilityConverter}}" />
                             </StackPanel>
                         </Border>
 
