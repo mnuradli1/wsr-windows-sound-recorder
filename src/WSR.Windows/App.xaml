@@ -160,6 +160,33 @@
                 </Style.Triggers>
             </Style>
 
+            <Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Padding" Value="11,4" />
+                <Setter Property="MinHeight" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
+            <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Padding" Value="9,3" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="Height" Value="28" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMuted}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource InputHoverBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
             <Style x:Key="SettingsToggleButton" TargetType="ToggleButton">
                 <Setter Property="Padding" Value="13,8" />
                 <Setter Property="MinHeight" Value="36" />
@@ -548,6 +575,7 @@
                                               ClickMode="Press"
                                               Background="{TemplateBinding Background}"
                                               BorderBrush="{TemplateBinding BorderBrush}"
+                                              Foreground="{TemplateBinding Foreground}"
                                               BorderThickness="1">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
@@ -561,7 +589,7 @@
                                                                       VerticalAlignment="Center"
                                                                       HorizontalAlignment="Left"
                                                                       RecognizesAccessKey="True"
-                                                                      TextElement.Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                      TextElement.Foreground="{TemplateBinding Foreground}" />
                                                     <Path HorizontalAlignment="Right"
                                                           VerticalAlignment="Center"
                                                           Margin="0,0,12,0"
@@ -573,12 +601,16 @@
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="ComboChrome" Property="Background" Value="{DynamicResource InputHoverBrush}" />
                                                 </Trigger>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="ComboChrome" Property="Opacity" Value="0.55" />
+                                                </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </ToggleButton.Template>
                                     <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
                                                       ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                                      ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+                                                      ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                                      TextElement.Foreground="{TemplateBinding Foreground}" />
                                 </ToggleButton>
                                 <Popup x:Name="PART_Popup"
                                        Placement="Bottom"

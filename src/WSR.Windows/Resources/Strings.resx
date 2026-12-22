@@ -508,4 +508,10 @@
   <data name="OpenPreviousLabel" xml:space="preserve"><value>Open Previous</value></data>
   <data name="QuickNoteLabel" xml:space="preserve"><value>Quick Note</value></data>
   <data name="FolderFilterTooltip" xml:space="preserve"><value>Filter library by folder or notebook</value></data>
+  <data name="ShareMenuLabel" xml:space="preserve"><value>Share</value></data>
+  <data name="OpenNotesEditorLabel" xml:space="preserve"><value>Open Notes Editor</value></data>
+  <data name="StandaloneNoteReviewTitle" xml:space="preserve"><value>Standalone Note — No Audio Attached Yet</value></data>
+  <data name="StandaloneNoteReviewHint" xml:space="preserve"><value>Write your thoughts in the Notes tab, or record audio directly into this note whenever a meeting starts.</value></data>
+  <data name="StandaloneNoteMetaLabel" xml:space="preserve"><value>Standalone Note</value></data>
+  <data name="SummaryEmptyActionHint" xml:space="preserve"><value>Transcribe audio or jot notes on the left, then click Summarize to generate a structured AI brief.</value></data>
 </root>

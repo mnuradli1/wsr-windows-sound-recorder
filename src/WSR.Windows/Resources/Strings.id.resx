@@ -508,4 +508,10 @@
   <data name="OpenPreviousLabel" xml:space="preserve"><value>Buka Sebelumnya</value></data>
   <data name="QuickNoteLabel" xml:space="preserve"><value>Catatan Cepat</value></data>
   <data name="FolderFilterTooltip" xml:space="preserve"><value>Filter pustaka berdasarkan folder atau buku catatan</value></data>
+  <data name="ShareMenuLabel" xml:space="preserve"><value>Bagikan</value></data>
+  <data name="OpenNotesEditorLabel" xml:space="preserve"><value>Buka Editor Catatan</value></data>
+  <data name="StandaloneNoteReviewTitle" xml:space="preserve"><value>Catatan Mandiri — Belum Ada Audio</value></data>
+  <data name="StandaloneNoteReviewHint" xml:space="preserve"><value>Tulis catatan langsung di tab Catatan, atau rekam audio langsung ke catatan ini saat meeting dimulai.</value></data>
+  <data name="StandaloneNoteMetaLabel" xml:space="preserve"><value>Catatan Mandiri</value></data>
+  <data name="SummaryEmptyActionHint" xml:space="preserve"><value>Transkrip audio atau tulis catatan di sebelah kiri, lalu klik Ringkas untuk membuat ringkasan AI terstruktur.</value></data>
 </root>

@@ -225,11 +225,15 @@ public partial class PlaybackViewModel : ObservableObject, IDisposable
     public string SelectedRecordingPath => SelectedRecording?.AudioPath ?? L("SelectRecordingPathHint");
     public string SelectedRecordingMeta => SelectedRecording is null
         ? L("NextRecordingSavedLocally")
-        : F(
-            "SelectedRecordingMetaFormat",
-            LocalizedDisplayNames.AudioSource(SelectedRecording.Source),
-            FormatDuration(SelectedRecording.DurationSeconds),
-            SelectedRecording.StartedAt.LocalDateTime.ToString("g", LocalizationService.Current.Culture));
+        : SelectedRecording.IsNoteOnly
+            ? (SelectedRecording.HasFolder
+                ? $"{L("StandaloneNoteMetaLabel")} · {SelectedRecording.FolderName} · {SelectedRecording.StartedAt.LocalDateTime.ToString("g", LocalizationService.Current.Culture)}"
+                : $"{L("StandaloneNoteMetaLabel")} · {SelectedRecording.StartedAt.LocalDateTime.ToString("g", LocalizationService.Current.Culture)}")
+            : F(
+                "SelectedRecordingMetaFormat",
+                LocalizedDisplayNames.AudioSource(SelectedRecording.Source),
+                FormatDuration(SelectedRecording.DurationSeconds),
+                SelectedRecording.StartedAt.LocalDateTime.ToString("g", LocalizationService.Current.Culture));
 
     /// <summary>
     /// Forces all selection-derived state to reload, including when the caller

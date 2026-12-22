@@ -191,6 +191,11 @@ public sealed class ThemeResourceTests
 
         var pillXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "FloatingRecordingPillWindow.xaml"));
         Assert.DoesNotContain("DropShadowEffect", pillXaml, StringComparison.Ordinal);
+
+        var appXaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "WSR.Windows", "App.xaml"));
+        Assert.Contains("Foreground=\"{TemplateBinding Foreground}\"", appXaml, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"CompactButton\"", appXaml, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"ChipButton\"", appXaml, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, System.Windows.Media.Color> ThemeHexColors(string fileName)

@@ -1184,15 +1184,27 @@
                                        Margin="0,2,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="QuickNoteToolbarButton"
+                                    Style="{StaticResource CompactButton}"
+                                    Click="OpenQuickNote_Click"
+                                    Width="32"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="0"
+                                    Margin="0,0,5,0"
+                                    ToolTip="Quick Capture Note anywhere (Ctrl+Shift+N)"
+                                    AutomationProperties.Name="Quick Capture Note">
+                                <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE70B;" FontSize="13" />
+                            </Button>
                             <Button x:Name="NewNoteButton"
                                     Content="{loc:Str NewNoteLabel}"
                                     Style="{StaticResource PrimaryButton}"
                                     Command="{Binding CreateNewNoteCommand}"
                                     Height="30"
                                     MinHeight="30"
-                                    Padding="10,2"
-                                    FontSize="12"
-                                    Margin="0,0,6,0"
+                                    Padding="11,2"
+                                    FontSize="12.5"
+                                    Margin="0,0,5,0"
                                     ToolTip="Create a new standalone Markdown note (attach audio anytime)"
                                     AutomationProperties.Name="New Standalone Note" />
                             <Button x:Name="LibraryMoreButton"
@@ -1235,36 +1247,41 @@
                         </StackPanel>
                     </Grid>
 
-                    <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,8">
-                        <Button Content="&#x2713; Tasks"
-                                Style="{StaticResource QuietButton}"
-                                Click="OpenActionItems_Click"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="6,2"
-                                FontSize="12"
-                                Margin="0,0,4,0"
-                                ToolTip="Open Action Items across all meetings" />
-                        <Button x:Name="PeopleDirectoryButton"
-                                Content="{loc:Str PeopleLabel}"
-                                Style="{StaticResource QuietButton}"
-                                Click="OpenPeopleDirectory_Click"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="6,2"
-                                FontSize="12"
-                                Margin="2,0,2,0"
-                                ToolTip="Browse speakers &amp; attendees across all meetings" />
-                        <Button Content="Ask AI"
-                                Style="{StaticResource QuietButton}"
-                                Click="AskMeetings_Click"
-                                Height="28"
-                                MinHeight="28"
-                                Padding="6,2"
-                                FontSize="12"
-                                Margin="4,0,0,0"
-                                ToolTip="Ask AI across selected meetings" />
-                    </UniformGrid>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource TabShellBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMuted}"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            Padding="3"
+                            Margin="0,0,0,8">
+                        <UniformGrid Columns="3">
+                            <Button Content="&#x2713; Tasks"
+                                    Style="{StaticResource QuietButton}"
+                                    Click="OpenActionItems_Click"
+                                    Height="28"
+                                    MinHeight="28"
+                                    Padding="6,2"
+                                    FontSize="12"
+                                    ToolTip="Open Action Items across all meetings" />
+                            <Button x:Name="PeopleDirectoryButton"
+                                    Content="{loc:Str PeopleLabel}"
+                                    Style="{StaticResource QuietButton}"
+                                    Click="OpenPeopleDirectory_Click"
+                                    Height="28"
+                                    MinHeight="28"
+                                    Padding="6,2"
+                                    FontSize="12"
+                                    ToolTip="Browse speakers &amp; attendees across all meetings" />
+                            <Button Content="Ask AI"
+                                    Style="{StaticResource QuietButton}"
+                                    Click="AskMeetings_Click"
+                                    Height="28"
+                                    MinHeight="28"
+                                    Padding="6,2"
+                                    FontSize="12"
+                                    ToolTip="Ask AI across selected meetings" />
+                        </UniformGrid>
+                    </Border>
 
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
@@ -1990,7 +2007,7 @@
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition x:Name="SelectedHeaderInfoColumn" Width="*" />
-                                    <ColumnDefinition x:Name="SelectedHeaderActionsColumn" Width="340" />
+                                    <ColumnDefinition x:Name="SelectedHeaderActionsColumn" Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel x:Name="SelectedHeaderInfoPanel" VerticalAlignment="Center">
                                     <Grid HorizontalAlignment="Left">
@@ -2113,29 +2130,27 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                         <Button Grid.Column="0"
-                                                 Command="{Binding RecordIntoSelectedNoteCommand}"
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                         <Button Command="{Binding RecordIntoSelectedNoteCommand}"
                                                  Style="{StaticResource RecordButton}"
                                                  Height="36"
+                                                 MinHeight="36"
+                                                 Padding="16,4"
+                                                 FontSize="13.5"
                                                  Visibility="{Binding SelectedRecordingIsNoteOnly, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                  ToolTip="Start recording audio and attach it directly to this note">
                                              <StackPanel Orientation="Horizontal">
-                                                 <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE7C8;" />
-                                                 <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str RecordIntoNoteLabel}" Margin="6,0,0,0" />
+                                                 <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE7C8;" FontSize="13.5" />
+                                                 <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str RecordIntoNoteLabel}" FontSize="13.5" Margin="7,0,0,0" />
                                              </StackPanel>
                                          </Button>
                                          <Button Command="{Binding Playback.TogglePlaybackCommand}"
                                                  IsEnabled="{Binding Playback.CanPlaySelected}"
                                                  Visibility="{Binding SelectedRecordingIsNoteOnly, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
                                                  Height="36"
-                                                ToolTip="{loc:Str PlayPauseSelectedTooltip}"
-                                                AutomationProperties.Name="{loc:Str PlayPauseSelectedTooltip}">
+                                                 Padding="14,4"
+                                                 ToolTip="{loc:Str PlayPauseSelectedTooltip}"
+                                                 AutomationProperties.Name="{loc:Str PlayPauseSelectedTooltip}">
                                             <StackPanel Orientation="Horizontal">
                                                  <ui:DecorativeTextBlock>
                                                     <TextBlock.Style>
@@ -2152,12 +2167,13 @@
                                                 <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding Playback.PlayButtonText}" Margin="7,0,0,0" />
                                             </StackPanel>
                                         </Button>
-                                         <Button Grid.Column="1"
-                                                 x:Name="TranscribePrimaryButton"
-                                                Command="{Binding TranscribeSelectedCommand}"
-                                                IsEnabled="{Binding CanTranscribe}"
-                                                Style="{StaticResource PrimaryButton}"
-                                                Height="36"
+                                         <Button x:Name="TranscribePrimaryButton"
+                                                 Command="{Binding TranscribeSelectedCommand}"
+                                                 IsEnabled="{Binding CanTranscribe}"
+                                                 Visibility="{Binding SelectedRecordingIsNoteOnly, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+                                                 Style="{StaticResource PrimaryButton}"
+                                                 Height="36"
+                                                 Padding="14,4"
                                                  Margin="8,0,0,0"
                                                  Click="TranscribePrimaryButton_Click"
                                                  ToolTip="{Binding TranscribeHelpText}"
@@ -2169,7 +2185,6 @@
                                             </StackPanel>
                                         </Button>
                                         <Button x:Name="SelectedMoreButton"
-                                                Grid.Column="2"
                                                 Style="{StaticResource QuietButton}"
                                                 IsEnabled="{Binding CanUseSelectedRecordingActions}"
                                                 Width="36"
@@ -2203,9 +2218,10 @@
                                             </Button.ContextMenu>
                                              <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE712;" />
                                         </Button>
-                                    </Grid>
+                                    </StackPanel>
                                     <TextBlock Grid.Row="1"
                                                Text="{Binding UploadEstimateText}"
+                                               Visibility="{Binding UploadEstimateText, Converter={StaticResource NonEmptyToVisibilityConverter}}"
                                                FontSize="12"
                                                Foreground="{DynamicResource TextMutedBrush}"
                                                HorizontalAlignment="Right"
@@ -2227,6 +2243,55 @@
                                         Margin="0,12,0,0"
                                         AutomationProperties.Name="{loc:Str AudioReview}">
                                     <Grid>
+                                        <Border Background="{DynamicResource PanelSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushMuted}"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="28,26"
+                                                Visibility="{Binding SelectedRecordingIsNoteOnly, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <StackPanel HorizontalAlignment="Center" MaxWidth="460">
+                                                <ui:DecorativeTextBlock Text="&#xE70F;"
+                                                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                        FontSize="28"
+                                                                        Foreground="{DynamicResource AccentTextBrush}"
+                                                                        HorizontalAlignment="Center"
+                                                                        Margin="0,0,0,10" />
+                                                <TextBlock Text="{loc:Str StandaloneNoteReviewTitle}"
+                                                           FontSize="17"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextAlignment="Center" />
+                                                <TextBlock Text="{loc:Str StandaloneNoteReviewHint}"
+                                                           FontSize="13.5"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextWrapping="Wrap"
+                                                           TextAlignment="Center"
+                                                           Margin="0,6,0,16" />
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                    <Button Style="{StaticResource RecordButton}"
+                                                            Command="{Binding RecordIntoSelectedNoteCommand}"
+                                                            Height="38"
+                                                            MinHeight="38"
+                                                            Padding="18,4"
+                                                            FontSize="13.5"
+                                                            Margin="0,0,10,0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE7C8;" FontSize="13.5" />
+                                                            <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str RecordIntoNoteLabel}" FontSize="13.5" Margin="7,0,0,0" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Content="{loc:Str OpenNotesEditorLabel}"
+                                                            Style="{StaticResource PrimaryButton}"
+                                                            Click="OpenNotesTab_Click"
+                                                            Height="38"
+                                                            MinHeight="38"
+                                                            Padding="16,4"
+                                                            FontSize="13.5" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Grid Visibility="{Binding SelectedRecordingIsNoteOnly, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -2622,6 +2687,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
+                                        </Grid>
                                     </Grid>
                                 </ui:AccessibleGroupBorder>
                             </TabItem>
@@ -2710,40 +2776,32 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                             <Button Content="{Binding NoteSplitToggleLabel}"
-                                                                    Style="{StaticResource QuietButton}"
+                                                                    Style="{StaticResource CompactButton}"
                                                                     Command="{Binding ToggleNoteSplitViewCommand}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
                                                                     Margin="0,0,6,0"
                                                                     ToolTip="Toggle side-by-side Split View vs Stacked View" />
                                                             <Button Content="{loc:Str SaveNotes}"
                                                                     Command="{Binding SaveSelectedRecordingNotesCommand}"
-                                                                    Style="{StaticResource QuietButton}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="10,2"
-                                                                    FontSize="11.5" />
+                                                                    Style="{StaticResource CompactButton}" />
                                                         </StackPanel>
                                                     </Grid>
 
-                                                    <WrapPanel Margin="0,0,0,8">
-                                                        <Button Content="/todo" Style="{StaticResource QuietButton}" Tag="/todo" Click="InsertSlashSnippet_Click" Height="24" MinHeight="24" Padding="7,1" FontSize="11.5" Margin="0,0,4,4" />
-                                                        <Button Content="/decision" Style="{StaticResource QuietButton}" Tag="/decision" Click="InsertSlashSnippet_Click" Height="24" MinHeight="24" Padding="7,1" FontSize="11.5" Margin="0,0,4,4" />
-                                                        <Button Content="/time" Style="{StaticResource QuietButton}" Tag="/time" Click="InsertSlashSnippet_Click" Height="24" MinHeight="24" Padding="7,1" FontSize="11.5" Margin="0,0,4,4" />
-                                                        <Button Content="/h2" Style="{StaticResource QuietButton}" Tag="/h2" Click="InsertSlashSnippet_Click" Height="24" MinHeight="24" Padding="7,1" FontSize="11.5" Margin="0,0,4,4" />
-                                                        <Button Content="[[Link]]" Style="{StaticResource QuietButton}" Tag="[[Link]]" Click="InsertSlashSnippet_Click" Height="24" MinHeight="24" Padding="7,1" FontSize="11.5" Margin="0,0,6,4" />
+                                                    <WrapPanel Margin="0,2,0,10">
+                                                        <Button Content="/todo" Style="{StaticResource ChipButton}" Tag="/todo" Click="InsertSlashSnippet_Click" Margin="0,0,5,5" />
+                                                        <Button Content="/decision" Style="{StaticResource ChipButton}" Tag="/decision" Click="InsertSlashSnippet_Click" Margin="0,0,5,5" />
+                                                        <Button Content="/time" Style="{StaticResource ChipButton}" Tag="/time" Click="InsertSlashSnippet_Click" Margin="0,0,5,5" />
+                                                        <Button Content="/h2" Style="{StaticResource ChipButton}" Tag="/h2" Click="InsertSlashSnippet_Click" Margin="0,0,5,5" />
+                                                        <Button Content="[[Link]]" Style="{StaticResource ChipButton}" Tag="[[Link]]" Click="InsertSlashSnippet_Click" Margin="0,0,8,5" />
                                                         <Button x:Name="AiNoteActionsButton"
                                                                 Content="{loc:Str AiActionsLabel}"
                                                                 Style="{StaticResource PrimaryButton}"
                                                                 IsEnabled="{Binding CanTransformSelectedNote}"
                                                                 Click="AiNoteActionsButton_Click"
-                                                                Height="24"
-                                                                MinHeight="24"
-                                                                Padding="8,1"
-                                                                FontSize="11.5"
-                                                                Margin="0,0,0,4">
+                                                                Height="28"
+                                                                MinHeight="28"
+                                                                Padding="11,2"
+                                                                FontSize="12"
+                                                                Margin="0,0,0,5">
                                                             <Button.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem Header="Expand with Audio Context" Tag="expand" Click="AiNoteTransformMenuItem_Click" />
@@ -2761,10 +2819,11 @@
                                                              Text="{Binding SelectedRecordingNotes, UpdateSourceTrigger=PropertyChanged}"
                                                              AcceptsReturn="True"
                                                              TextWrapping="Wrap"
-                                                             MinHeight="190"
-                                                             MaxHeight="420"
+                                                             MinHeight="220"
+                                                             MaxHeight="440"
+                                                             Padding="12,10"
                                                              VerticalScrollBarVisibility="Auto"
-                                                             FontSize="14"
+                                                             FontSize="14.5"
                                                              PreviewKeyDown="SelectedNotesBox_PreviewKeyDown"
                                                              AutomationProperties.Name="My Meeting Notes Editor" />
 
@@ -2779,14 +2838,10 @@
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
                                                                 <Button Content="{Binding DisplayLabel}"
-                                                                        Style="{StaticResource QuietButton}"
+                                                                        Style="{StaticResource ChipButton}"
                                                                         Command="{Binding DataContext.JumpToNoteTimestampCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                         CommandParameter="{Binding}"
                                                                         ToolTip="{Binding ContextLine}"
-                                                                        Height="24"
-                                                                        MinHeight="24"
-                                                                        Padding="7,1"
-                                                                        FontSize="11.5"
                                                                         FontFamily="Cascadia Mono, Consolas"
                                                                         Margin="0,0,5,5" />
                                                             </DataTemplate>
@@ -2819,80 +2874,70 @@
                                                     CornerRadius="10"
                                                     Padding="12">
                                                 <StackPanel>
-                                                    <Grid Margin="0,0,0,6">
-                                                        <TextBlock Text="{loc:Str Summary}"
+                                                    <Grid Margin="0,0,0,10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="{loc:Str Summary}"
                                                                    FontSize="13.5"
                                                                    FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                                    VerticalAlignment="Center" />
-                                                        <WrapPanel HorizontalAlignment="Right">
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                             <Button Command="{Binding SummarizeSelectedCommand}"
                                                                     IsEnabled="{Binding CanSummarize}"
                                                                     Style="{StaticResource PrimaryButton}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="10,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0"
+                                                                    Height="30"
+                                                                    MinHeight="30"
+                                                                    Padding="12,3"
+                                                                    FontSize="12.5"
+                                                                    Margin="0,0,6,0"
                                                                     ToolTip="{loc:Str SummarizeTooltip}"
                                                                     AutomationProperties.Name="{loc:Str Summarize}">
                                                                 <StackPanel Orientation="Horizontal">
-                                                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE8FD;" FontSize="12" />
-                                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Summarize}" Margin="5,0,0,0" FontSize="11.5" />
+                                                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE8FD;" FontSize="12.5" />
+                                                                    <TextBlock Style="{StaticResource ButtonLabel}" Text="{loc:Str Summarize}" Margin="6,0,0,0" FontSize="12.5" />
                                                                 </StackPanel>
                                                             </Button>
                                                             <Button Content="{loc:Str Cancel}"
+                                                                    Style="{StaticResource CompactButton}"
                                                                     Command="{Binding CancelSummarizeCommand}"
                                                                     Visibility="{Binding IsSummarizing, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0" />
-                                                            <Button Content="{Binding SummaryViewToggleLabel}"
-                                                                    Style="{StaticResource QuietButton}"
-                                                                    Command="{Binding ToggleSummaryViewModeCommand}"
-                                                                    IsEnabled="{Binding CanCopySummary}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0" />
-                                                            <Button Content="{loc:Str CopyForChat}"
-                                                                    Style="{StaticResource QuietButton}"
-                                                                    Command="{Binding CopySummaryForChatCommand}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0" />
-                                                            <Button Content="{loc:Str EmailDraft}"
-                                                                    Style="{StaticResource QuietButton}"
-                                                                    Command="{Binding OpenFollowUpEmailDraftCommand}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0" />
-                                                            <Button Content="{loc:Str SendWebhook}"
-                                                                    Style="{StaticResource QuietButton}"
-                                                                    Command="{Binding SendSummaryWebhookNowCommand}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5"
-                                                                    Margin="0,0,5,0" />
+                                                                    Margin="0,0,6,0" />
                                                             <Button Content="{loc:Str Copy}"
+                                                                    Style="{StaticResource CompactButton}"
                                                                     Command="{Binding CopySummaryCommand}"
                                                                     IsEnabled="{Binding CanCopySummary}"
-                                                                    Height="28"
-                                                                    MinHeight="28"
-                                                                    Padding="8,2"
-                                                                    FontSize="11.5" />
-                                                        </WrapPanel>
+                                                                    Margin="0,0,6,0" />
+                                                            <Button x:Name="ShareSummaryButton"
+                                                                    Style="{StaticResource CompactButton}"
+                                                                    Click="ShareSummaryButton_Click"
+                                                                    ToolTip="Share recap, copy WA/Slack, email draft, webhook, or switch raw view">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{loc:Str ShareMenuLabel}" FontSize="12.5" VerticalAlignment="Center" />
+                                                                    <ui:DecorativeTextBlock Style="{StaticResource IconGlyph}" Text="&#xE70D;" FontSize="10" Margin="5,1,0,0" />
+                                                                </StackPanel>
+                                                                <Button.ContextMenu>
+                                                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                        <MenuItem Header="{loc:Str CopyForChat}"
+                                                                                  Command="{Binding CopySummaryForChatCommand}" />
+                                                                        <MenuItem Header="{loc:Str EmailDraft}"
+                                                                                  Command="{Binding OpenFollowUpEmailDraftCommand}" />
+                                                                        <MenuItem Header="{loc:Str SendWebhook}"
+                                                                                  Command="{Binding SendSummaryWebhookNowCommand}" />
+                                                                        <Separator />
+                                                                        <MenuItem Header="{Binding SummaryViewToggleLabel}"
+                                                                                  Command="{Binding ToggleSummaryViewModeCommand}"
+                                                                                  IsEnabled="{Binding CanCopySummary}" />
+                                                                    </ContextMenu>
+                                                                </Button.ContextMenu>
+                                                            </Button>
+                                                        </StackPanel>
                                                     </Grid>
 
-                                                    <Grid Margin="0,0,0,8"
+                                                    <Grid Margin="0,0,0,10"
                                                           Visibility="{Binding HasTranscriptText, Converter={StaticResource BooleanToVisibilityConverter}}">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
@@ -2900,18 +2945,18 @@
                                                         </Grid.ColumnDefinitions>
                                                         <TextBox Grid.Column="0"
                                                                  Text="{Binding AdditionalSummaryInstruction, UpdateSourceTrigger=PropertyChanged}"
-                                                                 Height="30"
-                                                                 MinHeight="30"
+                                                                 Height="32"
+                                                                 MinHeight="32"
+                                                                 Padding="10,4"
                                                                  FontSize="12.5"
                                                                  ToolTip="Optional extra instruction for summary regeneration" />
                                                         <Button Grid.Column="1"
                                                                 Content="{loc:Str RegenerateSummaryLabel}"
+                                                                Style="{StaticResource CompactButton}"
                                                                 Command="{Binding SummarizeSelectedCommand}"
                                                                 IsEnabled="{Binding CanSummarize}"
-                                                                Height="30"
-                                                                MinHeight="30"
-                                                                FontSize="11.5"
-                                                                Padding="8,2"
+                                                                Height="32"
+                                                                MinHeight="32"
                                                                 Margin="6,0,0,0" />
                                                     </Grid>
 
@@ -2919,8 +2964,8 @@
                                                         <FlowDocumentScrollViewer x:Name="SummaryMarkdownViewer"
                                                                                   VerticalScrollBarVisibility="Auto"
                                                                                   Background="{DynamicResource InputSurfaceBrush}"
-                                                                                  MinHeight="190"
-                                                                                  MaxHeight="420"
+                                                                                  MinHeight="220"
+                                                                                  MaxHeight="440"
                                                                                   IsToolBarVisible="False"
                                                                                   Visibility="{Binding ShowRawSummaryMarkdown, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
                                                         <TextBox Text="{Binding SummaryText}"
@@ -2930,23 +2975,26 @@
                                                                  VerticalScrollBarVisibility="Auto"
                                                                  BorderThickness="0"
                                                                  Background="{DynamicResource InputSurfaceBrush}"
-                                                                 FontSize="14"
-                                                                 MinHeight="190"
-                                                                 MaxHeight="420"
+                                                                 FontSize="14.5"
+                                                                 MinHeight="220"
+                                                                 MaxHeight="440"
                                                                  Visibility="{Binding ShowRawSummaryMarkdown, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                                  AutomationProperties.Name="{loc:Str SummaryText}" />
                                                         <Border Background="{DynamicResource InputSurfaceBrush}"
-                                                                Padding="18"
-                                                                MinHeight="190"
+                                                                BorderBrush="{DynamicResource BorderBrushMuted}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="7"
+                                                                Padding="20"
+                                                                MinHeight="220"
                                                                 Visibility="{Binding HasSummaryText, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                                             <StackPanel VerticalAlignment="Center">
                                                                 <TextBlock Text="{loc:Str NoSummaryYet}"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                                <TextBlock Text="{Binding Queue.QueueStatusText}"
+                                                                <TextBlock Text="{loc:Str SummaryEmptyActionHint}"
                                                                            Margin="0,6,0,0"
                                                                            TextWrapping="Wrap"
-                                                                           FontSize="12.5"
+                                                                           FontSize="13"
                                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                                             </StackPanel>
                                                         </Border>
@@ -3036,14 +3084,16 @@
                                                            Margin="0,2,0,0"
                                                            TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
-                                            <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+                                            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                                 <Button Content="{loc:Str Save}"
+                                                        Style="{StaticResource CompactButton}"
                                                         Command="{Binding SaveTranscriptCommand}"
                                                         IsEnabled="{Binding CanSaveTranscript}"
                                                         Height="32"
                                                         MinHeight="32"
                                                         ToolTip="{loc:Str SaveTranscriptTooltip}" />
                                                 <Button Content="{loc:Str Copy}"
+                                                        Style="{StaticResource CompactButton}"
                                                         Command="{Binding CopyTranscriptCommand}"
                                                         IsEnabled="{Binding CanCopyTranscript}"
                                                         Height="32"
@@ -3051,6 +3101,7 @@
                                                         Margin="6,0,0,0"
                                                         ToolTip="{loc:Str CopyTranscriptTooltip}" />
                                                 <Button Content="{loc:Str CopyAll}"
+                                                        Style="{StaticResource CompactButton}"
                                                         Command="{Binding CopyTranscriptAndSummaryCommand}"
                                                         IsEnabled="{Binding CanCopyTranscriptAndSummary}"
                                                         Height="32"
@@ -3058,7 +3109,7 @@
                                                         Margin="6,0,0,0"
                                                         ToolTip="{loc:Str CopyTranscriptAndSummaryTooltip}" />
                                                 <Button Content="Rename Speaker"
-                                                        Style="{StaticResource QuietButton}"
+                                                        Style="{StaticResource CompactButton}"
                                                         Visibility="{Binding HasTranscriptSegments, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                         Click="RenameSpeaker_Click"
                                                         Height="32"

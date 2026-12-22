@@ -610,7 +610,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (SelectedRecording is null)
+            if (SelectedRecording is null || SelectedRecording.IsNoteOnly)
             {
                 return "";
             }

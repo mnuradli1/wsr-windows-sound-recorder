@@ -1596,6 +1596,17 @@ public partial class MainWindow : Window
         OpenButtonContextMenu(sender);
     }
 
+    private void ShareSummaryButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenButtonContextMenu(sender);
+    }
+
+    private void OpenNotesTab_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceTabs.SelectedIndex = 1;
+        SelectedNotesBox?.Focus();
+    }
+
     private async void AiNoteTransformMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: string action } || DataContext is not MainViewModel viewModel)
@@ -1931,7 +1942,7 @@ public partial class MainWindow : Window
             CaptureStatusPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             CaptureStatusPanel.Orientation = System.Windows.Controls.Orientation.Vertical;
 
-            SelectedHeaderActionsColumn.Width = new GridLength(336);
+            SelectedHeaderActionsColumn.Width = GridLength.Auto;
             Grid.SetRow(SelectedHeaderActionsGrid, 0);
             Grid.SetColumn(SelectedHeaderActionsGrid, 1);
             Grid.SetColumnSpan(SelectedHeaderActionsGrid, 1);
