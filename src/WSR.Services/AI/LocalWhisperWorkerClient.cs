@@ -25,6 +25,11 @@ public sealed class LocalWhisperWorkerClient
         "WSR_R2_SECRET_KEY"
     ];
 
+    private static readonly JsonSerializerOptions NdJsonOptions = new(JsonDefaults.Options)
+    {
+        WriteIndented = false
+    };
+
     private readonly string workerExecutablePath;
 
     public LocalWhisperWorkerClient(string? workerExecutablePath = null)
@@ -75,9 +80,23 @@ public sealed class LocalWhisperWorkerClient
         _ = jobObject.TryAssignProcess(process);
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        var stdout = await stdoutTask.ConfigureAwait(false);
-        return process.ExitCode == 0 &&
-               stdout.Contains("\"status\":\"ok\"", StringComparison.OrdinalIgnoreCase);
+        var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
+        if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(stdout);
+            return doc.RootElement.TryGetProperty("status", out var st) &&
+                   string.Equals(st.GetString(), "ok", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return stdout.Contains("\"status\":\"ok\"", StringComparison.OrdinalIgnoreCase) ||
+                   stdout.Contains("\"status\": \"ok\"", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     public async Task<TranscribeResponse> TranscribeAsync(
@@ -162,7 +181,7 @@ public sealed class LocalWhisperWorkerClient
             dualChannel,
             language = string.IsNullOrWhiteSpace(language) ? "auto" : language,
             prompt = string.IsNullOrWhiteSpace(initialPrompt) ? null : initialPrompt.Trim()
-        }, JsonDefaults.Options);
+        }, NdJsonOptions);
 
         await process.StandardInput.WriteLineAsync(requestJson.AsMemory(), cancellationToken).ConfigureAwait(false);
         await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);

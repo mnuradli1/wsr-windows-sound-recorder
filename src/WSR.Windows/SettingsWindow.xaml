@@ -19,7 +19,7 @@
 
         <TabControl x:Name="SettingsTabs"
                     Style="{StaticResource SidebarNavTabControl}">
-            <TabItem>
+            <TabItem AutomationProperties.Name="{loc:Str SettingsTabGeneral}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
@@ -165,7 +165,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem>
+            <TabItem AutomationProperties.Name="{loc:Str SettingsTabAudio}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
@@ -293,7 +293,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem>
+            <TabItem AutomationProperties.Name="{loc:Str SettingsTabAiPrivacy}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE99A;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
@@ -555,7 +555,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem>
+            <TabItem AutomationProperties.Name="{loc:Str SettingsTabStorageCloud}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE753;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />
@@ -769,7 +769,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem>
+            <TabItem AutomationProperties.Name="{loc:Str About}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE946;" FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0" />

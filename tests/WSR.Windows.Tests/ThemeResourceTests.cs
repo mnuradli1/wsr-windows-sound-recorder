@@ -171,6 +171,12 @@ public sealed class ThemeResourceTests
             Assert.True(
                 marginSetter is null || (string?)marginSetter.Attribute("Value") == "0",
                 $"{styleKey} TabItem Margin must be 0 to prevent clipped tab headers.");
+
+            // WPF TabControlAutomationPeer requires PART_SelectedContentHost so tab content
+            // stays visible to screen readers and Windows UI Automation.
+            Assert.Contains(
+                tabStyle.Descendants(presentation + "ContentPresenter"),
+                cp => (string?)cp.Attribute(xaml + "Name") == "PART_SelectedContentHost");
         }
     }
 

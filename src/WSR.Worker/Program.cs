@@ -220,7 +220,11 @@ static float[] ReadAllSamples(ISampleProvider provider)
 
 static void WriteJson<T>(T value)
 {
-    Console.Out.WriteLine(JsonSerializer.Serialize(value, JsonDefaults.Options));
+    var compactOptions = new JsonSerializerOptions(JsonDefaults.Options)
+    {
+        WriteIndented = false
+    };
+    Console.Out.WriteLine(JsonSerializer.Serialize(value, compactOptions));
     Console.Out.Flush();
 }
 
